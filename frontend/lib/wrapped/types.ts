@@ -1,0 +1,94 @@
+/** One row of the Goodreads library export, cleaned up. */
+export interface LibraryBook {
+  id: string;
+  title: string; // Full Goodreads title, including series info
+  shortTitle: string; // Title without the "(Series, #2)" suffix or subtitle
+  series?: string;
+  author: string;
+  isbn?: string;
+  rating: number | null; // 0.5–5, null when unrated
+  pages: number | null;
+  pubYear: number | null; // Original publication year, when known
+  dateRead: string | null; // YYYY-MM-DD
+  dateAdded: string | null; // YYYY-MM-DD
+  shelf: string; // Exclusive shelf: read, to-read, currently-reading, …
+  shelves: string[]; // Custom shelves / tags
+  review?: string; // Plain text, HTML stripped
+  readCount: number;
+}
+
+/** What Open Library could tell us about a book. */
+export interface BookDetails {
+  cover?: string;
+  genres: string[];
+  communityRating?: number;
+  communityRatings?: number;
+  authorKey?: string;
+}
+
+export type WrappedBook = LibraryBook & BookDetails;
+
+export interface RankedGenre {
+  name: string;
+  count: number; // Books tagged with this genre
+  share: number; // count / books with any genre, 0–1
+}
+
+export interface RatingMoment {
+  book: WrappedBook;
+  community: number;
+  difference: number; // Positive: how far apart the two ratings are
+}
+
+export interface ReviewMoment {
+  book: WrappedBook;
+  excerpt: string;
+}
+
+export interface WrappedStats {
+  year: number;
+  books: WrappedBook[]; // Read this year, in reading order
+
+  pages: number;
+  averagePages: number;
+  longest: WrappedBook | null;
+  shortest: WrappedBook | null;
+
+  months: number[]; // Books finished per month, Jan–Dec
+  busiestMonth: number | null; // 0–11
+
+  averageRating: number;
+  ratedCount: number;
+  ratingCounts: number[]; // Index 0 → 1 star … index 4 → 5 stars (halves round down)
+  topBooks: WrappedBook[];
+
+  authorCount: number;
+  topAuthor: { name: string; key?: string; books: WrappedBook[] } | null;
+
+  genreCount: number;
+  genres: RankedGenre[];
+
+  oldest: WrappedBook | null;
+  newest: WrappedBook | null;
+
+  rereads: WrappedBook[];
+  audiobooks: number;
+
+  // How long books waited between being shelved and being finished
+  averageWaitDays: number | null;
+  longestWait: { book: WrappedBook; days: number } | null;
+
+  // To-read follow-through: of the books you shelved this year, how many you read
+  shelvedThisYear: number;
+  readFromThisYear: number;
+  followThrough: number | null; // 0–1
+
+  hotTake: RatingMoment | null; // You rated it well below everyone else
+  softSpot: RatingMoment | null; // You rated it well above everyone else
+  lowest: WrappedBook | null; // Fallback when community ratings are too thin
+
+  reviewCount: number;
+  reviewWords: number;
+  harshestReview: ReviewMoment | null;
+  warmestReview: ReviewMoment | null;
+}
