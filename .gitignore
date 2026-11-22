@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Personal Goodreads exports (never commit reading data)
+goodreads_library_export*.csv
