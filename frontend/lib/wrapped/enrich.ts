@@ -85,7 +85,7 @@ async function lookup(book: LibraryBook): Promise<BookDetails> {
 /** Looks up every book, a few at a time, reporting progress after each one. */
 export async function enrichBooks(
   books: LibraryBook[],
-  onProgress?: (done: number, total: number, book: LibraryBook) => void
+  onProgress?: (done: number, total: number, book: LibraryBook, details: BookDetails) => void
 ): Promise<Map<string, BookDetails>> {
   const cache = readCache();
   const results = new Map<string, BookDetails>();
@@ -99,7 +99,7 @@ export async function enrichBooks(
       // Don't cache misses: they're often a timeout, and worth retrying next time
       if (details.cover || details.genres.length || details.authorKey) cache[book.id] = details;
       results.set(book.id, details);
-      onProgress?.(++done, books.length, book);
+      onProgress?.(++done, books.length, book, details);
     }
   };
 

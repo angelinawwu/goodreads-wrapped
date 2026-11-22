@@ -1,0 +1,22 @@
+import { enrichBooks } from './enrich';
+import { computeStats } from './stats';
+import type { LibraryBook, WrappedBook, WrappedStats } from './types';
+
+/**
+ * Looks up the year's books and computes the story. `onBook` fires as each lookup lands,
+ * with the book and what Open Library knew about it, so the UI can shelve it right away.
+ */
+export async function buildWrapped(
+  library: LibraryBook[],
+  year: number,
+  onBook?: (book: WrappedBook, done: number, total: number) => void
+): Promise<WrappedStats> {
+  const prefix = String(year);
+  const yearBooks = library.filter((b) => b.shelf === 'read' && b.dateRead?.startsWith(prefix));
+
+  const details = await enrichBooks(yearBooks, (done, total, book, found) => {
+    onBook?.({ ...book, ...found }, done, total);
+  });
+
+  return computeStats(library, details, year);
+}
