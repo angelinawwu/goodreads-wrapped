@@ -147,12 +147,12 @@ export function RatingGap({ yours, theirs }: { yours: number; theirs: number }) 
           { r: yours, label: 'You', above: false },
         ].map(({ r, label, above }) => (
           <div key={label} className="absolute top-1/2" style={{ left: at(r) }}>
-            <div className="size-[5cqw] -translate-x-1/2 -translate-y-1/2 rounded-full border-[0.9cqw] border-current bg-[var(--bg)]" />
+            <div className="absolute top-0 left-0 size-[5cqw] -translate-x-1/2 -translate-y-1/2 rounded-full border-[0.9cqw] border-current bg-[var(--bg)]" />
             <div
-              className={`t-small absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-center ${above ? 'bottom-[4.5cqw]' : 'top-[4.5cqw]'}`}
+              className={`t-small absolute left-1/2 flex -translate-x-1/2 items-center whitespace-nowrap text-center ${above ? 'bottom-[4cqw] flex-col-reverse' : 'top-[4cqw] flex-col'}`}
             >
-              <b className="block text-[5cqw] font-extrabold tracking-[-0.02em]">{r.toFixed(1)}</b>
-              {label}
+              <b className="text-[5.4cqw] leading-none font-extrabold tracking-[-0.02em]">{r.toFixed(1)}</b>
+              <span className="mt-[0.8cqw] mb-[0.8cqw]">{label}</span>
             </div>
           </div>
         ))}

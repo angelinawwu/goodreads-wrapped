@@ -285,6 +285,8 @@ body {
 
 .spine-title {
   writing-mode: vertical-rl;
+  /* Turn every glyph with the line, or curly apostrophes stand upright */
+  text-orientation: sideways;
   max-height: 78%;
   overflow: hidden;
   white-space: nowrap;
@@ -410,6 +412,14 @@ body {
   .year-chip:not([data-current]):hover {
     background: var(--yellow);
   }
+}
+
+[data-export-only] {
+  display: none;
+}
+
+[data-exporting] [data-export-only] {
+  display: block;
 }
 
 [data-exporting] *,

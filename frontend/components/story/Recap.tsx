@@ -62,6 +62,11 @@ export default function Recap({ stats }: { stats: WrappedStats }) {
         ))}
       </dl>
 
+      {/* Takes the buttons' place in the saved image, so it says where it came from */}
+      <p data-export-only className="t-small mt-auto font-semibold">
+        Make yours at {window.location.host}
+      </p>
+
       <div data-no-export className="mt-auto flex gap-[3cqw] pt-[5cqw]">
         <button
           type="button"

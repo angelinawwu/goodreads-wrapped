@@ -160,7 +160,8 @@ function Months({ stats }: { stats: WrappedStats }) {
 function Length({ stats }: { stats: WrappedStats }) {
   const long = stats.longest!;
   const short = stats.shortest!;
-  const ratio = short.pages! / long.pages!;
+  // True to scale, except a 15-page novella would vanish; its label still tells the truth
+  const ratio = Math.max(0.22, short.pages! / long.pages!);
   return (
     <Frame>
       <Rise i={0} as="h2" className="t-headline">
@@ -259,7 +260,7 @@ function TopBooks({ stats }: { stats: WrappedStats }) {
       </Rise>
 
       <Rise i={1} className="mt-[7cqw] flex items-end gap-[5cqw]">
-        <Cover book={first} className="w-[40%] shrink-0" />
+        <Cover book={first} className="w-[46%] shrink-0" />
         <div className="min-w-0 pb-[1cqw]">
           <span className="t-display-sm misregister block">1</span>
           <BookTitle book={first} className="mt-[3cqw] block text-[6.6cqw] leading-[1.08]" />
@@ -330,13 +331,12 @@ function Authors({ stats }: { stats: WrappedStats }) {
 
 function Genres({ stats }: { stats: WrappedStats }) {
   const top = stats.genres.slice(0, 5);
-  const withGenres = stats.books.filter((b) => b.genres.length).length;
   const lead = top[0];
   return (
     <Frame>
       <Rise i={0} as="h2" className="t-headline">
         {lead.count > 1
-          ? `${lead.name} made up ${lead.count} of your ${withGenres} books.`
+          ? `${lead.name} made up ${lead.count} of your ${stats.books.length} books.`
           : `You read across ${plural(stats.genreCount, 'genre')}.`}
       </Rise>
       <Rise i={1} as="p" className="t-body mt-[4cqw]">
@@ -508,7 +508,7 @@ function HotTake({ stats }: { stats: WrappedStats }) {
         Hot take: you weren&apos;t a fan of <BookTitle book={take.book} />.
       </Rise>
       <Rise i={1} className="mt-[7cqw] flex items-end gap-[5cqw]">
-        <Cover book={take.book} className="w-[32%] shrink-0" />
+        <Cover book={take.book} className="w-[42%] shrink-0" />
         <p className="t-body">
           Open Library readers gave it {take.community.toFixed(1)} stars. You gave it {formatRating(take.book.rating!)}.
         </p>
@@ -531,7 +531,7 @@ function SoftSpot({ stats }: { stats: WrappedStats }) {
         You loved <BookTitle book={spot.book} /> more than most.
       </Rise>
       <Rise i={1} className="mt-[7cqw] flex items-end gap-[5cqw]">
-        <Cover book={spot.book} className="w-[32%] shrink-0" />
+        <Cover book={spot.book} className="w-[42%] shrink-0" />
         <p className="t-body">
           Open Library readers gave it {spot.community.toFixed(1)} stars. You gave it {formatRating(spot.book.rating!)}.
         </p>
