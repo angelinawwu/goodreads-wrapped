@@ -155,7 +155,7 @@ body {
   from {
     opacity: 0;
     transform: translateY(14px);
-    filter: blur(6px);
+    filter: blur(4px);
   }
 }
 
@@ -191,7 +191,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .rise,
   .grow-y,
-  .grow-x {
+  .grow-x,
+  .home-wordmark {
     animation-name: fade;
     animation-duration: 300ms;
   }
@@ -457,7 +458,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 2rem;
-  transition: background-color 300ms ease;
+  transition: background-color 180ms ease;
 }
 
 .story-frame {
@@ -546,4 +547,13 @@ body {
   height: max(36px, 10cqw);
   place-items: center;
   border-radius: 999px;
+}
+
+/* Holding to pause clears the controls away, like a camera's shutter half-press */
+.story-chrome {
+  transition: opacity 150ms ease;
+}
+
+[data-held] .story-chrome {
+  opacity: 0;
 }

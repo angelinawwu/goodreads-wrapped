@@ -91,6 +91,7 @@ export default function StoryViewer({ stats }: { stats: WrappedStats }) {
         <div
           className="story-card story-frame"
           data-surface={slide.surface}
+          data-held={held || undefined}
           onPointerDown={onPointerDown}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerCancel}
@@ -112,7 +113,7 @@ export default function StoryViewer({ stats }: { stats: WrappedStats }) {
             </motion.section>
           </AnimatePresence>
 
-          <div className="absolute inset-x-0 top-0 z-10 px-[4cqw] pt-[4cqw]">
+          <div className="story-chrome absolute inset-x-0 top-0 z-10 px-[4cqw] pt-[4cqw]">
             <div className="flex gap-[1cqw]">
               {slides.map((s, i) => (
                 <div key={s.id} className="story-segment">

@@ -12,7 +12,7 @@ import { BookTitle, Rise } from './parts';
 export default function Recap({ stats }: { stats: WrappedStats }) {
   const router = useRouter();
   const exportImage = useImageExport();
-  const [saving, setSaving] = useState<'idle' | 'saving' | 'failed'>('idle');
+  const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
 
   const favorite = stats.topBooks[0];
   const facts = [
@@ -29,7 +29,8 @@ export default function Recap({ stats }: { stats: WrappedStats }) {
     track('Download Recap');
     try {
       await exportImage(card, `goodreads-wrapped-${stats.year}.png`);
-      setSaving('idle');
+      setSaving('saved');
+      setTimeout(() => setSaving((s) => (s === 'saved' ? 'idle' : s)), 2000);
     } catch (error) {
       console.error('Export failed:', error);
       setSaving('failed');
@@ -74,7 +75,9 @@ export default function Recap({ stats }: { stats: WrappedStats }) {
           disabled={saving === 'saving'}
           className="press t-small flex-1 rounded-full bg-ink px-[4cqw] py-[3.4cqw] font-semibold text-paper disabled:opacity-60"
         >
-          {saving === 'saving' ? 'Saving image…' : saving === 'failed' ? 'Try saving again' : 'Save image'}
+          <span key={saving} className="inline-block animate-[fade_180ms_ease]">
+            {{ idle: 'Save image', saving: 'Saving image…', saved: 'Saved', failed: 'Try saving again' }[saving]}
+          </span>
         </button>
         <button
           type="button"

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { MotionConfig } from 'framer-motion';
 import { track } from '@vercel/analytics';
 import Shelf from '@/components/Shelf';
 import About from '@/components/About';
@@ -122,7 +123,9 @@ export default function Home() {
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <About />
+      <MotionConfig reducedMotion="user">
+        <About />
+      </MotionConfig>
 
       <div className="mx-auto grid max-w-[1120px] gap-x-16 gap-y-12 px-4 pt-20 pb-16 sm:px-8 md:grid-cols-[1.1fr_1fr] md:pt-28">
         {/* Left: the wordmark sits on a shelf of books */}
@@ -182,33 +185,36 @@ export default function Home() {
           </ol>
 
           <div className="dropzone mt-8" data-dragging={dragging || undefined} data-phase={phase.name}>
-            {phase.name === 'pick' ? (
-              <YearPicker years={phase.years} onPick={(year) => build(phase.library, year)} />
-            ) : building ? (
-              <p className="text-[1.3125rem] font-bold leading-tight">
-                Looking up covers and genres for your {phase.year} books.
-              </p>
-            ) : (
-              <>
-                <p className="text-[1.75rem] font-extrabold leading-[1.05] tracking-[-0.03em]">
-                  {dragging ? 'Let go to start' : 'Drop your export here'}
+            {/* Each phase's content rises in, so the swap reads as a step forward rather than a jump */}
+            <div key={phase.name} className="rise" style={{ '--delay': '0ms' } as React.CSSProperties}>
+              {phase.name === 'pick' ? (
+                <YearPicker years={phase.years} onPick={(year) => build(phase.library, year)} />
+              ) : building ? (
+                <p className="text-[1.3125rem] font-bold leading-tight">
+                  Looking up covers and genres for your {phase.year} books.
                 </p>
-                <button type="button" className="dropzone-button press mt-5" onClick={() => inputRef.current?.click()}>
-                  Choose file
-                </button>
-                <input
-                  ref={inputRef}
-                  type="file"
-                  accept=".csv,text/csv"
-                  className="sr-only"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) readFile(file);
-                    e.target.value = '';
-                  }}
-                />
-              </>
-            )}
+              ) : (
+                <>
+                  <p className="text-[1.75rem] font-extrabold leading-[1.05] tracking-[-0.03em]">
+                    {dragging ? 'Let go to start' : 'Drop your export here'}
+                  </p>
+                  <button type="button" className="dropzone-button press mt-5" onClick={() => inputRef.current?.click()}>
+                    Choose file
+                  </button>
+                  <input
+                    ref={inputRef}
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) readFile(file);
+                      e.target.value = '';
+                    }}
+                  />
+                </>
+              )}
+            </div>
           </div>
 
           {phase.name === 'idle' && phase.error && (
