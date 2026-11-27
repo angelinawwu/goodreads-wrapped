@@ -1,0 +1,305 @@
+'use client';
+
+import { Scissors, Stamp, Type, Shapes } from 'lucide-react';
+import { ARTBOARDS, INKS, TEXT_STYLES, textStyleOf, type CustomShape, type Edge, type Mark, type MarkMode, type Screen, type Selection, type Sheet } from './model';
+import { findShape } from './shapes';
+import { ShapeLibrary } from './ShapeLibrary';
+import { FONTS } from './fonts';
+import { ColorField, InkColor, TextStyleList, NumberField, PaperColor, Section, Segmented, Slider, TexturePicker } from './Controls';
+import styles from './cutout.module.css';
+
+type Props = {
+  screen: Screen;
+  selection: Selection;
+  customShapes: CustomShape[];
+  updateScreen: (patch: Partial<Screen>, key: string) => void;
+  updateSheet: (id: string, patch: Partial<Sheet>, key: string) => void;
+  updateMark: (sheet: string, mark: string, patch: Partial<Mark>, key: string) => void;
+  addShape: (sheet: string) => void;
+  addText: (sheet: string) => void;
+  starred: string[];
+  onToggleStar: (id: string) => void;
+  onImportSvg: () => void;
+};
+
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+const THICKNESS = ['Tissue', 'Text', 'Cover', 'Card', 'Board'];
+const thicknessLabel = (v: number) => THICKNESS[Math.min(THICKNESS.length - 1, Math.floor(v * THICKNESS.length))];
+
+export function Inspector(props: Props) {
+  const { screen, selection } = props;
+  const sheet = selection && screen.sheets.find((s) => s.id === selection.sheet);
+  const mark = sheet && selection?.mark ? sheet.marks.find((m) => m.id === selection.mark) : undefined;
+  if (mark && sheet) return <MarkInspector {...props} sheet={sheet} mark={mark} />;
+  if (sheet) return <SheetInspector {...props} sheet={sheet} />;
+  return <ScreenInspector {...props} />;
+}
+
+function ScreenInspector({ screen, updateScreen }: Props) {
+  const preset = Object.entries(ARTBOARDS).find(([, a]) => a.width === screen.width && a.height === screen.height)?.[0] ?? 'story';
+  return (
+    <>
+      <Section title="Screen">
+        <div className={styles.stack}>
+          <input className={styles.input} value={screen.name} onChange={(e) => updateScreen({ name: e.target.value }, 'screen-name')} aria-label="Screen name" />
+          <select
+            className={styles.select}
+            value={preset}
+            onChange={(e) => {
+              const a = ARTBOARDS[e.target.value as keyof typeof ARTBOARDS];
+              updateScreen({ width: a.width, height: a.height }, 'screen-size');
+            }}
+          >
+            {Object.entries(ARTBOARDS).map(([id, a]) => (
+              <option key={id} value={id}>
+                {a.label} · {a.width}×{a.height}
+              </option>
+            ))}
+          </select>
+        </div>
+      </Section>
+      <Section title="Table">
+        <ColorField value={screen.background} onChange={(background) => updateScreen({ background }, 'screen-bg')} />
+      </Section>
+      <div className={styles.empty}>
+        Select a sheet to change its <b>stock</b>, or press <span className={styles.kbd}>S</span> to lay down a new one.
+        <br />
+        Cutouts live on sheets: select one, then add a <b>shape</b> or <b>text</b>.
+      </div>
+    </>
+  );
+}
+
+function SheetInspector({ sheet: s, customShapes, updateSheet, addShape, addText, starred, onToggleStar, onImportSvg }: Props & { sheet: Sheet }) {
+  const set = (patch: Partial<Sheet>, field: string) => updateSheet(s.id, patch, `${s.id}-${field}`);
+  return (
+    <>
+      <Section title="Sheet">
+        <div className={styles.stack}>
+          <div className={styles.row}>
+            <NumberField label="X" value={s.x} onChange={(x) => set({ x }, 'x')} />
+            <NumberField label="Y" value={s.y} onChange={(y) => set({ y }, 'y')} />
+          </div>
+          <div className={styles.row}>
+            <NumberField label="W" value={s.w} onChange={(w) => set({ w: Math.max(8, w) }, 'w')} />
+            <NumberField label="H" value={s.h} onChange={(h) => set({ h: Math.max(8, h) }, 'h')} />
+          </div>
+          <div className={styles.row}>
+            <NumberField label="°" value={s.rotation} step={0.5} onChange={(rotation) => set({ rotation }, 'r')} />
+            <div />
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Color">
+        <PaperColor value={s.color} onChange={(color) => set({ color }, 'color')} />
+      </Section>
+
+      <Section title="Stock">
+        <div className={styles.stack}>
+          <TexturePicker value={s.texture} color={s.color} onChange={(texture) => set({ texture }, 'texture')} />
+          <Slider label="Grain" value={s.grain} min={0} max={1} format={pct} onChange={(grain) => set({ grain }, 'grain')} />
+          <Slider label="Grain scale" value={s.grainScale} min={0.4} max={3} step={0.05} format={(v) => `${v.toFixed(2)}×`} onChange={(grainScale) => set({ grainScale }, 'gs')} />
+          <Slider label="Weight" value={s.thickness} min={0} max={1} format={thicknessLabel} onChange={(thickness) => set({ thickness }, 'thick')} />
+          <Slider label="Opacity" value={s.opacity} min={0.15} max={1} format={pct} onChange={(opacity) => set({ opacity }, 'opacity')} />
+          <Slider
+            label="Frost"
+            value={s.blur}
+            min={0}
+            max={1}
+            format={(v) => (s.opacity >= 1 ? 'needs opacity' : pct(v))}
+            onChange={(blur) => set({ blur }, 'blur')}
+          />
+        </div>
+      </Section>
+
+      <Section title="Edge">
+        <div className={styles.stack}>
+          <Segmented<Edge>
+            value={s.edge}
+            onChange={(edge) => set({ edge, outline: null }, 'edge')}
+            options={[
+              { value: 'clean', label: 'Clean', title: 'Guillotine cut' },
+              { value: 'rounded', label: 'Round', title: 'Rounded corners' },
+              { value: 'deckle', label: 'Deckle', title: 'Soft handmade edge' },
+              { value: 'torn', label: 'Torn', title: 'Ripped by hand' },
+            ]}
+          />
+          {s.edge === 'rounded' && !s.outline && (
+            <Slider label="Radius" value={s.radius} min={0} max={Math.min(s.w, s.h) / 2} step={1} format={(v) => `${Math.round(v)}`} onChange={(radius) => set({ radius }, 'radius')} />
+          )}
+        </div>
+      </Section>
+
+      <Section
+        title="Die cut"
+        action={
+          s.outline && (
+            <button type="button" className={styles.textButton} onClick={() => set({ outline: null }, 'outline')}>
+              Rectangle
+            </button>
+          )
+        }
+      >
+        <ShapeLibrary
+          value={s.outline}
+          starred={starred}
+          custom={customShapes}
+          columns={5}
+          height={260}
+          onToggleStar={onToggleStar}
+          onImport={onImportSvg}
+          onPick={(outline) => set({ outline: outline === s.outline ? null : outline }, 'outline')}
+        />
+      </Section>
+
+      <Section title="Cutouts">
+        <div className={styles.row}>
+          <button type="button" className={styles.tool} data-active="true" onClick={() => addShape(s.id)}>
+            <Shapes /> Shape
+          </button>
+          <button type="button" className={styles.tool} data-active="true" onClick={() => addText(s.id)}>
+            <Type /> Text
+          </button>
+        </div>
+      </Section>
+    </>
+  );
+}
+
+function MarkInspector({ sheet, mark: m, customShapes, updateMark, starred, onToggleStar, onImportSvg }: Props & { sheet: Sheet; mark: Mark }) {
+  const set = (patch: Partial<Mark>, field: string) => updateMark(sheet.id, m.id, patch, `${m.id}-${field}`);
+  const font = FONTS.find((f) => f.id === m.font) ?? FONTS[0];
+
+  const setMode = (mode: MarkMode) => {
+    // A blind deboss carries no ink; printing from a blind deboss needs some back
+    const inkOpacity = mode === 'deboss' && m.mode !== 'deboss' ? 0 : mode === 'print' && m.inkOpacity < 0.2 ? 0.9 : m.inkOpacity;
+    set({ mode, inkOpacity }, 'mode');
+  };
+
+  return (
+    <>
+      <Section title={`On ${sheet.name}`}>
+        <Segmented<MarkMode>
+          value={m.mode}
+          onChange={setMode}
+          options={[
+            { value: 'cut', label: <><Scissors size={12} style={{ verticalAlign: -2 }} /> Cut</>, title: 'Cut through the sheet' },
+            { value: 'deboss', label: <><Stamp size={12} /> Press</>, title: 'Pressed into the sheet' },
+            { value: 'print', label: <><Type size={12} /> Print</>, title: 'Printed in ink' },
+          ]}
+        />
+      </Section>
+
+      <Section title="Position">
+        <div className={styles.stack}>
+          <div className={styles.row}>
+            <NumberField label="X" value={m.x} onChange={(x) => set({ x }, 'x')} />
+            <NumberField label="Y" value={m.y} onChange={(y) => set({ y }, 'y')} />
+          </div>
+          <div className={styles.row}>
+            {m.type === 'shape' ? (
+              <>
+                <NumberField label="W" value={m.w} onChange={(w) => set({ w: Math.max(4, w) }, 'w')} />
+                <NumberField label="H" value={m.h} onChange={(h) => set({ h: Math.max(4, h) }, 'h')} />
+              </>
+            ) : (
+              <NumberField label="pt" value={m.size} onChange={(size) => set({ size: Math.max(4, size) }, 'size')} />
+            )}
+          </div>
+          <div className={styles.row}>
+            <NumberField label="°" value={m.rotation} step={0.5} onChange={(rotation) => set({ rotation }, 'r')} />
+            <div />
+          </div>
+        </div>
+      </Section>
+
+      {m.type === 'shape' ? (
+        <Section title="Shape" action={<span className={styles.label}>{findShape(m.shape, customShapes).label}</span>}>
+          <ShapeLibrary
+            value={m.shape}
+            starred={starred}
+            custom={customShapes}
+            columns={5}
+            height={300}
+            onToggleStar={onToggleStar}
+            onImport={onImportSvg}
+            onPick={(shape) => {
+              // Keep the mark's footprint but adopt the new shape's proportions
+              const def = findShape(shape, customShapes);
+              const k = Math.sqrt((m.w * m.h) / (def.vw * def.vh));
+              set({ shape, name: def.label, w: Math.round(def.vw * k), h: Math.round(def.vh * k) }, 'shape');
+            }}
+          />
+        </Section>
+      ) : (
+        <Section title="Style" action={<span className={styles.label}>{textStyleOf(m) ? TEXT_STYLES[textStyleOf(m)!].label : 'Custom'}</span>}>
+          <TextStyleList value={textStyleOf(m)} onPick={(id) => set({ ...TEXT_STYLES[id].style }, 'style')} />
+        </Section>
+      )}
+
+      {m.type === 'text' && (
+        <Section title="Type">
+          <div className={styles.stack}>
+            <textarea
+              id="mark-text"
+              className={styles.textarea}
+              value={m.text}
+              rows={Math.min(5, m.text.split('\n').length + 1)}
+              onChange={(e) => set({ text: e.target.value, name: e.target.value.split('\n')[0].slice(0, 18) || 'Text' }, 'text')}
+              aria-label="Text"
+            />
+            <div className={styles.row}>
+              <select
+                className={styles.select}
+                value={m.font}
+                onChange={(e) => {
+                  const next = FONTS.find((f) => f.id === e.target.value)!;
+                  const weight = (next.weights as readonly number[]).includes(m.weight)
+                    ? m.weight
+                    : next.weights.reduce((a, b) => (Math.abs(b - m.weight) < Math.abs(a - m.weight) ? b : a));
+                  set({ font: next.id, weight }, 'font');
+                }}
+                aria-label="Font"
+              >
+                {FONTS.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+              <select className={styles.select} value={m.weight} onChange={(e) => set({ weight: +e.target.value }, 'weight')} disabled={font.weights.length < 2} aria-label="Weight">
+                {font.weights.map((w) => (
+                  <option key={w} value={w}>
+                    {w}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Segmented
+              value={m.italic ? 'italic' : 'roman'}
+              onChange={(v) => set({ italic: v === 'italic' }, 'italic')}
+              options={[
+                { value: 'roman', label: 'Roman' },
+                { value: 'italic', label: <i>Italic</i> },
+              ]}
+            />
+            <Slider label="Size" value={m.size} min={8} max={900} step={1} format={(v) => `${Math.round(v)}`} onChange={(size) => set({ size }, 'size')} />
+            <Slider label="Tracking" value={m.tracking} min={-0.12} max={0.4} step={0.005} format={(v) => `${(v * 1000).toFixed(0)}`} onChange={(tracking) => set({ tracking }, 'tracking')} />
+            <Slider label="Leading" value={m.leading} min={0.7} max={2} step={0.01} format={(v) => v.toFixed(2)} onChange={(leading) => set({ leading }, 'leading')} />
+          </div>
+        </Section>
+      )}
+
+      {m.mode !== 'cut' && (
+        <Section title={m.mode === 'deboss' ? 'Foil' : 'Ink'}>
+          <div className={styles.stack}>
+            <InkColor value={m.ink} inks={INKS} onChange={(ink) => set({ ink }, 'ink')} />
+            <Slider label={m.mode === 'deboss' ? 'Foil' : 'Density'} value={m.inkOpacity} min={0} max={1} format={pct} onChange={(inkOpacity) => set({ inkOpacity }, 'ink-o')} />
+          </div>
+        </Section>
+      )}
+    </>
+  );
+}
