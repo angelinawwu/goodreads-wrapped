@@ -557,3 +557,19 @@ body {
 [data-held] .story-chrome {
   opacity: 0;
 }
+
+/* ---------------------------------------------------------------------------
+ * Fold studio (/studio): a design tool, not part of Wrapped itself
+ * ------------------------------------------------------------------------- */
+.fold-hints {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  max-width: calc(100% - 32px);
+  font: 500 11px/1.5 ui-monospace, "SF Mono", Menlo, monospace;
+  color: #fff;
+  mix-blend-mode: difference;
+  opacity: 0.6;
+  pointer-events: none;
+  user-select: none;
+}
