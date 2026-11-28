@@ -7,8 +7,8 @@ import { stretchTo, type Bands } from './stretch';
  *
  * - Basic shapes live below, in a 100×100 box.
  * - The ornament and frame library lives in public/cutout/library.json,
- *   extracted from two Figma community files (doilies traced from paper
- *   scans with potrace) and loaded once on open.
+ *   extracted from two Figma community files (doilies traced from scans
+ *   and photos with potrace) and loaded once on open.
  * - "Import SVG" in the editor stores further shapes on the document.
  */
 export type ShapeDef = {
@@ -25,7 +25,12 @@ export type ShapeDef = {
   evenodd?: boolean;
   /** Frames that lengthen along their straight rules instead of scaling (see stretch.ts) */
   stretch?: Bands;
+  /** See-through parts (tulle, sheer linen), drawn under `d` at partial opacity */
+  tones?: Tone[];
 };
+
+/** A region of a shape that's only partly there, like the mesh at a lace doily's center. */
+export type Tone = { d: string; opacity: number };
 
 export const CATEGORIES: { id: string; label: string }[] = [
   { id: 'basic', label: 'Basic' },

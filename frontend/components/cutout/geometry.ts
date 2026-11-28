@@ -1,5 +1,5 @@
 import type { CustomShape, Mark, Screen, Selection, Sheet } from './model';
-import { shapeAt, type ShapeDef } from './shapes';
+import { shapeAt, type ShapeDef, type Tone } from './shapes';
 import { fontCss } from './fonts';
 
 export type Pt = { x: number; y: number };
@@ -141,12 +141,12 @@ function roundedRect(w: number, h: number, r: number) {
 }
 
 /** A path in a w×h box plus the transform that fits it there; `scale` is how much that transform enlarges it. */
-export type Outline = { d: string; transform?: string; evenodd?: boolean; scale?: number };
+export type Outline = { d: string; transform?: string; evenodd?: boolean; scale?: number; tones?: Tone[] };
 
 export function fitShape(def: ShapeDef, w: number, h: number): Outline {
   const sx = w / def.vw;
   const sy = h / def.vh;
-  return { d: def.d, transform: `scale(${sx} ${sy}) translate(${-(def.ox ?? 0)} ${-(def.oy ?? 0)})`, evenodd: def.evenodd, scale: Math.sqrt(sx * sy) };
+  return { d: def.d, transform: `scale(${sx} ${sy}) translate(${-(def.ox ?? 0)} ${-(def.oy ?? 0)})`, evenodd: def.evenodd, scale: Math.sqrt(sx * sy), tones: def.tones };
 }
 
 /** Places a shape mark's path on its sheet, given the sheet's center. */
@@ -355,7 +355,9 @@ function reshape(def: ShapeDef, w: number, h: number, spread: number, border: nu
     .filter((r) => r.length > 2)
     .map((r) => ring(r.map((p) => ({ x: (p.x + 0.5) * step - pad, y: (p.y + 0.5) * step - pad }))))
     .join('');
-  const out: ShapeDef = { id: key, label: def.label, d, vw: w, vh: h, evenodd: true };
+  // Sheer parts keep their footprint; only the solid thread takes the weight and border
+  const tones = def.tones?.map((t, i) => ({ d: reshape({ ...def, id: `${def.id}~${i}`, d: t.d, tones: undefined }, w, h, 0, 0).d, opacity: t.opacity }));
+  const out: ShapeDef = { id: key, label: def.label, d, vw: w, vh: h, evenodd: true, tones };
   if (reshaped.size > 200) reshaped.clear();
   reshaped.set(key, out);
   return out;
@@ -375,18 +377,24 @@ export function markShape(m: Mark, custom: CustomShape[]): ShapeDef {
 let hitCtx: CanvasRenderingContext2D | null = null;
 const paths = new Map<string, Path2D>();
 
-function inPath(def: ShapeDef, w: number, h: number, p: Pt) {
-  hitCtx ??= document.createElement('canvas').getContext('2d');
-  let path = paths.get(def.d);
+function pathOf(d: string) {
+  let path = paths.get(d);
   if (!path) {
     // Stretched frames make a new path per size
     if (paths.size > 64) paths.clear();
-    paths.set(def.d, (path = new Path2D(def.d)));
+    paths.set(d, (path = new Path2D(d)));
   }
+  return path;
+}
+
+function inPath(def: ShapeDef, w: number, h: number, p: Pt) {
+  hitCtx ??= document.createElement('canvas').getContext('2d');
   // p is relative to the box's center; map into the shape's own viewBox
   const x = ((p.x + w / 2) / w) * def.vw + (def.ox ?? 0);
   const y = ((p.y + h / 2) / h) * def.vh + (def.oy ?? 0);
-  return hitCtx!.isPointInPath(path, x, y, def.evenodd ? 'evenodd' : 'nonzero');
+  const rule = def.evenodd ? 'evenodd' : 'nonzero';
+  // Sheer parts are still part of the shape, so they're grabbable too
+  return [def.d, ...(def.tones ?? []).map((t) => t.d)].some((d) => hitCtx!.isPointInPath(pathOf(d), x, y, rule));
 }
 
 function inBox(p: Pt, w: number, h: number, pad = 0) {
@@ -437,8 +445,12 @@ export function hitTest(screen: Screen, p: Pt, selection: Selection, custom: Cus
 
 const ring = (pts: Pt[]) => 'M' + pts.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('L') + 'Z';
 
-const svgPath = (d: string, transform: string | undefined, evenodd: boolean | undefined, fill: string) =>
-  `<path d="${d}"${transform ? ` transform="${transform}"` : ''}${evenodd ? ' fill-rule="evenodd"' : ''} fill="${fill}"/>`;
+const svgPath = (d: string, transform: string | undefined, evenodd: boolean | undefined, fill: string, opacity = 1) =>
+  `<path d="${d}"${transform ? ` transform="${transform}"` : ''}${evenodd ? ' fill-rule="evenodd"' : ''} fill="${fill}"${opacity < 1 ? ` fill-opacity="${opacity}"` : ''}/>`;
+
+/** A shape's sheer tones under its solid path, each at its own opacity. */
+const svgShape = (def: { d: string; evenodd?: boolean; tones?: Tone[] }, transform: string | undefined, fill: string) =>
+  (def.tones ?? []).map((t) => svgPath(t.d, transform, def.evenodd, fill, t.opacity)).join('') + svgPath(def.d, transform, def.evenodd, fill);
 
 /**
  * An image for masking the frosted layer behind a translucent sheet: exactly
@@ -453,14 +465,14 @@ export function frostMask(s: Sheet, custom: CustomShape[], artboard?: { width: n
     .filter((m) => !m.hidden && m.mode === 'cut' && m.type === 'shape')
     .map((m) => {
       const def = markShape(m, custom);
-      return svgPath(def.d, shapeTransform(m, def, s.w / 2, s.h / 2), def.evenodd, '#000');
+      return svgShape(def, shapeTransform(m, def, s.w / 2, s.h / 2), '#000');
     });
   const w = artboard?.width ?? s.w;
   const h = artboard?.height ?? s.h;
   const place = artboard ? ` transform="translate(${s.x - s.w / 2} ${s.y - s.h / 2}) rotate(${s.rotation} ${s.w / 2} ${s.h / 2})"` : '';
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><g${place}>` +
-    `<mask id="paper" maskUnits="userSpaceOnUse" x="0" y="0" width="${s.w}" height="${s.h}">${svgPath(o.d, o.transform, o.evenodd, '#fff')}${cuts.join('')}</mask>` +
+    `<mask id="paper" maskUnits="userSpaceOnUse" x="0" y="0" width="${s.w}" height="${s.h}">${svgShape(o, o.transform, '#fff')}${cuts.join('')}</mask>` +
     `<rect width="${s.w}" height="${s.h}" mask="url(#paper)"/></g></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }

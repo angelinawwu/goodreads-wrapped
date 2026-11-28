@@ -238,6 +238,7 @@ export function TexturePicker({ value, color, onChange }: { value: TextureId; co
 export function ShapeIcon({ shape }: { shape: ShapeDef }) {
   return (
     <svg viewBox={`${shape.ox ?? 0} ${shape.oy ?? 0} ${shape.vw} ${shape.vh}`} preserveAspectRatio="xMidYMid meet" aria-hidden>
+      {shape.tones?.map((t, i) => <path key={i} d={t.d} fill="currentColor" fillOpacity={t.opacity} fillRule={shape.evenodd ? 'evenodd' : undefined} />)}
       <path d={shape.d} fill="currentColor" fillRule={shape.evenodd ? 'evenodd' : undefined} />
     </svg>
   );

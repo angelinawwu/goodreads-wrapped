@@ -14,16 +14,28 @@ export function MarkGlyph({ mark, custom, cx, cy, ...paint }: { mark: Mark; cust
   if (mark.type === 'shape') {
     const def = markShape(mark, custom);
     const sw = typeof paint.strokeWidth === 'number' ? paint.strokeWidth / Math.sqrt(Math.abs((mark.w / def.vw) * (mark.h / def.vh))) : undefined;
-    return (
+    const transform = shapeTransform(mark, def, cx, cy);
+    const path = (d: string, opacity: number, key: string) => (
       <path
-        d={def.d}
-        transform={shapeTransform(mark, def, cx, cy)}
+        key={key}
+        d={d}
+        transform={transform}
         {...(paint as SVGProps<SVGPathElement>)}
+        opacity={opacity < 1 ? (typeof paint.opacity === 'number' ? paint.opacity : 1) * opacity : paint.opacity}
         fillRule={def.evenodd ? 'evenodd' : undefined}
         clipRule={def.evenodd ? 'evenodd' : undefined}
         strokeWidth={sw}
         strokeLinejoin="round"
       />
+    );
+    // Sheer tones sit under the solid thread; outlines alone (the deboss bevel) follow just the thread.
+    // No <g> wrapper here either, so the paths stay direct children of a clipPath
+    const tones = paint.fill === 'none' ? [] : (def.tones ?? []);
+    return (
+      <>
+        {tones.map((t, i) => path(t.d, t.opacity, `t${i}`))}
+        {path(def.d, 1, 'd')}
+      </>
     );
   }
   const lines = textLines(mark);
@@ -57,9 +69,20 @@ export function MarkGlyph({ mark, custom, cx, cy, ...paint }: { mark: Mark; cust
   );
 }
 
-const OutlinePath = ({ outline, ...rest }: { outline: Outline } & SVGProps<SVGPathElement>) => (
-  <path d={outline.d} transform={outline.transform} fillRule={outline.evenodd ? 'evenodd' : undefined} clipRule={outline.evenodd ? 'evenodd' : undefined} {...rest} />
-);
+/**
+ * A sheet's outline. Sheer tones are left out unless asked for: `fade` draws
+ * them at their own opacity (for the paper's mask), `whole` at full strength
+ * (for anything the mask already fades).
+ */
+const OutlinePath = ({ outline, tones, ...rest }: { outline: Outline; tones?: 'fade' | 'whole' } & SVGProps<SVGPathElement>) => {
+  const props = { transform: outline.transform, fillRule: outline.evenodd ? 'evenodd' : undefined, clipRule: outline.evenodd ? 'evenodd' : undefined, ...rest } as const;
+  return (
+    <>
+      {tones && outline.tones?.map((t, i) => <path key={i} d={t.d} {...props} opacity={tones === 'fade' ? t.opacity : undefined} />)}
+      <path d={outline.d} {...props} />
+    </>
+  );
+};
 
 /** Directional depth: a contact shadow plus a soft ambient one, both falling down and right. */
 function shadowFor(t: number, opacity: number) {
@@ -151,13 +174,13 @@ const SheetArt = memo(function SheetArt({ sheet: s, custom }: { sheet: Sheet; cu
         <svg width={s.w} height={s.h} viewBox={`0 0 ${s.w} ${s.h}`} overflow="visible" style={{ opacity: s.opacity, display: 'block' }}>
           <defs>
             <mask id={`mk-${id}`} maskUnits="userSpaceOnUse" x={-pad} y={-pad} width={s.w + pad * 2} height={s.h + pad * 2}>
-              <OutlinePath outline={outline} fill="#fff" />
+              <OutlinePath outline={outline} tones="fade" fill="#fff" />
               {cuts.map((m) => (
                 <MarkGlyph key={m.id} mark={m} custom={custom} cx={cx} cy={cy} fill="#000" />
               ))}
             </mask>
             <clipPath id={`ol-${id}`}>
-              <OutlinePath outline={outline} />
+              <OutlinePath outline={outline} tones="whole" />
             </clipPath>
             {cuts.length > 0 && (
               // The hole minus itself nudged toward the light: a crescent on the far wall.
@@ -196,7 +219,7 @@ const SheetArt = memo(function SheetArt({ sheet: s, custom }: { sheet: Sheet; cu
           </defs>
 
           <g mask={`url(#mk-${id})`}>
-            <OutlinePath outline={outline} fill={s.color} />
+            <OutlinePath outline={outline} tones="whole" fill={s.color} />
             {printed.map((m) => (
               <MarkGlyph key={m.id} mark={m} custom={custom} cx={cx} cy={cy} fill={m.ink} opacity={m.inkOpacity} />
             ))}
