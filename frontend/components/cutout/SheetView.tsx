@@ -2,9 +2,8 @@
 
 import { memo, useMemo, type SVGProps } from 'react';
 import type { CustomShape, Mark, Sheet } from './model';
-import { findShape } from './shapes';
 import { fontCss } from './fonts';
-import { frostClip, frostRadius, markSize, rotate, sheetOutline, textLines, type Outline } from './geometry';
+import { frostMask, frostRadius, markShape, markSize, rotate, shapeTransform, sheetOutline, textLines, type Outline } from './geometry';
 import { TEXTURE_TILE, textureUrl } from './textures';
 import styles from './cutout.module.css';
 
@@ -12,16 +11,13 @@ type Paint = Pick<SVGProps<SVGElement>, 'fill' | 'stroke' | 'strokeWidth' | 'opa
 
 /** One mark drawn in its sheet's coordinates (origin at the sheet's top left). */
 export function MarkGlyph({ mark, custom, cx, cy, ...paint }: { mark: Mark; custom: CustomShape[]; cx: number; cy: number } & Paint) {
-  const transform = `translate(${cx + mark.x} ${cy + mark.y}) rotate(${mark.rotation})`;
   if (mark.type === 'shape') {
-    const def = findShape(mark.shape, custom);
-    const sx = mark.w / def.vw;
-    const sy = mark.h / def.vh;
-    const sw = typeof paint.strokeWidth === 'number' ? paint.strokeWidth / Math.sqrt(Math.abs(sx * sy)) : undefined;
+    const def = markShape(mark, custom);
+    const sw = typeof paint.strokeWidth === 'number' ? paint.strokeWidth / Math.sqrt(Math.abs((mark.w / def.vw) * (mark.h / def.vh))) : undefined;
     return (
       <path
         d={def.d}
-        transform={`${transform} translate(${-mark.w / 2} ${-mark.h / 2}) scale(${sx} ${sy}) translate(${-(def.ox ?? 0)} ${-(def.oy ?? 0)})`}
+        transform={shapeTransform(mark, def, cx, cy)}
         {...(paint as SVGProps<SVGPathElement>)}
         fillRule={def.evenodd ? 'evenodd' : undefined}
         clipRule={def.evenodd ? 'evenodd' : undefined}
@@ -36,7 +32,7 @@ export function MarkGlyph({ mark, custom, cx, cy, ...paint }: { mark: Mark; cust
   // No <g> wrapper: clipPath only honors shapes and text as direct children
   return (
     <text
-      transform={transform}
+      transform={`translate(${cx + mark.x} ${cy + mark.y}) rotate(${mark.rotation})`}
       {...(paint as SVGProps<SVGTextElement>)}
         textAnchor="middle"
         dominantBaseline="central"
@@ -72,7 +68,8 @@ function shadowFor(t: number, opacity: number) {
   const near = 0.6 + t * 2;
   const far = 3 + t * 16;
   return [
-    `drop-shadow(${near * 0.4}px ${near}px ${near}px rgba(20,14,10,${(0.22 + t * 0.2) * a}))`,
+    // Blur outpaces offset so heavy stock still meets the table with a soft edge
+    `drop-shadow(${near * 0.4}px ${near}px ${near * 1.6}px rgba(20,14,10,${(0.22 + t * 0.16) * a}))`,
     `drop-shadow(${far * 0.35}px ${far}px ${far * 1.6}px rgba(20,14,10,${(0.1 + t * 0.16) * a}))`,
   ].join(' ');
 }
@@ -105,11 +102,11 @@ export const SheetView = memo(function SheetView({ sheet: s, custom, layer }: { 
 
 /** Blurs whatever lies under a translucent sheet, clipped to the paper. */
 function Frost({ sheet: s, custom, place, layer }: { sheet: Sheet; custom: CustomShape[]; place: string; layer: number }) {
-  // The clip only depends on the sheet's shape, not where it sits, so moving doesn't rebuild it
-  const clip = useMemo(
-    () => frostClip(s, custom),
+  // The mask only depends on the sheet's shape, not where it sits, so moving doesn't rebuild it
+  const mask = useMemo(
+    () => `url("${frostMask(s, custom)}")`,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [s.w, s.h, s.edge, s.radius, s.outline, s.marks, s.id, custom],
+    [s.w, s.h, s.edge, s.radius, s.rough, s.wave, s.fray, s.seed, s.outline, s.marks, s.id, custom],
   );
   const px = frostRadius(s);
   return (
@@ -121,7 +118,10 @@ function Frost({ sheet: s, custom, place, layer }: { sheet: Sheet; custom: Custo
         width: s.w,
         height: s.h,
         transform: `${place} rotate(${s.rotation}deg)`,
-        clipPath: clip,
+        maskImage: mask,
+        WebkitMaskImage: mask,
+        maskSize: '100% 100%',
+        WebkitMaskSize: '100% 100%',
         backdropFilter: `blur(${px}px)`,
         WebkitBackdropFilter: `blur(${px}px)`,
       }}
@@ -140,7 +140,10 @@ const SheetArt = memo(function SheetArt({ sheet: s, custom }: { sheet: Sheet; cu
   // The light sits at the top left of the artboard; express "toward it" in this sheet's turned frame
   const toLight = rotate({ x: -1, y: -1 }, -s.rotation);
   const wall = 0.6 + s.thickness * 2.6;
-  const dent = 1.5 + s.thickness * 2;
+  // Thicker stock gets a wider rim, but its edges stay feathered rather than hard
+  const soften = 0.25 + s.thickness * 1.2;
+  // Heavier stock takes a deeper impression from the same plate
+  const dentOf = (m: Mark) => m.depth * 4.6 * (0.75 + s.thickness * 0.6);
   const tile = TEXTURE_TILE * s.grainScale * 0.75;
   const pad = 40;
 
@@ -157,31 +160,39 @@ const SheetArt = memo(function SheetArt({ sheet: s, custom }: { sheet: Sheet; cu
               <OutlinePath outline={outline} />
             </clipPath>
             {cuts.length > 0 && (
-              // The hole minus itself nudged toward the light: a crescent on the far wall
+              // The hole minus itself nudged toward the light: a crescent on the far wall.
+              // Only the nudged copy is blurred, so the cut line stays crisp and the wall fades into the hole.
               <mask id={`wall-${id}`} maskUnits="userSpaceOnUse" x={-pad} y={-pad} width={s.w + pad * 2} height={s.h + pad * 2}>
                 {cuts.map((m) => (
                   <MarkGlyph key={m.id} mark={m} custom={custom} cx={cx} cy={cy} fill="#fff" />
                 ))}
-                <g transform={`translate(${toLight.x * wall} ${toLight.y * wall})`}>
-                  {cuts.map((m) => (
-                    <MarkGlyph key={m.id} mark={m} custom={custom} cx={cx} cy={cy} fill="#000" />
-                  ))}
+                <g filter={`url(#edge-${id})`}>
+                  <g transform={`translate(${toLight.x * wall} ${toLight.y * wall})`}>
+                    {cuts.map((m) => (
+                      <MarkGlyph key={m.id} mark={m} custom={custom} cx={cx} cy={cy} fill="#000" />
+                    ))}
+                  </g>
                 </g>
               </mask>
             )}
+            <filter id={`edge-${id}`} filterUnits="userSpaceOnUse" x={-pad} y={-pad} width={s.w + pad * 2} height={s.h + pad * 2}>
+              <feGaussianBlur stdDeviation={soften} />
+            </filter>
             {debossed.map((m) => (
-              <clipPath key={m.id} id={`db-${m.id}`}>
-                <MarkGlyph mark={m} custom={custom} cx={cx} cy={cy} />
-              </clipPath>
+              <g key={m.id}>
+                <clipPath id={`db-${m.id}`}>
+                  <MarkGlyph mark={m} custom={custom} cx={cx} cy={cy} />
+                </clipPath>
+                <filter id={`soft-${m.id}`} x="-20%" y="-20%" width="140%" height="140%">
+                  <feGaussianBlur stdDeviation={dentOf(m) * 0.45} />
+                </filter>
+              </g>
             ))}
             {s.grain > 0 && s.texture !== 'smooth' && (
               <pattern id={`gr-${id}`} patternUnits="userSpaceOnUse" width={tile} height={tile}>
                 <image href={textureUrl(s.texture)} width={tile} height={tile} preserveAspectRatio="none" />
               </pattern>
             )}
-            <filter id={`soft-${id}`} x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation={dent * 0.45} />
-            </filter>
           </defs>
 
           <g mask={`url(#mk-${id})`}>
@@ -189,25 +200,32 @@ const SheetArt = memo(function SheetArt({ sheet: s, custom }: { sheet: Sheet; cu
             {printed.map((m) => (
               <MarkGlyph key={m.id} mark={m} custom={custom} cx={cx} cy={cy} fill={m.ink} opacity={m.inkOpacity} />
             ))}
-            {debossed.map((m) => (
-              <g key={m.id} clipPath={`url(#db-${m.id})`}>
-                {m.inkOpacity > 0 && <MarkGlyph mark={m} custom={custom} cx={cx} cy={cy} fill={m.ink} opacity={m.inkOpacity} />}
-                <MarkGlyph mark={m} custom={custom} cx={cx} cy={cy} fill="#000" opacity={0.07} />
-                <g filter={`url(#soft-${id})`}>
-                  <g transform={`translate(${-toLight.x * dent} ${-toLight.y * dent})`}>
-                    <MarkGlyph mark={m} custom={custom} cx={cx} cy={cy} fill="none" stroke="#000" strokeWidth={dent * 2} opacity={0.42} />
-                  </g>
-                  <g transform={`translate(${toLight.x * dent} ${toLight.y * dent})`}>
-                    <MarkGlyph mark={m} custom={custom} cx={cx} cy={cy} fill="none" stroke="#fff" strokeWidth={dent * 2} opacity={0.3} />
+            {debossed.map((m) => {
+              const dent = dentOf(m);
+              return (
+                <g key={m.id} clipPath={`url(#db-${m.id})`}>
+                  {m.inkOpacity > 0 && <MarkGlyph mark={m} custom={custom} cx={cx} cy={cy} fill={m.ink} opacity={m.inkOpacity} />}
+                  <MarkGlyph mark={m} custom={custom} cx={cx} cy={cy} fill="#000" opacity={0.02 + m.depth * 0.1} />
+                  <g filter={`url(#soft-${m.id})`}>
+                    <g transform={`translate(${-toLight.x * dent} ${-toLight.y * dent})`}>
+                      <MarkGlyph mark={m} custom={custom} cx={cx} cy={cy} fill="none" stroke="#000" strokeWidth={dent * 2} opacity={Math.min(0.7, 0.2 + m.depth * 0.44)} />
+                    </g>
+                    <g transform={`translate(${toLight.x * dent} ${toLight.y * dent})`}>
+                      <MarkGlyph mark={m} custom={custom} cx={cx} cy={cy} fill="none" stroke="#fff" strokeWidth={dent * 2} opacity={Math.min(0.5, 0.15 + m.depth * 0.3)} />
+                    </g>
                   </g>
                 </g>
-              </g>
-            ))}
+              );
+            })}
+            {/* Grain and lip sit outside the outline's transform, so a die-cut sheet's
+                scaled shape doesn't scale its texture, stroke or blur along with it */}
             {s.grain > 0 && s.texture !== 'smooth' && (
-              <OutlinePath outline={outline} fill={`url(#gr-${id})`} opacity={s.grain} style={{ mixBlendMode: 'soft-light' }} />
+              <rect width={s.w} height={s.h} fill={`url(#gr-${id})`} opacity={s.grain} style={{ mixBlendMode: 'soft-light' }} />
             )}
             {/* A faint lit lip along the paper's own edge */}
-            <OutlinePath outline={outline} fill="none" stroke="#fff" strokeWidth={1.5 + s.thickness * 2} opacity={0.08 + s.thickness * 0.1} />
+            <g filter={`url(#edge-${id})`}>
+              <OutlinePath outline={outline} fill="none" stroke="#fff" strokeWidth={(1.5 + s.thickness * 2) / (outline.scale ?? 1)} opacity={0.08 + s.thickness * 0.1} />
+            </g>
           </g>
 
           {/* The cut wall: the far side of each hole catches the light and shows the paper's core */}

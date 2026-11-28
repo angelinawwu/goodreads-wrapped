@@ -25,15 +25,16 @@ import {
 } from './model';
 import { findShape, loadLibrary, parseSvgShape } from './shapes';
 import { ShapeLibrary } from './ShapeLibrary';
-import { frostClipOnArtboard, frostRadius, hitTest, markSize, markWorldFrame, rotate, setFontRoot, toLocal, toParent, type Frame, type Pt } from './geometry';
+import { frostMask, frostRadius, hitTest, markSize, markWorldFrame, rotate, setFontRoot, toLocal, toParent, type Frame, type Pt } from './geometry';
 import { SheetView } from './SheetView';
 import { LayersPanel } from './LayersPanel';
 import { Inspector } from './Inspector';
-import { TextStyleList } from './Controls';
+import { Segmented, TextStyleList } from './Controls';
 import { FONTS, fontVariables } from './fonts';
 import styles from './cutout.module.css';
 
 const STORAGE_KEY = 'cutout-studio:v1';
+const SHAPE_AS_KEY = 'cutout-studio:shape-as';
 const HANDLES: [number, number][] = [
   [-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0],
 ];
@@ -405,18 +406,28 @@ export default function CutoutStudio() {
     return sc.sheets.find((s) => s.id === sel?.sheet) ?? [...sc.sheets].reverse().find((s) => !s.locked && !s.hidden);
   }, []);
 
-  const addSheet = useCallback(() => {
+  /** A fresh sheet above the selected one; pass a shape id to cut the sheet itself to that shape. */
+  const addSheet = useCallback((shape?: string) => {
     const sc = docRef.current?.screens.find((s) => s.id === activeRef.current);
     if (!sc) return;
     const color = PAPER_CYCLE[sc.sheets.length % PAPER_CYCLE.length];
+    let size = { w: Math.round(sc.width * 0.62), h: Math.round(sc.height * 0.42) };
+    let name = `Sheet ${sc.sheets.length + 1}`;
+    if (shape) {
+      // Same footprint as a plain sheet, but at the shape's own proportions
+      const def = findShape(shape, docRef.current?.customShapes ?? []);
+      const k = Math.min((sc.width * 0.62) / def.vw, (sc.height * 0.5) / def.vh);
+      size = { w: Math.round(def.vw * k), h: Math.round(def.vh * k) };
+      name = def.label;
+    }
     const sheet = makeSheet({
-      name: `Sheet ${sc.sheets.length + 1}`,
+      name,
       x: sc.width / 2 + (Math.random() - 0.5) * 60,
       y: sc.height / 2 + (Math.random() - 0.5) * 60,
-      w: Math.round(sc.width * 0.62),
-      h: Math.round(sc.height * 0.42),
+      ...size,
       rotation: Math.round((Math.random() - 0.5) * 6 * 2) / 2,
       color,
+      outline: shape ?? null,
     });
     const above = sc.sheets.findIndex((s) => s.id === selectionRef.current?.sheet);
     mapScreen((s) => {
@@ -446,9 +457,18 @@ export default function CutoutStudio() {
     (shape = 'circle', sheetId?: string) => {
       const def = findShape(shape, docRef.current?.customShapes ?? []);
       const sheet = sheetId ? docRef.current?.screens.find((s) => s.id === activeRef.current)?.sheets.find((s) => s.id === sheetId) : targetSheet();
-      // Frames are meant to surround things: size them to the sheet. Everything else lands at 240.
-      const k = def.cat === 'frames' && sheet ? Math.min((sheet.w * 0.8) / def.vw, (sheet.h * 0.8) / def.vh) : 240 / Math.max(def.vw, def.vh);
-      addMark(makeShapeMark(shape, { name: def.label, w: Math.round(def.vw * k), h: Math.round(def.vh * k) }), sheetId);
+      const size = { w: 0, h: 0 };
+      if (def.cat === 'frames' && sheet) {
+        // Frames are meant to surround things. Ones that stretch take the sheet's shape with an even margin;
+        // the rest fit inside it at their own proportions.
+        const inset = Math.min(sheet.w, sheet.h) * 0.1;
+        const k = Math.min((sheet.w * 0.8) / def.vw, (sheet.h * 0.8) / def.vh);
+        Object.assign(size, def.stretch ? { w: sheet.w - inset * 2, h: sheet.h - inset * 2 } : { w: def.vw * k, h: def.vh * k });
+      } else {
+        const k = 240 / Math.max(def.vw, def.vh);
+        Object.assign(size, { w: def.vw * k, h: def.vh * k });
+      }
+      addMark(makeShapeMark(shape, { name: def.label, w: Math.round(size.w), h: Math.round(size.h) }), sheetId);
     },
     [addMark, targetSheet],
   );
@@ -685,6 +705,20 @@ export default function CutoutStudio() {
   /* ------------------------------------------------------------ keyboard -- */
 
   const [menu, setMenu] = useState<'shape' | 'text' | null>(null);
+  // Whether the Shape menu cuts into the target sheet or lays down a sheet in that shape; remembered between visits
+  const [shapeAs, setShapeAsState] = useState<'cut' | 'sheet'>(() => {
+    try {
+      return localStorage.getItem(SHAPE_AS_KEY) === 'sheet' ? 'sheet' : 'cut';
+    } catch {
+      return 'cut';
+    }
+  });
+  const setShapeAs = (v: 'cut' | 'sheet') => {
+    setShapeAsState(v);
+    try {
+      localStorage.setItem(SHAPE_AS_KEY, v);
+    } catch {}
+  };
   const svgInput = useRef<HTMLInputElement>(null);
   const jsonInput = useRef<HTMLInputElement>(null);
 
@@ -826,7 +860,7 @@ export default function CutoutStudio() {
     let url: string;
     try {
       // html-to-image can't render backdrop-filter, so bake each frost in, bottom to top:
-      // render what's beneath the sheet, blur it on a canvas, clip it to the paper, slot it under the sheet
+      // render what's beneath the sheet, blur it on a canvas, mask it to the paper, slot it under the sheet
       for (const [i, s] of screen.sheets.entries()) {
         if (s.hidden || s.opacity >= 1 || s.blur <= 0) continue;
         const below = await toPng(node, {
@@ -842,13 +876,19 @@ export default function CutoutStudio() {
         const ctx = canvas.getContext('2d')!;
         ctx.filter = `blur(${frostRadius(s)}px)`;
         ctx.drawImage(img, 0, 0);
+        // Keep only the blur that lies under the paper
+        const paper = new Image();
+        paper.src = frostMask(s, custom, screen);
+        await paper.decode();
+        ctx.filter = 'none';
+        ctx.globalCompositeOperation = 'destination-in';
+        ctx.drawImage(paper, 0, 0);
         const patch = document.createElement('div');
         patch.dataset.layer = String(i);
         Object.assign(patch.style, {
           position: 'absolute',
           inset: '0',
           backgroundImage: `url(${canvas.toDataURL()})`,
-          clipPath: frostClipOnArtboard(s, custom),
           pointerEvents: 'none',
         });
         node.insertBefore(patch, node.querySelector(`[data-layer="${i}"]`));
@@ -933,6 +973,8 @@ export default function CutoutStudio() {
     ].map(([sx, sy]) => toScreen(toParent({ x: (sx * it.w) / 2, y: (sy * it.h) / 2 }, it.frame)));
   const poly = (pts: Pt[]) => pts.map((p) => `${p.x},${p.y}`).join(' ');
   const target = screen.sheets.find((s) => s.id === selection?.sheet) ?? [...screen.sheets].reverse().find((s) => !s.locked && !s.hidden);
+  // With nothing to cut into, a shape can only become a sheet
+  const asSheet = shapeAs === 'sheet' || !target;
 
   return (
     <div className={`${styles.root} ${fontVariables}`} ref={rootRef}>
@@ -945,7 +987,7 @@ export default function CutoutStudio() {
           state={!disk.writable ? 'browser' : disk.error ? 'error' : disk.saved === doc ? 'saved' : 'saving'}
           onSave={saveToDisk}
         />
-        <button type="button" className={styles.tool} onClick={addSheet} title="New sheet (S)">
+        <button type="button" className={styles.tool} onClick={() => addSheet()} title="New sheet (S)">
           <Square /> Sheet
         </button>
         <div className={styles.popoverWrap} data-menu>
@@ -954,8 +996,16 @@ export default function CutoutStudio() {
           </button>
           {menu === 'shape' && (
             <div className={styles.popover} data-panel>
-              <div className={styles.sectionHead}>
-                <span>Cut into {target?.name ?? 'a new sheet'}</span>
+              <div className={styles.shapeAs}>
+                <Segmented<'cut' | 'sheet'>
+                  value={asSheet ? 'sheet' : 'cut'}
+                  onChange={setShapeAs}
+                  options={[
+                    { value: 'cut', label: <><Scissors size={12} style={{ verticalAlign: -2 }} /> Cut into sheet</>, title: 'Cut the shape out of the selected sheet' },
+                    { value: 'sheet', label: <><Square size={12} style={{ verticalAlign: -2 }} /> New sheet</>, title: 'Lay down a new sheet in this shape' },
+                  ]}
+                />
+                <span>{asSheet ? 'A new sheet in the shape you pick' : `Cut into ${target?.name ?? 'a new sheet'}`}</span>
               </div>
               <ShapeLibrary
                 starred={doc.starred}
@@ -963,7 +1013,8 @@ export default function CutoutStudio() {
                 onToggleStar={toggleStar}
                 onImport={() => svgInput.current?.click()}
                 onPick={(id) => {
-                  addShape(id);
+                  if (asSheet) addSheet(id);
+                  else addShape(id);
                   setMenu(null);
                 }}
               />

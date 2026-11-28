@@ -1,7 +1,7 @@
 'use client';
 
 import { Scissors, Stamp, Type, Shapes } from 'lucide-react';
-import { ARTBOARDS, INKS, TEXT_STYLES, textStyleOf, type CustomShape, type Edge, type Mark, type MarkMode, type Screen, type Selection, type Sheet } from './model';
+import { ARTBOARDS, EDGE_PRESETS, INKS, TEXT_STYLES, textStyleOf, type CustomShape, type Edge, type Mark, type MarkMode, type Screen, type Selection, type Sheet } from './model';
 import { findShape } from './shapes';
 import { ShapeLibrary } from './ShapeLibrary';
 import { FONTS } from './fonts';
@@ -118,16 +118,23 @@ function SheetInspector({ sheet: s, customShapes, updateSheet, addShape, addText
         <div className={styles.stack}>
           <Segmented<Edge>
             value={s.edge}
-            onChange={(edge) => set({ edge, outline: null }, 'edge')}
+            onChange={(edge) => set({ edge, outline: null, ...(edge !== 'clean' && EDGE_PRESETS[edge]) }, 'edge')}
             options={[
               { value: 'clean', label: 'Clean', title: 'Guillotine cut' },
-              { value: 'rounded', label: 'Round', title: 'Rounded corners' },
               { value: 'deckle', label: 'Deckle', title: 'Soft handmade edge' },
               { value: 'torn', label: 'Torn', title: 'Ripped by hand' },
             ]}
           />
-          {s.edge === 'rounded' && !s.outline && (
-            <Slider label="Radius" value={s.radius} min={0} max={Math.min(s.w, s.h) / 2} step={1} format={(v) => `${Math.round(v)}`} onChange={(radius) => set({ radius }, 'radius')} />
+          {!s.outline && (
+            <Slider label="Corners" value={s.radius} min={0} max={Math.min(s.w, s.h) / 2} step={1} format={(v) => `${Math.round(v)}`} onChange={(radius) => set({ radius }, 'radius')} />
+          )}
+          {!s.outline && s.edge !== 'clean' && (
+            <>
+              <Slider label="Depth" value={s.rough} min={0} max={40} step={0.5} format={(v) => `${v.toFixed(1)}`} onChange={(rough) => set({ rough }, 'rough')} />
+              <Slider label="Wave size" value={s.wave} min={0.25} max={4} step={0.05} format={(v) => `${v.toFixed(2)}×`} onChange={(wave) => set({ wave }, 'wave')} />
+              <Slider label="Fray" value={s.fray} min={0} max={1} format={pct} onChange={(fray) => set({ fray }, 'fray')} />
+              <Slider label="Variation" value={s.seed} min={0} max={99} step={1} format={(v) => `#${v}`} onChange={(seed) => set({ seed }, 'seed')} />
+            </>
           )}
         </div>
       </Section>
@@ -226,8 +233,9 @@ function MarkInspector({ sheet, mark: m, customShapes, updateMark, starred, onTo
             onToggleStar={onToggleStar}
             onImport={onImportSvg}
             onPick={(shape) => {
-              // Keep the mark's footprint but adopt the new shape's proportions
+              // Keep the mark's footprint but adopt the new shape's proportions; a stretchable frame just fills the box
               const def = findShape(shape, customShapes);
+              if (def.stretch) return set({ shape, name: def.label }, 'shape');
               const k = Math.sqrt((m.w * m.h) / (def.vw * def.vh));
               set({ shape, name: def.label, w: Math.round(def.vw * k), h: Math.round(def.vh * k) }, 'shape');
             }}
@@ -289,6 +297,29 @@ function MarkInspector({ sheet, mark: m, customShapes, updateMark, starred, onTo
             <Slider label="Tracking" value={m.tracking} min={-0.12} max={0.4} step={0.005} format={(v) => `${(v * 1000).toFixed(0)}`} onChange={(tracking) => set({ tracking }, 'tracking')} />
             <Slider label="Leading" value={m.leading} min={0.7} max={2} step={0.01} format={(v) => v.toFixed(2)} onChange={(leading) => set({ leading }, 'leading')} />
           </div>
+        </Section>
+      )}
+
+      {m.type === 'shape' && (
+        <Section title="Line">
+          <div className={styles.stack}>
+            <Slider
+              label="Weight"
+              value={m.spread}
+              min={-40}
+              max={40}
+              step={1}
+              format={(v) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : 'As drawn')}
+              onChange={(spread) => set({ spread }, 'spread')}
+            />
+            <Slider label="Border" value={m.border} min={0} max={60} step={1} format={(v) => (v ? `${v}` : 'Solid')} onChange={(border) => set({ border }, 'border')} />
+          </div>
+        </Section>
+      )}
+
+      {m.mode === 'deboss' && (
+        <Section title="Press">
+          <Slider label="Depth" value={m.depth} min={0} max={1} format={pct} onChange={(depth) => set({ depth }, 'depth')} />
         </Section>
       )}
 

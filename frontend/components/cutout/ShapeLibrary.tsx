@@ -210,7 +210,7 @@ function Preview({ hover, starred }: { hover: NonNullable<Hover>; starred: boole
           {shape.label}
         </strong>
         <span>
-          {CAT_LABEL[shape.cat ?? 'basic']} · {ratio >= 1 ? `${ratio.toFixed(2)} : 1` : `1 : ${(1 / ratio).toFixed(2)}`}
+          {CAT_LABEL[shape.cat ?? 'basic']} · {shape.stretch ? 'stretches to any size' : ratio >= 1 ? `${ratio.toFixed(2)} : 1` : `1 : ${(1 / ratio).toFixed(2)}`}
         </span>
       </div>
     </div>

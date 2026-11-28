@@ -8,7 +8,7 @@ import type { TextureId } from './textures';
  */
 
 export type MarkMode = 'cut' | 'deboss' | 'print';
-export type Edge = 'clean' | 'rounded' | 'deckle' | 'torn';
+export type Edge = 'clean' | 'deckle' | 'torn';
 
 export type Mark = {
   id: string;
@@ -61,7 +61,16 @@ export type Sheet = {
   /** How much translucent paper frosts what's behind it, 0–1. No effect at full opacity. */
   blur: number;
   edge: Edge;
+  /** Corner radius in px, for every edge style */
   radius: number;
+  /** Deckle and torn edges: how far the edge bites inward, in px */
+  rough: number;
+  /** Deckle and torn edges: length of the slow undulations, 1 = default */
+  wave: number;
+  /** Deckle and torn edges: fine fibrous jitter, 0–1 */
+  fray: number;
+  /** Deckle and torn edges: picks a different but repeatable edge */
+  seed: number;
   /** null = rectangle; otherwise a shape id the sheet itself is cut to */
   outline: string | null;
   hidden: boolean;
@@ -165,6 +174,12 @@ const MARK_BASE: Omit<Mark, 'id' | 'name' | 'type'> = {
   depth: 0.5,
 };
 
+/** What picking Deckle or Torn sets the edge sliders to. */
+export const EDGE_PRESETS = {
+  deckle: { rough: 4, wave: 1, fray: 0.25, seed: 0 },
+  torn: { rough: 10, wave: 1, fray: 0.7, seed: 0 },
+} as const;
+
 export function makeSheet(patch: Partial<Sheet> = {}): Sheet {
   return {
     id: uid('s'),
@@ -182,7 +197,8 @@ export function makeSheet(patch: Partial<Sheet> = {}): Sheet {
     opacity: 1,
     blur: 0.5,
     edge: 'clean',
-    radius: 24,
+    radius: 0,
+    ...EDGE_PRESETS.deckle,
     outline: null,
     hidden: false,
     locked: false,
@@ -357,6 +373,12 @@ export function normalizeDoc(d: Doc): Doc {
       sheets: sc.sheets.map((s) => ({
         ...s,
         blur: s.blur ?? 0.5,
+        // Before edges had their own sliders, 'rounded' was an edge style and the radius applied to nothing else
+        ...(s.rough === undefined && {
+          ...EDGE_PRESETS[s.edge === 'torn' ? 'torn' : 'deckle'],
+          edge: (s.edge as string) === 'rounded' ? 'clean' : s.edge,
+          radius: (s.edge as string) === 'rounded' ? s.radius : 0,
+        }),
         marks: s.marks.map((m) => ({ ...m, spread: m.spread ?? 0, border: m.border ?? 0, depth: m.depth ?? 0.5 })),
       })),
     })),

@@ -1,4 +1,5 @@
 import type { CustomShape } from './model';
+import { stretchTo, type Bands } from './stretch';
 
 /**
  * Cutout shapes. Each path is drawn in its own viewBox (vw × vh from ox, oy)
@@ -21,6 +22,8 @@ export type ShapeDef = {
   /** Frames come from numbered sheets in the source file */
   set?: number;
   evenodd?: boolean;
+  /** Frames that lengthen along their straight rules instead of scaling (see stretch.ts) */
+  stretch?: Bands;
 };
 
 export const CATEGORIES: { id: string; label: string }[] = [
@@ -117,12 +120,12 @@ export function loadLibrary(): Promise<void> {
 
 export const libraryShapes = () => library;
 
-/** Too detailed to trace into polygons (frost holes); treated as plain boxes there. */
-export const isHeavy = (s: ShapeDef) => s.d.length > 20000;
-
 export function findShape(id: string, custom: CustomShape[]): ShapeDef {
   return SHAPES.find((s) => s.id === id) ?? libraryById.get(id) ?? custom.find((s) => s.id === id) ?? SHAPES[0];
 }
+
+/** The shape as drawn in a w×h box. */
+export const shapeAt = (id: string, custom: CustomShape[], w: number, h: number) => stretchTo(findShape(id, custom), w, h);
 
 /**
  * Pulls the paths out of an SVG file and joins them into one cutout. Group

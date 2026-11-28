@@ -185,6 +185,19 @@
   letter-spacing: 0.02em;
 }
 
+.shapeAs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.shapeAs > span {
+  color: var(--ui-muted);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
 .stack {
   display: flex;
   flex-direction: column;
