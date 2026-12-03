@@ -141,6 +141,9 @@ export default function StillWriting() {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const { width, height } = entry.contentRect;
+        // DevTools and tab switches can report a collapsed viewport for a frame; the frame
+        // would come out with a negative size, so keep the last real one instead
+        if (width < 160 || height < 160) return;
         setSize({ W: Math.round(width), H: Math.round(height) });
       });
     });
