@@ -1,8 +1,8 @@
 {
   "id": "home",
   "name": "Home",
-  "width": 1080,
-  "height": 1920,
+  "width": 1440,
+  "height": 900,
   "background": "#4a2230",
   "sheets": [
     {
@@ -68,7 +68,7 @@
           "shape": "frame-4-08",
           "w": 1340,
           "h": 800,
-          "spread": 1.5,
+          "spread": 2,
           "border": 0,
           "text": "",
           "font": "display",
@@ -79,7 +79,7 @@
           "leading": 1,
           "ink": "#1f1d1b",
           "inkOpacity": 0,
-          "depth": 0.28
+          "depth": 0.37
         },
         {
           "id": "sw-headline",
@@ -118,13 +118,13 @@
       "rotation": -2,
       "color": "#d2cab6",
       "texture": "coarse",
-      "grain": 0.22,
+      "grain": 0.17,
       "grainScale": 1,
       "thickness": 0.79,
       "opacity": 0.9,
       "blur": 0.65,
       "edge": "deckle",
-      "radius": 14,
+      "radius": 5,
       "rough": 4,
       "wave": 2.35,
       "fray": 0.19,
@@ -135,7 +135,7 @@
       "marks": [
         {
           "id": "sw-label",
-          "name": "Label",
+          "name": "Email me when it d",
           "type": "text",
           "mode": "print",
           "x": 0,
@@ -147,14 +147,14 @@
           "h": 200,
           "spread": 0,
           "border": 0,
-          "text": "EMAIL ME WHEN IT DROPS",
-          "font": "mono",
+          "text": "Email me when it drops",
+          "font": "serif",
           "weight": 400,
           "italic": false,
-          "size": 13,
-          "tracking": 0.18,
+          "size": 23,
+          "tracking": 0,
           "leading": 1.2,
-          "ink": "#1f1d1b",
+          "ink": "#2b3a63",
           "inkOpacity": 0.9,
           "depth": 0.5
         }
