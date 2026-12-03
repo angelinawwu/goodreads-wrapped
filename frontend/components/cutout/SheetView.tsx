@@ -85,15 +85,22 @@ const OutlinePath = ({ outline, tones, ...rest }: { outline: Outline; tones?: 'f
 };
 
 /** Directional depth: a contact shadow plus a soft ambient one, both falling down and right. */
-function shadowFor(t: number, opacity: number) {
-  if (t <= 0.001) return undefined;
-  const a = 0.6 + opacity * 0.4;
-  const near = 0.6 + t * 2;
-  const far = 3 + t * 16;
+function shadowFor(s: Sheet) {
+  const t = s.thickness;
+  const strength = s.shadow ?? 1;
+  const lift = s.lift ?? 1;
+  const soft = s.softness ?? 1;
+  // Weightless tissue casts nothing unless its shadow has been set by hand
+  const untouched = s.shadow === undefined && s.lift === undefined && s.softness === undefined;
+  if (strength <= 0 || (t <= 0.001 && untouched)) return undefined;
+  const a = (0.6 + s.opacity * 0.4) * strength;
+  const near = (0.6 + t * 2) * lift;
+  const far = (3 + t * 16) * lift;
+  const alpha = (v: number) => Math.min(1, v * a).toFixed(3);
   return [
     // Blur outpaces offset so heavy stock still meets the table with a soft edge
-    `drop-shadow(${near * 0.4}px ${near}px ${near * 1.6}px rgba(20,14,10,${(0.22 + t * 0.16) * a}))`,
-    `drop-shadow(${far * 0.35}px ${far}px ${far * 1.6}px rgba(20,14,10,${(0.1 + t * 0.16) * a}))`,
+    `drop-shadow(${near * 0.4}px ${near}px ${near * 1.6 * soft}px rgba(20,14,10,${alpha(0.22 + t * 0.16)}))`,
+    `drop-shadow(${far * 0.35}px ${far}px ${far * 1.6 * soft}px rgba(20,14,10,${alpha(0.1 + t * 0.16)}))`,
   ].join(' ');
 }
 
@@ -114,7 +121,7 @@ export const SheetView = memo(function SheetView({ sheet: s, custom, layer }: { 
   return (
     <>
       {frost && <Frost sheet={s} custom={custom} place={place} layer={layer} />}
-      <div className={styles.sheet} data-layer={layer} style={{ width: s.w, height: s.h, transform: place, filter: shadowFor(s.thickness, s.opacity) }}>
+      <div className={styles.sheet} data-layer={layer} data-sheet={s.id} style={{ width: s.w, height: s.h, transform: place, filter: shadowFor(s) }}>
         <div className={styles.sheetTurn} style={{ rotate: `${s.rotation}deg` }}>
           <SheetArt sheet={s} custom={custom} />
         </div>
@@ -137,6 +144,7 @@ function Frost({ sheet: s, custom, place, layer }: { sheet: Sheet; custom: Custo
       className={styles.frost}
       data-layer={layer}
       data-frost=""
+      data-sheet={s.id}
       style={{
         width: s.w,
         height: s.h,

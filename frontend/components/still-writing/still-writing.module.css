@@ -8,11 +8,56 @@
 }
 
 /* Paper lands a layer at a time: board, card, then the slip and its form */
-.root > [data-layer='1'] > div {
+.root > [data-sheet='sw-card'] > div {
   transition-delay: 60ms;
 }
-.root > [data-layer='2'] > div {
+.lift > [data-sheet='sw-slip'] > div {
   transition-delay: 140ms;
+}
+
+/* ------------------------------------------------------------ the slip -- */
+
+/* One box for the paper, its frost and the form. Physics writes its transform
+   every frame (slip-physics.ts), so nothing inside can drift apart */
+.rig {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+
+/* The grip: a little wider than the paper so a tilted corner is still easy to catch */
+.handle {
+  position: absolute;
+  inset: -10px;
+  touch-action: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .handle {
+    cursor: grab;
+  }
+}
+
+.rig[data-feel='held'] .handle {
+  cursor: grabbing;
+}
+
+/* Paper and form, lifted together. The origin is set to the grab point on press */
+.lift {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: scale 240ms var(--ui-ease);
+}
+
+.rig[data-feel='held'] .lift {
+  scale: 1.035;
+}
+
+/* The shadow lengthening as it rises (lift is set in JS) */
+.lift > [data-sheet='sw-slip']:not([data-frost]) {
+  transition: filter 240ms var(--ui-ease);
 }
 
 .form {
@@ -22,6 +67,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  pointer-events: auto;
   transition: opacity 260ms var(--ui-ease) 160ms;
 }
 
@@ -108,6 +154,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* The slip still follows the hand and its shadow still deepens; it just doesn't grow */
+  .rig[data-feel='held'] .lift {
+    scale: none;
+  }
   .button {
     transition: background-color 200ms ease;
   }

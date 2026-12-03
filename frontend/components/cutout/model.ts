@@ -76,6 +76,12 @@ export type Sheet = {
   hidden: boolean;
   locked: boolean;
   marks: Mark[];
+  /** Drop shadow darkness, 0 = none, 1 = what the weight implies. Unset on older files. */
+  shadow?: number;
+  /** How far the shadow falls, as if the sheet sat higher off the table. 1 = default. */
+  lift?: number;
+  /** How soft the shadow's edge is. 1 = default. */
+  softness?: number;
 };
 
 export type Screen = {

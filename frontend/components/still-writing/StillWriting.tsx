@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { track } from '@vercel/analytics';
 import { SheetView } from '@/components/cutout/SheetView';
@@ -9,6 +9,7 @@ import { markSize, setFontRoot } from '@/components/cutout/geometry';
 import { makeTextMark, type Mark, type Screen, type Sheet } from '@/components/cutout/model';
 import homeDesign from '@/designs/home.json';
 import { loadLibrary } from '@/components/cutout/shapes';
+import { SlipBody, type Bounds } from './slip-physics';
 import styles from './still-writing.module.css';
 
 /**
@@ -116,7 +117,162 @@ function compose(W: number, H: number, label: string) {
   });
 
   const slip = sheets.find((s) => s.id === 'sw-slip');
-  return { sheets, slip: { x: W / 2, y: slipY, w: slipW, rotation: slip?.rotation ?? -2 }, background: sheetOf('sw-board')?.color ?? TEMPLATE.background };
+  return { sheets, slip: { x: W / 2, y: slipY, w: slipW, h: slipH, rotation: slip?.rotation ?? -2 }, background: sheetOf('sw-board')?.color ?? TEMPLATE.background };
+}
+
+type Slip = { x: number; y: number; w: number; h: number; rotation: number };
+type Feel = 'rest' | 'hover' | 'held';
+
+/** The slip and its form as one physical object: one transform moves, tilts and lifts all of it together. */
+function SlipRig({ sheet, layer, slip, size, children }: { sheet: Sheet; layer: number; slip: Slip; size: { W: number; H: number }; children: ReactNode }) {
+  const rigRef = useRef<HTMLDivElement>(null);
+  const liftRef = useRef<HTMLDivElement>(null);
+  const body = useRef<SlipBody | null>(null);
+  const raf = useRef(0);
+  const last = useRef(0);
+  const base = useRef({ x: slip.x, y: slip.y });
+  const pointer = useRef<{ id: number; x: number; y: number; t: number } | null>(null);
+  const [feel, setFeel] = useState<Feel>('rest');
+
+  // Keep the whole slip on screen, with a little room
+  const bounds = (): Bounds => {
+    const px = Math.min(size.W / 2, slip.w / 2 + 12);
+    const py = Math.min(size.H / 2, slip.h / 2 + 12);
+    return { minX: px, maxX: size.W - px, minY: py, maxY: size.H - py };
+  };
+
+  const write = () => {
+    if (rigRef.current && body.current) rigRef.current.style.transform = body.current.css(slip.w, slip.h);
+  };
+
+  const tick = (t: number) => {
+    const b = body.current;
+    if (!b) return;
+    const dt = Math.min(0.034, (t - (last.current || t)) / 1000);
+    last.current = t;
+    // Small fixed substeps keep the spring stable on slow frames
+    let moving = false;
+    for (let i = 0; i < 4; i++) moving = b.step(dt / 4, t);
+    write();
+    raf.current = moving ? requestAnimationFrame(tick) : 0;
+  };
+
+  const wake = () => {
+    if (raf.current) return;
+    last.current = 0;
+    raf.current = requestAnimationFrame(tick);
+  };
+
+  // Create the body once, then follow layout changes (resize, label swaps) without losing where it was dropped
+  useLayoutEffect(() => {
+    if (!body.current) {
+      body.current = new SlipBody({ x: slip.x, y: slip.y }, slip.w, slip.h, bounds());
+    } else {
+      const b = body.current;
+      b.c = { x: b.c.x + slip.x - base.current.x, y: b.c.y + slip.y - base.current.y };
+      b.resize(slip.w, slip.h, bounds());
+    }
+    base.current = { x: slip.x, y: slip.y };
+    write();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slip.x, slip.y, slip.w, slip.h, size.W, size.H]);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => {
+      if (body.current) body.current.reduced = mq.matches;
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    // Once the paper has landed, a single small sway says it's loose
+    const hint = window.setTimeout(() => {
+      body.current?.nudge(0.45);
+      wake();
+    }, 900);
+    return () => {
+      mq.removeEventListener('change', sync);
+      window.clearTimeout(hint);
+      cancelAnimationFrame(raf.current);
+      raf.current = 0;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const onDown = (e: PointerEvent<HTMLDivElement>) => {
+    const b = body.current;
+    // One hand at a time: a second finger mid-drag would make the slip jump
+    if (!b || pointer.current || e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
+    b.grab({ x: e.clientX, y: e.clientY }, e.timeStamp);
+    // Lift from where it was picked up, not from its middle
+    if (liftRef.current) liftRef.current.style.transformOrigin = `${slip.w / 2 + b.g.x}px ${slip.h / 2 + b.g.y}px`;
+    setFeel('held');
+    wake();
+  };
+
+  const onMove = (e: PointerEvent<HTMLDivElement>) => {
+    const b = body.current;
+    if (!b) return;
+    const held = pointer.current;
+    if (held && held.id === e.pointerId) {
+      b.move({ x: e.clientX, y: e.clientY }, e.timeStamp);
+      wake();
+      return;
+    }
+    // A mouse sweeping across the paper rustles it
+    if (!held && e.pointerType === 'mouse') {
+      const prev = hoverAt.current;
+      hoverAt.current = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+      if (!prev) return;
+      const dt = Math.max(1, e.timeStamp - prev.t) / 1000;
+      if (dt > 0.1) return;
+      b.brush({ x: e.clientX, y: e.clientY }, { x: (e.clientX - prev.x) / dt, y: (e.clientY - prev.y) / dt }, dt);
+      wake();
+    }
+  };
+  const hoverAt = useRef<{ x: number; y: number; t: number } | null>(null);
+
+  const onUp = (e: PointerEvent<HTMLDivElement>) => {
+    const held = pointer.current;
+    if (!held || held.id !== e.pointerId) return;
+    pointer.current = null;
+    body.current?.release(e.timeStamp);
+    setFeel(e.pointerType === 'mouse' ? 'hover' : 'rest');
+    wake();
+  };
+
+  // Lifted paper sits higher off the table: its shadow falls further and a touch darker
+  const lifted = useMemo(() => {
+    const lift = sheet.lift ?? 1;
+    const shadow = sheet.shadow ?? 1;
+    const local = { ...sheet, x: slip.w / 2, y: slip.h / 2 };
+    if (feel === 'hover') return { ...local, lift: lift * 1.5 };
+    if (feel === 'held') return { ...local, lift: lift * 2.8, shadow: shadow * 1.12 };
+    return local;
+  }, [sheet, slip.w, slip.h, feel]);
+
+  return (
+    // Hover and brushing listen on the whole slip, so passing over the field or button counts too
+    <div
+      ref={rigRef}
+      className={styles.rig}
+      data-feel={feel}
+      style={{ width: slip.w, height: slip.h }}
+      onPointerMove={onMove}
+      onPointerEnter={(e) => e.pointerType === 'mouse' && !pointer.current && setFeel('hover')}
+      onPointerLeave={(e) => {
+        hoverAt.current = null;
+        if (e.pointerType === 'mouse' && !pointer.current) setFeel('rest');
+      }}
+    >
+      <div className={styles.handle} aria-hidden onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={onUp} />
+      <div ref={liftRef} className={styles.lift}>
+        <SheetView sheet={lifted} custom={[]} layer={layer} />
+        {children}
+      </div>
+    </div>
+  );
 }
 
 export default function StillWriting() {
@@ -180,44 +336,51 @@ export default function StillWriting() {
   return (
     <main ref={rootRef} className={`${styles.root} ${fontVariables}`} style={{ background: scene?.background }}>
       <h1 className="sr-only">Goodreads Wrapped 2026 is still being written…</h1>
-      {scene && (
-        <>
-          {scene.sheets.map((s, i) => (
+      {scene &&
+        size &&
+        scene.sheets.map((s, i) =>
+          s.id !== 'sw-slip' ? (
             <SheetView key={s.id} sheet={s} custom={[]} layer={i} />
-          ))}
-          <form
-            className={styles.form}
-            data-status={status}
-            onSubmit={submit}
-            style={{ width: scene.slip.w - 48, transform: `translate(${scene.slip.x}px, ${scene.slip.y + 16}px) translate(-50%, -50%) rotate(${scene.slip.rotation}deg)` }}
-          >
-            <label htmlFor="notify-email" className="sr-only">
-              {LABEL[status]}
-            </label>
-            <input
-              id="notify-email"
-              type="email"
-              name="email"
-              required
-              autoComplete="email"
-              inputMode="email"
-              placeholder="you@example.com"
-              value={email}
-              disabled={status === 'done'}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                if (status === 'error') setStatus('idle');
-              }}
-              className={styles.input}
-            />
-            {/* Bots fill every field; people never see this one */}
-            <input type="text" name="company" tabIndex={-1} autoComplete="off" aria-hidden className={styles.trap} />
-            <button type="submit" className={styles.button} disabled={status === 'sending' || status === 'done'} aria-label="Notify me">
-              <ArrowRight size={18} strokeWidth={2.25} aria-hidden />
-            </button>
-          </form>
-        </>
-      )}
+          ) : (
+            <SlipRig key={s.id} sheet={s} layer={i} slip={scene.slip} size={size}>
+              <form
+                className={styles.form}
+                data-status={status}
+                onSubmit={submit}
+                // Placed in the slip's own frame, so it can never drift from the paper
+                style={{
+                  width: scene.slip.w - 48,
+                  transform: `translate(${scene.slip.w / 2}px, ${scene.slip.h / 2 + 16}px) translate(-50%, -50%) rotate(${scene.slip.rotation}deg)`,
+                }}
+              >
+                <label htmlFor="notify-email" className="sr-only">
+                  {LABEL[status]}
+                </label>
+                <input
+                  id="notify-email"
+                  type="email"
+                  name="email"
+                  required
+                  autoComplete="email"
+                  inputMode="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  disabled={status === 'done'}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (status === 'error') setStatus('idle');
+                  }}
+                  className={styles.input}
+                />
+                {/* Bots fill every field; people never see this one */}
+                <input type="text" name="company" tabIndex={-1} autoComplete="off" aria-hidden className={styles.trap} />
+                <button type="submit" className={styles.button} disabled={status === 'sending' || status === 'done'} aria-label="Notify me">
+                  <ArrowRight size={18} strokeWidth={2.25} aria-hidden />
+                </button>
+              </form>
+            </SlipRig>
+          ),
+        )}
     </main>
   );
 }
