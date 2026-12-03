@@ -1,61 +1,39 @@
 import { useCallback } from 'react';
-import { toPng } from 'html-to-image';
+import { toBlob } from 'html-to-image';
 
+const EXPORT_WIDTH = 1080; // Instagram story size: 1080 × 1920
+
+/**
+ * Saves an element as a story-sized PNG. On phones it opens the share sheet so the image
+ * can go straight to Photos or a story; elsewhere it downloads. Anything marked
+ * data-no-export (like the buttons themselves) is left out of the image.
+ */
 export function useImageExport() {
-  const exportToImage = useCallback(async (elementId: string) => {
-    const element = document.getElementById(elementId);
-    if (!element) {
-      throw new Error('Element not found');
-    }
+  return useCallback(async (element: HTMLElement, filename: string) => {
+    // Entrance animations would be cloned too and caught on their first frame
+    element.dataset.exporting = '';
+    const blob = await toBlob(element, {
+      pixelRatio: EXPORT_WIDTH / element.offsetWidth,
+      filter: (node) => !(node instanceof HTMLElement && node.dataset.noExport !== undefined),
+    }).finally(() => delete element.dataset.exporting);
+    if (!blob) throw new Error('Could not create the image');
 
-    try {
-      // Generate image
-      const dataUrl = await toPng(element, {
-        quality: 0.95,
-        pixelRatio: 2, // Higher quality for sharing
-        backgroundColor: '#BDB297',
-      });
-
-      // Detect mobile devices
-      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || 
-                       (window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
-
-      // Use Web Share API on mobile (especially iOS) to save to Photos
-      if (isMobile && navigator.share) {
-        try {
-          // Convert data URL to Blob for Web Share API
-          const response = await fetch(dataUrl);
-          const blob = await response.blob();
-          const file = new File([blob], 'goodreads-wrapped-2025.png', { type: 'image/png' });
-
-          if (navigator.canShare && navigator.canShare({ files: [file] })) {
-            await navigator.share({
-              files: [file],
-              title: 'Goodreads Wrapped 2025',
-              text: 'Check out my reading year!',
-            });
-            return dataUrl;
-          }
-        } catch (shareError) {
-          // User cancelled share or share failed, fall through to download
-          if ((shareError as Error).name !== 'AbortError') {
-            console.log('Share failed, falling back to download:', shareError);
-          }
-        }
+    const file = new File([blob], filename, { type: 'image/png' });
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    if (coarse && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+        return;
+      } catch (error) {
+        if ((error as Error).name === 'AbortError') return; // They closed the share sheet
       }
-
-      // Desktop: Use original download link method
-      const link = document.createElement('a');
-      link.download = 'goodreads-wrapped-2025.png';
-      link.href = dataUrl;
-      link.click();
-
-      return dataUrl;
-    } catch (error) {
-      console.error('Failed to export image:', error);
-      throw error;
     }
-  }, []);
 
-  return { exportToImage };
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.download = filename;
+    link.href = url;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, []);
 }

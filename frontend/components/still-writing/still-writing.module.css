@@ -1,0 +1,125 @@
+.root {
+  --ui-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #4a2230;
+  color: #1f1d1b;
+}
+
+/* Paper lands a layer at a time: board, card, then the slip and its form */
+.root > [data-layer='1'] > div {
+  transition-delay: 60ms;
+}
+.root > [data-layer='2'] > div {
+  transition-delay: 140ms;
+}
+
+.form {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: opacity 260ms var(--ui-ease) 160ms;
+}
+
+@starting-style {
+  .form {
+    opacity: 0;
+  }
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1.5px solid rgba(31, 29, 27, 0.45);
+  border-radius: 0;
+  background: transparent;
+  color: #1f1d1b;
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-style: italic;
+  outline: none;
+  transition: border-color 200ms ease;
+}
+
+.input::placeholder {
+  color: rgba(31, 29, 27, 0.42);
+}
+
+.input:focus-visible {
+  border-bottom-color: #1f1d1b;
+}
+
+.input:disabled {
+  opacity: 0.6;
+}
+
+.form[data-status='error'] .input {
+  border-bottom-color: #b4512b;
+}
+
+.button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: #1f1d1b;
+  color: #efe5cf;
+  cursor: pointer;
+  transition:
+    background-color 200ms ease,
+    transform 140ms var(--ui-ease);
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.button:focus-visible {
+  outline: 2px solid #1f1d1b;
+  outline-offset: 3px;
+}
+
+.button:disabled {
+  cursor: default;
+}
+
+.form[data-status='sending'] .button {
+  opacity: 0.6;
+}
+
+.form[data-status='done'] .button {
+  background: #5c3542;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .button:hover:not(:disabled) {
+    background: #5c3542;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: background-color 200ms ease;
+  }
+  .button:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+.trap {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}

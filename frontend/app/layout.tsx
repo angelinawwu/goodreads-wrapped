@@ -1,89 +1,66 @@
-import type { Metadata } from "next";
-import { Unbounded, Work_Sans } from "next/font/google";
-import "./globals.css";
-import { Analytics } from "@vercel/analytics/next"
+import type { Metadata, Viewport } from 'next';
+import { Bricolage_Grotesque, Newsreader } from 'next/font/google';
+import './globals.css';
+import { Analytics } from '@vercel/analytics/next';
+import { DialRoot } from 'dialkit';
+import 'dialkit/styles.css';
 
-const unbounded = Unbounded({
-  subsets: ["latin"],
-  variable: "--font-display",
-  display: "swap",
+const bricolage = Bricolage_Grotesque({
+  subsets: ['latin'],
+  variable: '--font-sans',
+  axes: ['wdth', 'opsz'],
+  display: 'swap',
 });
 
-const work_sans = Work_Sans({
-  subsets: ["latin"],
-  variable: "--font-body",  
-  display: "swap",
+const newsreader = Newsreader({
+  subsets: ['latin'],
+  variable: '--font-serif',
+  style: ['normal', 'italic'],
+  axes: ['opsz'],
+  display: 'swap',
 });
+
+const title = 'Goodreads Wrapped 2026';
+const description =
+  'Your year in books, from your Goodreads library export: books, pages, top authors, genres, hot takes and more.';
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
-  title: {
-    default: "Goodreads Wrapped 2025 | Your reading year, wrapped.",
-    template: "%s | Goodreads Wrapped 2025"
-  },
+  title: { default: title, template: `%s | ${title}` },
+  description,
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: 'any' },
       { url: '/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
       { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
     ],
-    apple: [
-      { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
-    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
-  description: "Create your personalized Goodreads Wrapped 2025! Discover your reading stats, top books, favorite genres, and more. Share your results with friends.",
-  keywords: ["goodreads", "spotify wrapped", "reading stats", "year in review", "book tracker", "reading challenge", "books", "reading wrapped", "goodreads wrapped 2025"],
-  authors: [{ name: "Goodreads Wrapped" }],
-  creator: "Goodreads Wrapped",
-  publisher: "Goodreads Wrapped",
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      'max-video-preview': -1,
-      'max-image-preview': 'large',
-      'max-snippet': -1,
-    },
-  },
+  keywords: ['goodreads', 'goodreads wrapped', 'goodreads wrapped 2026', 'reading stats', 'year in books', 'reading wrapped'],
   openGraph: {
-    title: "Goodreads Wrapped 2025 | Your reading year, wrapped.",
-    description: "Create your personalized Goodreads Wrapped 2025! Discover your reading stats, top books, favorite genres, and more.",
+    title,
+    description,
     url: process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000',
-    siteName: "Goodreads Wrapped 2025",
-    locale: "en_US",
-    type: "website",
-    images: [
-      {
-        url: "/Goodreads-Image.png",
-        width: 1200,
-        height: 630,
-        alt: "Goodreads Wrapped 2025 | Your reading year, wrapped.",
-      },
-    ],
+    siteName: title,
+    locale: 'en_US',
+    type: 'website',
+    images: [{ url: '/Goodreads-Image.png', width: 1200, height: 630, alt: title }],
   },
-  twitter: {
-    card: "summary_large_image",
-    title: "Goodreads Wrapped 2025 | Your reading year, wrapped.",
-    description: "Create your personalized Goodreads Wrapped 2025! Discover your reading stats, top books, and favorite genres.",
-    images: ["/Goodreads-Image.png"],
-    creator: "@goodreadswrapped", // Add if you have a Twitter handle
-  },
-  alternates: {
-    canonical: process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000',
-  },
+  twitter: { card: 'summary_large_image', title, description, images: ['/Goodreads-Image.png'] },
+  alternates: { canonical: process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000' },
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export const viewport: Viewport = {
+  themeColor: '#F6F6F3',
+  viewportFit: 'cover',
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${unbounded.variable} ${work_sans.variable} antialiased`}>
+      <body className={`${bricolage.variable} ${newsreader.variable} antialiased`}>
         {children}
+        <DialRoot />
         <Analytics />
       </body>
     </html>

@@ -2,13 +2,12 @@
   "name": "goodreads-wrapped",
   "version": "1.0.0",
   "private": true,
-  "description": "Goodreads Wrapped - Your annual reading statistics",
+  "description": "Goodreads Wrapped: your reading year, from your Goodreads library export",
   "scripts": {
-    "dev": "npm run dev --prefix frontend & npm run dev --prefix backend",
-    "build": "npm run build --prefix frontend && npm run build --prefix backend",
-    "build:backend": "npm run build --prefix backend",
-    "build:frontend": "npm run build --prefix frontend",
-    "install:all": "npm install --prefix frontend && npm install --prefix backend"
+    "dev": "npm run dev --prefix frontend",
+    "build": "npm run build --prefix frontend",
+    "lint": "npm run lint --prefix frontend",
+    "install:all": "npm install --prefix frontend"
   },
   "engines": {
     "node": ">=18.0.0",
@@ -27,4 +26,3 @@
   "author": "",
   "license": "ISC"
 }
-

@@ -1,0 +1,172 @@
+import type { LibraryBook } from './types';
+
+/**
+ * RFC 4180 CSV parser. Handles quoted fields, escaped quotes ("") and
+ * newlines inside quotes, which Goodreads reviews contain plenty of.
+ */
+export function parseCSV(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+  let i = text.charCodeAt(0) === 0xfeff ? 1 : 0; // Skip BOM
+
+  for (; i < text.length; i++) {
+    const c = text[i];
+    if (inQuotes) {
+      if (c === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += c;
+      }
+    } else if (c === '"') {
+      inQuotes = true;
+    } else if (c === ',') {
+      row.push(field);
+      field = '';
+    } else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += c;
+    }
+  }
+
+  if (field !== '' || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+
+  return rows.filter((r) => r.length > 1 || r[0] !== '');
+}
+
+export class ExportFormatError extends Error {}
+
+const REQUIRED_COLUMNS = ['Book Id', 'Title', 'Author', 'Exclusive Shelf', 'Date Read', 'Date Added'];
+
+/** Goodreads wraps ISBNs as ="0307588378" so spreadsheets keep leading zeros. */
+const cleanIsbn = (value: string) => value.replace(/[^0-9X]/gi, '') || undefined;
+
+/** 2026/09/15 → 2026-09-15 */
+const cleanDate = (value: string): string | null => {
+  const match = value.trim().match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+  if (!match) return null;
+  return `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
+};
+
+const toNumber = (value: string): number | null => {
+  const n = parseFloat(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+/** Reviews are stored as HTML: <br/> line breaks, <i>, <b>, spoiler tags, entities. */
+export function reviewToText(html: string): string {
+  return html
+    // Spoilers stay hidden, as they would on Goodreads
+    .replace(/\(view spoiler\)\[[\s\S]*?\(hide spoiler\)\]/gi, '')
+    .replace(/\[spoiler\][\s\S]*?\[\/spoiler\]/gi, '')
+    // Goodreads link markup: [b:Title|id|Full title|…] and [a:Author|id|…]
+    .replace(/\[[ab]:([^|\]]+)[^\]]*\]/g, '$1')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** "The Last Graduate (The Scholomance, #2)" → title + series */
+function splitTitle(title: string): { shortTitle: string; series?: string } {
+  const seriesMatch = title.match(/^(.*?)\s*\(([^()]*#[\d.]+[^()]*)\)\s*$/);
+  const base = seriesMatch ? seriesMatch[1] : title;
+  const series = seriesMatch ? seriesMatch[2].replace(/,?\s*#[\d.]+.*$/, '').trim() : undefined;
+  // Drop long subtitles but keep short ones ("Dune: Messiah" reads fine)
+  const colon = base.indexOf(':');
+  const shortTitle = colon > 0 && base.length > 32 ? base.slice(0, colon) : base;
+  return { shortTitle: shortTitle.trim(), series };
+}
+
+export function parseLibrary(text: string): LibraryBook[] {
+  const rows = parseCSV(text);
+  if (rows.length === 0) {
+    throw new ExportFormatError('That file is empty.');
+  }
+
+  const header = rows[0].map((h) => h.trim());
+  const missing = REQUIRED_COLUMNS.filter((col) => !header.includes(col));
+  if (missing.length > 0) {
+    throw new ExportFormatError(
+      "That doesn't look like a Goodreads library export. Use the file from Goodreads › My Books › Import and export."
+    );
+  }
+
+  const col = (name: string) => header.indexOf(name);
+  const idx = {
+    id: col('Book Id'),
+    title: col('Title'),
+    author: col('Author'),
+    isbn: col('ISBN'),
+    isbn13: col('ISBN13'),
+    rating: col('My Rating'),
+    pages: col('Number of Pages'),
+    year: col('Year Published'),
+    originalYear: col('Original Publication Year'),
+    dateRead: col('Date Read'),
+    dateAdded: col('Date Added'),
+    shelves: col('Bookshelves'),
+    shelf: col('Exclusive Shelf'),
+    review: col('My Review'),
+    readCount: col('Read Count'),
+  };
+  const get = (row: string[], i: number) => (i >= 0 ? (row[i] ?? '').trim() : '');
+
+  return rows.slice(1).map((row) => {
+    const title = get(row, idx.title);
+    const review = reviewToText(get(row, idx.review));
+    return {
+      id: get(row, idx.id),
+      title,
+      ...splitTitle(title),
+      author: get(row, idx.author) || 'Unknown author',
+      isbn: cleanIsbn(get(row, idx.isbn13)) ?? cleanIsbn(get(row, idx.isbn)),
+      rating: toNumber(get(row, idx.rating)),
+      pages: toNumber(get(row, idx.pages)),
+      pubYear: toNumber(get(row, idx.originalYear)) ?? toNumber(get(row, idx.year)),
+      dateRead: cleanDate(get(row, idx.dateRead)),
+      dateAdded: cleanDate(get(row, idx.dateAdded)),
+      shelf: get(row, idx.shelf) || 'read',
+      shelves: get(row, idx.shelves)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      review: review || undefined,
+      readCount: parseInt(get(row, idx.readCount)) || 0,
+    };
+  });
+}
+
+/** Years that have at least one finished book, newest first, with counts. */
+export function readingYears(library: LibraryBook[]): { year: number; count: number }[] {
+  const counts = new Map<number, number>();
+  for (const book of library) {
+    if (book.shelf !== 'read' || !book.dateRead) continue;
+    const year = parseInt(book.dateRead.slice(0, 4));
+    counts.set(year, (counts.get(year) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([year, count]) => ({ year, count }))
+    .sort((a, b) => b.year - a.year);
+}
