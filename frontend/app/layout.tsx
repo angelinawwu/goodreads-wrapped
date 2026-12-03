@@ -44,9 +44,9 @@ export const metadata: Metadata = {
     siteName: title,
     locale: 'en_US',
     type: 'website',
-    images: [{ url: '/Goodreads-Image.png', width: 1200, height: 630, alt: title }],
+    images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'Goodreads Wrapped 2026 is still being written…' }],
   },
-  twitter: { card: 'summary_large_image', title, description, images: ['/Goodreads-Image.png'] },
+  twitter: { card: 'summary_large_image', title, description, images: ['/og-image.png'] },
   alternates: { canonical: process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000' },
 };
 
