@@ -158,7 +158,10 @@
           "inkOpacity": 0.9,
           "depth": 0.5
         }
-      ]
+      ],
+      "lift": 0.5,
+      "softness": 0.4,
+      "shadow": 0.37
     }
   ]
 }
