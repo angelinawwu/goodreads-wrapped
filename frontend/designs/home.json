@@ -1,8 +1,8 @@
 {
   "id": "home",
   "name": "Home",
-  "width": 1440,
-  "height": 900,
+  "width": 1080,
+  "height": 1920,
   "background": "#4a2230",
   "sheets": [
     {
@@ -43,14 +43,14 @@
       "texture": "fine",
       "grain": 0.55,
       "grainScale": 1,
-      "thickness": 0.4,
+      "thickness": 0.12,
       "opacity": 1,
       "blur": 0.5,
       "edge": "clean",
-      "radius": 0,
-      "rough": 4,
+      "radius": 7,
+      "rough": 10,
       "wave": 1,
-      "fray": 0.25,
+      "fray": 0.7,
       "seed": 0,
       "outline": null,
       "hidden": false,
@@ -79,7 +79,7 @@
           "leading": 1,
           "ink": "#1f1d1b",
           "inkOpacity": 0,
-          "depth": 0.6
+          "depth": 0.28
         },
         {
           "id": "sw-headline",
@@ -126,8 +126,8 @@
       "edge": "deckle",
       "radius": 14,
       "rough": 4,
-      "wave": 2.2,
-      "fray": 0.4,
+      "wave": 2.35,
+      "fray": 0.19,
       "seed": 6,
       "outline": null,
       "hidden": false,
