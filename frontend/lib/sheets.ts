@@ -43,7 +43,7 @@ async function accessToken() {
 export async function appendRow(values: string[]) {
   const sheet = process.env.GOOGLE_SHEET_ID!;
   const tab = process.env.GOOGLE_SHEET_TAB || 'Signups';
-  const range = encodeURIComponent(`'${tab}'!A:Z`);
+  const range = encodeURIComponent(`'${tab}'!A:B`);
   const res = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${sheet}/values/${range}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
     {
