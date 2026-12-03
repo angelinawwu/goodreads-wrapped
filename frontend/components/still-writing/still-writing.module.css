@@ -11,16 +11,25 @@
 .root > [data-sheet='sw-card'] > div {
   transition-delay: 60ms;
 }
-.root > [data-sheet='sw-slip'] > div {
+.lift > [data-sheet='sw-slip'] > div {
   transition-delay: 140ms;
 }
 
 /* ------------------------------------------------------------ the slip -- */
 
-.handle {
+/* One box for the paper, its frost and the form. Physics writes its transform
+   every frame (slip-physics.ts), so nothing inside can drift apart */
+.rig {
   position: absolute;
   left: 0;
   top: 0;
+  will-change: transform;
+}
+
+/* The grip: a little wider than the paper so a tilted corner is still easy to catch */
+.handle {
+  position: absolute;
+  inset: -10px;
   touch-action: none;
 }
 
@@ -30,41 +39,25 @@
   }
 }
 
-.root[data-held] .handle {
+.rig[data-feel='held'] .handle {
   cursor: grabbing;
 }
 
-/* Picked up: a touch bigger, with its shadow (set in JS) falling further.
-   Once handled, the entrance delay would only make the lift lag */
-.root[data-touched] > [data-sheet='sw-slip'] > div {
-  transition-delay: 0ms;
+/* Paper and form, lifted together. The origin is set to the grab point on press */
+.lift {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: scale 240ms var(--ui-ease);
 }
 
-.root > [data-sheet='sw-slip'][data-layer]:not([data-frost]) {
-  transition: filter 220ms var(--ui-ease);
+.rig[data-feel='held'] .lift {
+  scale: 1.035;
 }
 
-.root[data-held] > [data-sheet='sw-slip'] > div,
-.root[data-held] > [data-frost][data-sheet='sw-slip'],
-.root[data-held] .form {
-  scale: 1.03;
-}
-
-/* Let go past the edge: ease back on screen */
-.root[data-settling] > [data-sheet='sw-slip']:not([data-frost]) {
-  transition:
-    filter 220ms var(--ui-ease),
-    transform 380ms var(--ui-ease);
-}
-.root[data-settling] > [data-frost][data-sheet='sw-slip'],
-.root[data-settling] .handle {
-  transition: transform 380ms var(--ui-ease);
-}
-.root[data-settling] .form {
-  transition:
-    opacity 260ms var(--ui-ease) 160ms,
-    scale 260ms var(--ui-ease),
-    transform 380ms var(--ui-ease);
+/* The shadow lengthening as it rises (lift is set in JS) */
+.lift > [data-sheet='sw-slip']:not([data-frost]) {
+  transition: filter 240ms var(--ui-ease);
 }
 
 .form {
@@ -74,11 +67,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  /* Lines up with the slip's center (the form sits 16px below it), so both lift from the same point */
-  transform-origin: 50% calc(50% - 16px);
-  transition:
-    opacity 260ms var(--ui-ease) 160ms,
-    scale 260ms var(--ui-ease);
+  pointer-events: auto;
+  transition: opacity 260ms var(--ui-ease) 160ms;
 }
 
 @starting-style {
@@ -164,15 +154,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .root[data-held] > [data-sheet='sw-slip'] > div,
-  .root[data-held] > [data-frost][data-sheet='sw-slip'],
-  .root[data-held] .form {
+  /* The slip still follows the hand and its shadow still deepens; it just doesn't grow */
+  .rig[data-feel='held'] .lift {
     scale: none;
-  }
-  .root[data-settling] > [data-sheet='sw-slip'],
-  .root[data-settling] .handle,
-  .root[data-settling] .form {
-    transition: none;
   }
   .button {
     transition: background-color 200ms ease;
