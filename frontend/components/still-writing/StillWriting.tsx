@@ -6,16 +6,22 @@ import { track } from '@vercel/analytics';
 import { SheetView } from '@/components/cutout/SheetView';
 import { fontVariables } from '@/components/cutout/fonts';
 import { markSize, setFontRoot } from '@/components/cutout/geometry';
-import { makeSheet, makeShapeMark, makeTextMark, type Sheet } from '@/components/cutout/model';
+import { makeTextMark, type Mark, type Screen, type Sheet } from '@/components/cutout/model';
+import homeDesign from '@/designs/home.json';
 import { loadLibrary } from '@/components/cutout/shapes';
 import styles from './still-writing.module.css';
 
 /**
  * The standing page until Wrapped 2026 is ready: a Cutout Studio screen built
  * live at the viewport's size, so the framed card always fills the device.
- * Colors and stock come from the Average rating screen (oxblood board, olive
- * card, debossed Frame 4·08, parchment slip).
+ *
+ * designs/home.json (the "Home" screen in Cutout Studio) is the template:
+ * every sheet and mark keeps its look from there. The board, card, slip,
+ * frame, headline and label get their size and place from the viewport;
+ * anything else added in the Studio is scaled from the template's artboard.
  */
+
+const TEMPLATE = homeDesign as Screen;
 
 const HEADLINE = ['Goodreads', 'Wrapped', '2026', 'is', 'still', 'being', 'written…'];
 
@@ -29,135 +35,86 @@ const LAYOUTS = [
   [1, 2, 3, 5, 6, 7],
 ].map((ends) => ends.map((end, i) => HEADLINE.slice(i ? ends[i - 1] : 0, end).join(' ')));
 
-const LEADING = 1.02;
-const TRACKING = -0.02;
-const SLIP_H = 132;
-
 type Status = 'idle' | 'sending' | 'done' | 'error';
 
+const sheetOf = (id: string) => TEMPLATE.sheets.find((s) => s.id === id);
+const markOf = (id: string) => TEMPLATE.sheets.flatMap((s) => s.marks).find((m) => m.id === id);
+
+const HEAD = markOf('sw-headline') ?? makeTextMark('', { font: 'blackletter', weight: 400, tracking: -0.02, leading: 1.02 });
+const LABEL_TEXT = markOf('sw-label')?.text || 'EMAIL ME WHEN IT DROPS';
+
 const LABEL: Record<Status, string> = {
-  idle: 'EMAIL ME WHEN IT DROPS',
-  sending: 'EMAIL ME WHEN IT DROPS',
+  idle: LABEL_TEXT,
+  sending: LABEL_TEXT,
   done: 'YOU’RE ON THE LIST',
   error: 'HMM, TRY THAT AGAIN',
 };
 
-const measure = (text: string, size: number) =>
-  markSize(makeTextMark(text, { font: 'blackletter', weight: 400, size, tracking: TRACKING, leading: LEADING }));
+const measure = (text: string, size: number) => markSize({ ...HEAD, text, size });
 
 /** The biggest headline that fits the box, and how its lines break. */
 function fitHeadline(width: number, height: number, narrow: boolean) {
   let best = { lines: LAYOUTS[0], size: 0 };
   for (const lines of narrow ? LAYOUTS : LAYOUTS.slice(0, -1)) {
     const widest = Math.max(...lines.map((l) => measure(l, 100).w));
-    const size = Math.min((width / widest) * 100, height / (lines.length * LEADING), 230);
+    const size = Math.min((width / widest) * 100, height / (lines.length * HEAD.leading), 230);
     if (size > best.size) best = { lines, size };
   }
   return best;
 }
 
+/** Scales a mark the Studio placed by hand: position follows its sheet, size follows the artboard. */
+const scaleMark = (m: Mark, sx: number, sy: number, k: number): Mark => ({ ...m, x: m.x * sx, y: m.y * sy, w: m.w * k, h: m.h * k, size: m.size * k });
+
 function compose(W: number, H: number, label: string) {
   const short = Math.min(W, H);
+  const k = Math.min(W / TEMPLATE.width, H / TEMPLATE.height);
   const margin = Math.round(Math.min(24, Math.max(10, short * 0.025)));
   const inset = Math.round(Math.min(28, Math.max(10, short * 0.03)));
   const cardW = W - margin * 2;
   const cardH = H - margin * 2;
   const frameW = cardW - inset * 2;
   const frameH = cardH - inset * 2;
+  const slipH = sheetOf('sw-slip')?.h ?? 132;
 
   // Keep clear of the frame's corner ornaments, which scale with its shorter fit
   const ornament = Math.min(frameW / 469, frameH / 667) * 90;
   const gap = Math.max(28, short * 0.05);
   const textW = Math.min(frameW - ornament * 2, 1180) * 0.92;
-  const textH = (frameH - ornament * 2) * 0.92 - SLIP_H - gap;
+  const textH = (frameH - ornament * 2) * 0.92 - slipH - gap;
   const { lines, size } = fitHeadline(textW, textH, W < 600);
-  const blockH = lines.length * size * LEADING;
-  const total = blockH + gap + SLIP_H;
-  const headlineY = -total / 2 + blockH / 2;
-  const slipY = total / 2 - SLIP_H / 2;
+  const blockH = lines.length * size * HEAD.leading;
+  const total = blockH + gap + slipH;
+  const slipY = H / 2 + total / 2 - slipH / 2;
   const slipW = Math.round(Math.min(460, Math.max(280, textW * 0.62), W - margin * 2 - 24));
-  const labelSize = W < 480 ? 12 : 13;
+  const labelSize = (markOf('sw-label')?.size ?? 13) * (W < 480 ? 12 / 13 : 1);
 
-  const sheets: Sheet[] = [
-    makeSheet({
-      id: 'sw-board',
-      name: 'Board',
-      x: W / 2,
-      y: H / 2,
-      w: W,
-      h: H,
-      color: '#4a2230',
-      texture: 'coarse',
-      grain: 0.49,
-      grainScale: 0.8,
-      thickness: 0,
-      edge: 'clean',
-      locked: true,
-    }),
-    makeSheet({
-      id: 'sw-card',
-      name: 'Card',
-      x: W / 2,
-      y: H / 2,
-      w: cardW,
-      h: cardH,
-      color: '#8c8c54',
-      texture: 'fine',
-      grain: 0.55,
-      thickness: 0.4,
-      edge: 'clean',
-      marks: [
-        makeShapeMark('frame-4-08', { id: 'sw-frame', mode: 'deboss', w: frameW, h: frameH, spread: 1.5, depth: 0.6, inkOpacity: 0 }),
-        makeTextMark(lines.join('\n'), {
-          id: 'sw-headline',
-          mode: 'cut',
-          font: 'blackletter',
-          weight: 400,
-          size,
-          tracking: TRACKING,
-          leading: LEADING,
-          y: headlineY,
-        }),
-      ],
-    }),
-    makeSheet({
-      id: 'sw-slip',
-      name: 'Slip',
-      x: W / 2,
-      y: H / 2 + slipY,
-      w: slipW,
-      h: SLIP_H,
-      rotation: -2,
-      color: '#d2cab6',
-      texture: 'coarse',
-      grain: 0.22,
-      thickness: 0.79,
-      opacity: 0.9,
-      blur: 0.65,
-      edge: 'deckle',
-      radius: 14,
-      rough: 4,
-      wave: 2.2,
-      fray: 0.4,
-      seed: 6,
-      marks: [
-        makeTextMark(label, {
-          id: 'sw-label',
-          mode: 'print',
-          font: 'mono',
-          weight: 400,
-          size: labelSize,
-          tracking: 0.18,
-          leading: 1.2,
-          ink: '#1f1d1b',
-          inkOpacity: 0.9,
-          y: -SLIP_H / 2 + 34,
-        }),
-      ],
-    }),
-  ];
+  const place: Record<string, Pick<Sheet, 'x' | 'y' | 'w' | 'h'>> = {
+    'sw-board': { x: W / 2, y: H / 2, w: W, h: H },
+    'sw-card': { x: W / 2, y: H / 2, w: cardW, h: cardH },
+    'sw-slip': { x: W / 2, y: slipY, w: slipW, h: slipH },
+  };
+  const fitted: Record<string, Partial<Mark>> = {
+    'sw-frame': { x: 0, y: 0, w: frameW, h: frameH },
+    'sw-headline': { text: lines.join('\n'), size, x: 0, y: -total / 2 + blockH / 2 },
+    'sw-label': { text: label, size: labelSize },
+  };
 
-  return { sheets, slip: { x: W / 2, y: H / 2 + slipY, w: slipW } };
+  const sheets: Sheet[] = TEMPLATE.sheets.map((s) => {
+    const at = place[s.id];
+    if (!at) {
+      // Added in the Studio: keep its spot relative to the artboard
+      return { ...s, x: (s.x / TEMPLATE.width) * W, y: (s.y / TEMPLATE.height) * H, w: s.w * k, h: s.h * k, marks: s.marks.map((m) => scaleMark(m, k, k, k)) };
+    }
+    return {
+      ...s,
+      ...at,
+      marks: s.marks.map((m) => (fitted[m.id] ? { ...m, ...fitted[m.id] } : scaleMark(m, at.w / s.w, at.h / s.h, k))),
+    };
+  });
+
+  const slip = sheets.find((s) => s.id === 'sw-slip');
+  return { sheets, slip: { x: W / 2, y: slipY, w: slipW, rotation: slip?.rotation ?? -2 }, background: sheetOf('sw-board')?.color ?? TEMPLATE.background };
 }
 
 export default function StillWriting() {
@@ -216,7 +173,7 @@ export default function StillWriting() {
   }
 
   return (
-    <main ref={rootRef} className={`${styles.root} ${fontVariables}`}>
+    <main ref={rootRef} className={`${styles.root} ${fontVariables}`} style={{ background: scene?.background }}>
       <h1 className="sr-only">Goodreads Wrapped 2026 is still being written…</h1>
       {scene && (
         <>
@@ -227,7 +184,7 @@ export default function StillWriting() {
             className={styles.form}
             data-status={status}
             onSubmit={submit}
-            style={{ width: scene.slip.w - 48, transform: `translate(${scene.slip.x}px, ${scene.slip.y + 16}px) translate(-50%, -50%) rotate(-2deg)` }}
+            style={{ width: scene.slip.w - 48, transform: `translate(${scene.slip.x}px, ${scene.slip.y + 16}px) translate(-50%, -50%) rotate(${scene.slip.rotation}deg)` }}
           >
             <label htmlFor="notify-email" className="sr-only">
               {LABEL[status]}
