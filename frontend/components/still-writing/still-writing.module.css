@@ -8,11 +8,63 @@
 }
 
 /* Paper lands a layer at a time: board, card, then the slip and its form */
-.root > [data-layer='1'] > div {
+.root > [data-sheet='sw-card'] > div {
   transition-delay: 60ms;
 }
-.root > [data-layer='2'] > div {
+.root > [data-sheet='sw-slip'] > div {
   transition-delay: 140ms;
+}
+
+/* ------------------------------------------------------------ the slip -- */
+
+.handle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  touch-action: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .handle {
+    cursor: grab;
+  }
+}
+
+.root[data-held] .handle {
+  cursor: grabbing;
+}
+
+/* Picked up: a touch bigger, with its shadow (set in JS) falling further.
+   Once handled, the entrance delay would only make the lift lag */
+.root[data-touched] > [data-sheet='sw-slip'] > div {
+  transition-delay: 0ms;
+}
+
+.root > [data-sheet='sw-slip'][data-layer]:not([data-frost]) {
+  transition: filter 220ms var(--ui-ease);
+}
+
+.root[data-held] > [data-sheet='sw-slip'] > div,
+.root[data-held] > [data-frost][data-sheet='sw-slip'],
+.root[data-held] .form {
+  scale: 1.03;
+}
+
+/* Let go past the edge: ease back on screen */
+.root[data-settling] > [data-sheet='sw-slip']:not([data-frost]) {
+  transition:
+    filter 220ms var(--ui-ease),
+    transform 380ms var(--ui-ease);
+}
+.root[data-settling] > [data-frost][data-sheet='sw-slip'],
+.root[data-settling] .handle {
+  transition: transform 380ms var(--ui-ease);
+}
+.root[data-settling] .form {
+  transition:
+    opacity 260ms var(--ui-ease) 160ms,
+    scale 260ms var(--ui-ease),
+    transform 380ms var(--ui-ease);
 }
 
 .form {
@@ -22,7 +74,11 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  transition: opacity 260ms var(--ui-ease) 160ms;
+  /* Lines up with the slip's center (the form sits 16px below it), so both lift from the same point */
+  transform-origin: 50% calc(50% - 16px);
+  transition:
+    opacity 260ms var(--ui-ease) 160ms,
+    scale 260ms var(--ui-ease);
 }
 
 @starting-style {
@@ -108,6 +164,16 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .root[data-held] > [data-sheet='sw-slip'] > div,
+  .root[data-held] > [data-frost][data-sheet='sw-slip'],
+  .root[data-held] .form {
+    scale: none;
+  }
+  .root[data-settling] > [data-sheet='sw-slip'],
+  .root[data-settling] .handle,
+  .root[data-settling] .form {
+    transition: none;
+  }
   .button {
     transition: background-color 200ms ease;
   }
