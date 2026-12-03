@@ -43,11 +43,13 @@ const markOf = (id: string) => TEMPLATE.sheets.flatMap((s) => s.marks).find((m) 
 const HEAD = markOf('sw-headline') ?? makeTextMark('', { font: 'blackletter', weight: 400, tracking: -0.02, leading: 1.02 });
 const LABEL_TEXT = markOf('sw-label')?.text || 'EMAIL ME WHEN IT DROPS';
 
+// Follow the label's case, so the replies read in the same voice as it
+const caps = LABEL_TEXT === LABEL_TEXT.toUpperCase();
 const LABEL: Record<Status, string> = {
   idle: LABEL_TEXT,
   sending: LABEL_TEXT,
-  done: 'YOU’RE ON THE LIST',
-  error: 'HMM, TRY THAT AGAIN',
+  done: caps ? 'YOU’RE ON THE LIST' : 'You’re on the list',
+  error: caps ? 'HMM, TRY THAT AGAIN' : 'Hmm, try that again',
 };
 
 const measure = (text: string, size: number) => markSize({ ...HEAD, text, size });
