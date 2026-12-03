@@ -1,11 +1,12 @@
+import { appendRow, sheetsConfigured } from '@/lib/sheets';
+
 /**
- * Collects "tell me when it drops" emails. There's no database, so each
- * signup is forwarded as JSON ({ email, at }) to NOTIFY_WEBHOOK_URL: a
- * Google Apps Script, Zapier hook, or a newsletter tool's API.
- * Without one set, dev logs the email and production refuses it rather
- * than silently dropping it.
+ * Collects "tell me when it drops" emails into a Google Sheet (see
+ * lib/sheets.ts for the env vars). Without the sheet configured, dev logs
+ * the email and production refuses it rather than silently dropping it.
  */
 export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -17,20 +18,19 @@ export async function POST(req: Request) {
   if (body?.company) return Response.json({ ok: true });
   if (email.length > 254 || !EMAIL.test(email)) return Response.json({ error: 'Invalid email' }, { status: 400 });
 
-  const hook = process.env.NOTIFY_WEBHOOK_URL;
-  if (!hook) {
+  if (!sheetsConfigured()) {
     if (process.env.NODE_ENV === 'development') {
-      console.log('[notify] signup (no NOTIFY_WEBHOOK_URL set):', email);
+      console.log('[notify] signup (Google Sheet not configured):', email);
       return Response.json({ ok: true });
     }
     return Response.json({ error: 'Signups are not configured' }, { status: 503 });
   }
 
-  const res = await fetch(hook, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, at: new Date().toISOString() }),
-  }).catch(() => null);
-  if (!res?.ok) return Response.json({ error: 'Could not save' }, { status: 502 });
+  try {
+    await appendRow([email, new Date().toISOString()]);
+  } catch (error) {
+    console.error('[notify]', error);
+    return Response.json({ error: 'Could not save' }, { status: 502 });
+  }
   return Response.json({ ok: true });
 }
