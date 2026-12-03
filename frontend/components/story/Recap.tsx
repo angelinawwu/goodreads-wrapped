@@ -84,7 +84,7 @@ export default function Recap({ stats }: { stats: WrappedStats }) {
           onClick={() => {
             track('Start again');
             clearStats();
-            router.push('/');
+            router.push('/make');
           }}
           className="press t-small rounded-full px-[5cqw] py-[3.4cqw] font-semibold shadow-[inset_0_0_0_0.5cqw_currentColor]"
         >

@@ -48,7 +48,7 @@ export default function StoryViewer({ stats }: { stats: WrappedStats }) {
       else if (e.key === ' ') {
         e.preventDefault();
         setUserPaused((p) => !p);
-      } else if (e.key === 'Escape') router.push('/');
+      } else if (e.key === 'Escape') router.push('/make');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -139,7 +139,7 @@ export default function StoryViewer({ stats }: { stats: WrappedStats }) {
                   {paused ? <Play size={18} strokeWidth={2.5} /> : <Pause size={18} strokeWidth={2.5} />}
                 </button>
               )}
-              <button type="button" onClick={() => router.push('/')} className="story-control press" aria-label="Close">
+              <button type="button" onClick={() => router.push('/make')} className="story-control press" aria-label="Close">
                 <X size={20} strokeWidth={2.5} />
               </button>
             </div>

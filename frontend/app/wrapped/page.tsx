@@ -14,7 +14,7 @@ export default function WrappedPage() {
 
   useEffect(() => {
     // Read storage directly: during hydration `stats` is still the server's null
-    if (!loadStats()) router.replace('/');
+    if (!loadStats()) router.replace('/make');
   }, [router]);
 
   return stats ? <StoryViewer stats={stats} /> : <div className="min-h-dvh bg-paper" />;
