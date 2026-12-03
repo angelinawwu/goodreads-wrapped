@@ -23,15 +23,15 @@ const rot = (p: Vec, a: number): Vec => {
 };
 
 const TUNING = {
-  /** Natural frequency of the sway, rad/s. About 1.6 swings a second. */
-  swing: 10,
-  /** Damping ratio. Under 1 overshoots; 0.38 settles in two small swings. */
-  sway: 0.38,
-  /** How hard moving through the air turns it. At 1000px/s, held by a corner, it tilts about 12°. */
-  drag: 5,
+  /** Natural frequency of the sway, rad/s. About 1.3 swings a second: unhurried, like card stock. */
+  swing: 8,
+  /** Damping ratio. Under 1 overshoots; 0.62 settles with one soft swing past rest. */
+  sway: 0.62,
+  /** How hard moving through the air turns it. At 1000px/s, held by a corner, it tilts about 5°. */
+  drag: 1.4,
   /** A cursor brushing past is much gentler than a hand holding it. */
-  brush: 0.7,
-  maxTilt: 0.32,
+  brush: 0.35,
+  maxTilt: 0.18,
   /** Seconds for a thrown slip's speed to fall to a third. */
   glide: 0.14,
   /** Stiffness of the pull back on screen, rad/s. */

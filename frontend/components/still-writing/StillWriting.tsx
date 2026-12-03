@@ -186,7 +186,7 @@ function SlipRig({ sheet, layer, slip, size, children }: { sheet: Sheet; layer: 
     mq.addEventListener('change', sync);
     // Once the paper has landed, a single small sway says it's loose
     const hint = window.setTimeout(() => {
-      body.current?.nudge(0.75);
+      body.current?.nudge(0.45);
       wake();
     }, 900);
     return () => {
