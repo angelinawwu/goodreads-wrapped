@@ -7,6 +7,7 @@ import { SheetView } from '@/components/cutout/SheetView';
 import { fontVariables } from '@/components/cutout/fonts';
 import { markSize, setFontRoot } from '@/components/cutout/geometry';
 import { makeTextMark, type Mark, type Screen, type Sheet } from '@/components/cutout/model';
+import { retext } from '@/components/cutout/spans';
 import homeDesign from '@/designs/home.json';
 import { loadLibrary } from '@/components/cutout/shapes';
 import { SlipBody, type Bounds } from './slip-physics';
@@ -24,24 +25,26 @@ import styles from './still-writing.module.css';
 
 const TEMPLATE = homeDesign as Screen;
 
-const HEADLINE = ['Goodreads', 'Wrapped', '2026', 'is', 'still', 'being', 'written…'];
-
-/** Ways to break the headline; whichever lets the letters grow biggest wins. */
-const LAYOUTS = [
-  [3, 7],
-  [2, 3, 7],
-  [1, 3, 5, 7],
-  [1, 3, 5, 6, 7],
-  // Phones only: elsewhere it reads choppy
-  [1, 2, 3, 5, 6, 7],
-].map((ends) => ends.map((end, i) => HEADLINE.slice(i ? ends[i - 1] : 0, end).join(' ')));
 
 type Status = 'idle' | 'sending' | 'done' | 'error';
 
 const sheetOf = (id: string) => TEMPLATE.sheets.find((s) => s.id === id);
 const markOf = (id: string) => TEMPLATE.sheets.flatMap((s) => s.marks).find((m) => m.id === id);
 
-const HEAD = markOf('sw-headline') ?? makeTextMark('', { font: 'blackletter', weight: 400, tracking: -0.02, leading: 1.02 });
+const HEAD = markOf('sw-headline') ?? makeTextMark('Goodreads Wrapped 2026\nis still being written…', { font: 'blackletter', weight: 400, tracking: -0.02, leading: 1.02 });
+
+/** The headline's words as typed in the Studio; per-word styling (a face for "2026") follows them through every re-break. */
+const HEADLINE = HEAD.text.split(/\s+/).filter(Boolean);
+
+/** Ways to break the headline, as each line's last word; whichever lets the letters grow biggest wins. The last is for phones only: elsewhere it reads choppy. */
+const ENDS =
+  HEADLINE.length === 7
+    ? [[3, 7], [2, 3, 7], [1, 3, 5, 7], [1, 3, 5, 6, 7], [1, 2, 3, 5, 6, 7]]
+    : [1, 2, 3, 4, 5, 6].filter((n) => n <= HEADLINE.length).map((n) => Array.from({ length: n }, (_, i) => Math.round(((i + 1) * HEADLINE.length) / n)));
+const LAYOUTS = ENDS.map((ends) => ends.map((end, i) => HEADLINE.slice(i ? ends[i - 1] : 0, end).join(' ')));
+
+/** The headline set in these lines, its word styles carried along. */
+const headline = (lines: string[]) => retext(HEAD, lines.join('\n'));
 const LABEL_TEXT = markOf('sw-label')?.text || 'EMAIL ME WHEN IT DROPS';
 
 // Follow the label's case, so the replies read in the same voice as it
@@ -53,13 +56,12 @@ const LABEL: Record<Status, string> = {
   error: caps ? 'HMM, TRY THAT AGAIN' : 'Hmm, try that again',
 };
 
-const measure = (text: string, size: number) => markSize({ ...HEAD, text, spans: undefined, size });
 
 /** The biggest headline that fits the box, and how its lines break. */
 function fitHeadline(width: number, height: number, narrow: boolean) {
   let best = { lines: LAYOUTS[0], size: 0 };
   for (const lines of narrow ? LAYOUTS : LAYOUTS.slice(0, -1)) {
-    const widest = Math.max(...lines.map((l) => measure(l, 100).w));
+    const widest = markSize({ ...headline(lines), size: 100 }).w;
     const size = Math.min((width / widest) * 100, height / (lines.length * HEAD.leading), 230);
     if (size > best.size) best = { lines, size };
   }
@@ -86,6 +88,7 @@ function compose(W: number, H: number, label: string) {
   const textW = Math.min(frameW - ornament * 2, 1180) * 0.92;
   const textH = (frameH - ornament * 2) * 0.92 - slipH - gap;
   const { lines, size } = fitHeadline(textW, textH, W < 600);
+  const head = headline(lines);
   const blockH = lines.length * size * HEAD.leading;
   const total = blockH + gap + slipH;
   const slipY = H / 2 + total / 2 - slipH / 2;
@@ -99,7 +102,7 @@ function compose(W: number, H: number, label: string) {
   };
   const fitted: Record<string, Partial<Mark>> = {
     'sw-frame': { x: 0, y: 0, w: frameW, h: frameH },
-    'sw-headline': { text: lines.join('\n'), spans: undefined, size, x: 0, y: -total / 2 + blockH / 2 },
+    'sw-headline': { text: head.text, spans: head.spans, size, x: 0, y: -total / 2 + blockH / 2 },
     'sw-label': { text: label, spans: undefined, size: labelSize },
   };
 
