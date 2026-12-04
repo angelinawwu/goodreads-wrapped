@@ -70,10 +70,6 @@
   letter-spacing: -0.01em;
 }
 
-.brand span {
-  color: var(--ui-faint);
-}
-
 .divider {
   width: 1px;
   height: 20px;
