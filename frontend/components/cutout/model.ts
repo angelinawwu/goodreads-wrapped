@@ -206,6 +206,8 @@ export const INKS = ['#1f1d1b', '#f4efe4', '#5c3542', '#3f4a24', '#b4512b', '#2b
 export const ARTBOARDS = {
   // viewport: how many CSS px wide the real screen is, so type can be checked for legibility
   story: { label: 'Story 9:16', width: 1080, height: 1920, viewport: 390 },
+  // A 390 × 844 phone, drawn on the 1080-wide canvas the home page uses for it
+  phone: { label: 'Phone 390×844', width: 1080, height: 2337, viewport: 390 },
   portrait: { label: 'Portrait 4:5', width: 1080, height: 1350, viewport: 390 },
   square: { label: 'Square 1:1', width: 1080, height: 1080, viewport: 390 },
   desktop: { label: 'Desktop 16:10', width: 1440, height: 900, viewport: 1440 },

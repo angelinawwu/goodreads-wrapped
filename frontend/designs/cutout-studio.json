@@ -2181,7 +2181,7 @@
               "h": 200,
               "spread": 0,
               "border": 0,
-              "text": "stacked up, the books would stand",
+              "text": "Stacked up, the books would stand",
               "font": "serif",
               "weight": 400,
               "italic": false,
@@ -2192,7 +2192,7 @@
               "inkOpacity": 0.9,
               "depth": 0.5,
               "id": "m5e1fsjk",
-              "name": "stacked up, the bo",
+              "name": "Stacked up, the bo",
               "type": "text"
             },
             {
@@ -2252,7 +2252,7 @@
           "fray": 0.25,
           "seed": 0,
           "lift": 0.9,
-          "shadow": 1.76,
+          "shadow": 1.42,
           "softness": 0.2
         },
         {
@@ -2946,14 +2946,14 @@
           "texture": "fine",
           "grain": 0.55,
           "grainScale": 1,
-          "thickness": 0.15,
+          "thickness": 0.17,
           "opacity": 1,
           "blur": 0.5,
-          "edge": "clean",
-          "radius": 7,
-          "rough": 10,
+          "edge": "deckle",
+          "radius": 6,
+          "rough": 4,
           "wave": 1,
-          "fray": 0.7,
+          "fray": 0.25,
           "seed": 0,
           "outline": null,
           "hidden": false,
@@ -2971,7 +2971,7 @@
               "shape": "frame-4-08",
               "w": 1340,
               "h": 800,
-              "spread": 2,
+              "spread": 1,
               "border": 0,
               "text": "",
               "font": "display",
@@ -2982,7 +2982,7 @@
               "leading": 1,
               "ink": "#1f1d1b",
               "inkOpacity": 0.09,
-              "depth": 0.45
+              "depth": 0.23
             },
             {
               "id": "sw-headline",
@@ -3021,7 +3021,7 @@
             }
           ],
           "softness": 0.4,
-          "shadow": 1.77
+          "shadow": 1.76
         },
         {
           "id": "sw-slip",
@@ -3081,8 +3081,8 @@
       ]
     }
   ],
-  "active": "home",
+  "active": "pl0j4a36",
   "customShapes": [],
-  "savedAt": 1796371256050,
+  "savedAt": 1796371962766,
   "starred": []
 }

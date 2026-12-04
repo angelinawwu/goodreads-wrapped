@@ -17,7 +17,10 @@ export async function GET() {
   try {
     const doc = JSON.parse(await readFile(FILE, 'utf8'));
     if (!doc.screens.some((s: { id: string }) => s.id === 'home')) {
-      doc.screens.push(JSON.parse(await readFile(HOME, 'utf8')));
+      const { customShapes = [], ...home } = JSON.parse(await readFile(HOME, 'utf8'));
+      doc.screens.push(home);
+      const known = new Set((doc.customShapes ?? []).map((c: { id: string }) => c.id));
+      doc.customShapes = [...(doc.customShapes ?? []), ...customShapes.filter((c: { id: string }) => !known.has(c.id))];
       doc.active = 'home';
       // Newer than the browser's copy, so the Home screen shows up on open
       doc.savedAt = Date.now();
@@ -42,7 +45,13 @@ async function save(req: Request) {
   await writeFile(tmp, JSON.stringify(doc, null, 2) + '\n');
   await rename(tmp, FILE);
   const home = doc.screens.find((s: { id: string }) => s.id === 'home');
-  if (home) await writeFile(HOME, JSON.stringify(home, null, 2) + '\n');
+  if (home) {
+    // Imported SVG shapes live on the document; carry the ones Home cuts so the site can draw them too
+    type Shaped = { outline: string | null; marks: { shape: string }[] };
+    const ids = new Set((home.sheets as Shaped[]).flatMap((s) => [s.outline, ...s.marks.map((m) => m.shape)]));
+    const customShapes = ((doc.customShapes ?? []) as { id: string }[]).filter((c) => ids.has(c.id));
+    await writeFile(HOME, JSON.stringify(customShapes.length ? { ...home, customShapes } : home, null, 2) + '\n');
+  }
   return Response.json({ ok: true, savedAt: doc.savedAt, file: path.relative(process.cwd(), FILE) });
 }
 
