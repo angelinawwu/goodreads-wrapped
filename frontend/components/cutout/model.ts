@@ -129,7 +129,25 @@ export type Screen = {
    * t is how far along, 0–1.
    */
   between?: { t: number };
+  /** How the screen lays out again on other devices. Missing keys fall back to REFLOW. */
+  reflow?: Partial<Reflow>;
 };
+
+export type Reflow = {
+  /**
+   * When the device turns the other way from the design: keep the layout as
+   * drawn, rearrange its groups side by side (or stacked) keeping each one's
+   * shape, or also turn every collage on its side. Auto rearranges and turns
+   * only layered collages, leaving stacks and rows of paper as drawn.
+   */
+  turn: 'auto' | 'keep' | 'arrange' | 'turn';
+  /** Multiplies how large the work is set on other devices. */
+  size: number;
+  /** Let lines of type on the ground break again to fit the device. */
+  rewrap: boolean;
+};
+
+export const REFLOW: Reflow = { turn: 'auto', size: 1, rewrap: true };
 
 /** An imported SVG: its joined path data plus the viewBox it was drawn in. */
 export type CustomShape = { id: string; label: string; d: string; vw: number; vh: number; ox: number; oy: number };

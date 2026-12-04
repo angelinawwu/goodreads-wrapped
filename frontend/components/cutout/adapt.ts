@@ -1,6 +1,6 @@
 import { markSize, toLocal, toParent, type Pt } from './geometry';
 import { retext } from './spans';
-import type { Mark, Screen, Sheet } from './model';
+import { REFLOW, type Mark, type Reflow, type Screen, type Sheet } from './model';
 
 /**
  * Paper reflow: lays a screen out again for another device, the way you'd
@@ -10,23 +10,35 @@ import type { Mark, Screen, Sheet } from './model';
  * 1. Ground and frames stretch. A sheet that covers the artboard, or a shape
  *    mark that covers its sheet, keeps its distance from each edge.
  * 2. Everything else becomes a piece: each loose sheet, and each mark
- *    printed straight onto the ground. Pieces that touch are one cluster,
+ *    printed straight onto the ground. A sheet tucked behind solid ground
+ *    can't be seen, so it has no say in the layout. Pieces that touch are one cluster,
  *    since overlaps are the collage; lines of type join when the gap between
  *    them is small for their size, so a number keeps its label and caption.
+ *    Type joins paper only where it actually lies over it: a big number
+ *    set near a stack of cards still moves on its own.
  * 3. Small clusters tucked into a corner stay pinned to that corner.
  * 4. The rest is arranged two ways, and the one that lets the work grow
  *    largest wins:
  *    - as designed, the clusters keeping their places around the middle;
  *    - turned, for when the device's orientation flips: clusters that were
- *      stacked sit side by side (and vice versa) with their original gaps,
- *      and inside a collage each sheet's spot is mirrored across the
- *      diagonal, so whatever sat top-left stays top-left. Plain paper turns
- *      with it; type never does, so it always reads upright.
- * 5. Size comes from fill, not from the artboard: the arrangement scales
- *    until it fills the device as much as the design filled its own frame.
+ *      stacked sit side by side (and vice versa) with their original gaps.
+ *      A layered collage (sheets lying over one another) turns too: each
+ *      sheet's spot is mirrored across the diagonal, so whatever sat
+ *      top-left stays top-left, and plain paper lies on its side. Sheets
+ *      that only sit next to each other, like a stack of books, keep their
+ *      shape. Type never turns, so it always reads upright.
+ *      The screen's turn setting can force every collage to turn, or none.
+ * 5. Size comes from presence, not from the artboard: the work covers the
+ *    same share of the device's area as it covered of the design's, but
+ *    never runs closer to an edge than FILL allows. A headline that spanned
+ *    a laptop grows on a phone instead of shrinking to the phone's width.
  * 6. If a block of type on the ground is what stops it growing, the type is
  *    broken into balanced lines again (more on a narrow device, fewer on a
- *    short one) and the layout rerun, for as long as that pays off.
+ *    short one) and the layout rerun, for as long as that pays off and the
+ *    lines still hold about two words each.
+ *
+ * The screen's reflow settings (see REFLOW) can hold the layout as designed,
+ * scale the result, or keep the design's own line breaks.
  */
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
@@ -42,10 +54,16 @@ const LEADING_GAP = 2.5;
 /** A cluster smaller than this share of the artboard, close to two edges, is pinned. */
 const PIN_AREA = 0.12;
 const PIN_EDGE = 0.06;
+/** Two sheets overlapping by this share of the smaller one are layered, not just neighbours. */
+const LAYERED = 0.25;
 /** How much bigger the turned layout must make the work to be worth turning it. */
 const TURN_GAIN = 1.12;
-/** Bounds on how much of the device the work may fill. */
-const FILL = [0.5, 0.94] as const;
+/** The most of the device's width or height the work may take up. */
+const FILL = 0.88;
+/** The least of the device's area it should cover, however sparse the design. */
+const PRESENCE_MIN = 0.12;
+/** Type is broken again only while its lines average at least this many words. */
+const WORDS_PER_LINE = 2;
 
 const covers = (w: number, h: number, rotation: number, pw: number, ph: number) =>
   Math.abs(rotation) <= SQUARE && w >= pw * COVER && h >= ph * COVER;
@@ -107,10 +125,10 @@ type Cluster = { members: number[]; box: Box; sheets: number };
 /** Where a piece lands, in arrangement space (design px, centered), and how it turned. */
 type Spot = { c: Pt; turned: boolean };
 
-function pieces(screen: Screen, ground: boolean[], wraps: Wraps): Piece[] {
+function pieces(screen: Screen, ground: boolean[], buried: boolean[], wraps: Wraps): Piece[] {
   const out: Piece[] = [];
   screen.sheets.forEach((s, i) => {
-    if (s.hidden) return;
+    if (s.hidden || buried[i]) return;
     if (!ground[i]) {
       const hasText = s.marks.some((m) => m.type === 'text' && !m.hidden);
       const turnable = !hasText && !s.outline && Math.abs(s.w / s.h - 1) > 0.15;
@@ -135,7 +153,7 @@ function cluster(ps: Piece[], short: number): Cluster[] {
     for (let b = a + 1; b < ps.length; b++) {
       const A = ps[a];
       const B = ps[b];
-      const reach = A.type && B.type ? LEADING_GAP * Math.min(A.type, B.type) : TOUCH * short;
+      const reach = A.type && B.type ? LEADING_GAP * Math.min(A.type, B.type) : A.type || B.type ? 0 : TOUCH * short;
       if (gapBetween(A.box, B.box) < reach) parent[find(a)] = find(b);
     }
   }
@@ -146,6 +164,18 @@ function cluster(ps: Piece[], short: number): Cluster[] {
     box: members.map((i) => ps[i].box).reduce(union),
     sheets: members.filter((i) => ps[i].mark === undefined).length,
   }));
+}
+
+/** Whether some of a cluster's sheets lie over one another, rather than only side by side. */
+function layered(ps: Piece[], c: Cluster): boolean {
+  const sheets = c.members.filter((i) => ps[i].mark === undefined).map((i) => ps[i].box);
+  return sheets.some((a, n) =>
+    sheets.slice(n + 1).some((b) => {
+      const ow = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+      const oh = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+      return ow > 0 && oh > 0 && ow * oh >= LAYERED * Math.min(width(a) * height(a), width(b) * height(b));
+    }),
+  );
 }
 
 /** The corner a small cluster is tucked into, if any. */
@@ -161,7 +191,7 @@ function pinnedCorner(c: Cluster, W: number, H: number): Pt | null {
  * Arranges the clusters, as designed or turned. Returns each piece's spot
  * relative to the arrangement's center, and the arrangement's size.
  */
-function arrange(ps: Piece[], clusters: Cluster[], designed: Box[], turn: boolean, short: number) {
+function arrange(ps: Piece[], clusters: Cluster[], designed: Box[], turn: false | Exclude<Reflow['turn'], 'keep'>, short: number) {
   const whole = clusters.map((c) => c.box).reduce(union);
   const mid = center(whole);
   const spots = new Map<number, Spot>();
@@ -169,8 +199,8 @@ function arrange(ps: Piece[], clusters: Cluster[], designed: Box[], turn: boolea
 
   for (const c of clusters) {
     const cc = center(c.box);
-    // A collage turns as a whole; a lone sheet or a block of type just moves
-    const mirror = turn && c.sheets >= 2;
+    // A collage turns as a whole; a lone sheet, a block of type or a plain row of paper just moves
+    const mirror = c.sheets >= 2 && (turn === 'turn' || (turn === 'auto' && layered(ps, c)));
     let local: Box | null = null;
     const members = c.members.map((i) => {
       const p = ps[i];
@@ -264,16 +294,19 @@ function balance(m: Mark, n: number): string {
 export function adaptScreen(screen: Screen, W: number, H: number): Screen {
   const { width: W0, height: H0 } = screen;
   if (W === W0 && H === H0) return screen;
+  const opts: Reflow = { ...REFLOW, ...screen.reflow };
   const short0 = Math.min(W0, H0);
   const fit = Math.min(W / W0, H / H0);
   const ground = screen.sheets.map((s) => covers(s.w, s.h, s.rotation, W0, H0));
+  // Sheets are listed back to front: anything loose behind solid ground is out of sight
+  const buried = screen.sheets.map((_, i) => !ground[i] && screen.sheets.some((g, j) => j > i && ground[j] && !g.hidden && g.opacity >= 1));
   const flips = W0 !== H0 && W !== H && W0 > H0 !== W > H;
 
   /** One full layout pass for a given set of line breaks. */
   const plan = (wraps: Wraps) => {
-    const ps = pieces(screen, ground, wraps);
+    const ps = pieces(screen, ground, buried, wraps);
     // Same pieces, same order, with the design's own line breaks
-    const base = wraps.size ? pieces(screen, ground, new Map()) : ps;
+    const base = wraps.size ? pieces(screen, ground, buried, new Map()) : ps;
     // Who belongs with whom is read from the design, never from type that was broken again
     const all = cluster(base, short0).map((c) => ({ ...c, box: c.members.map((i) => ps[i].box).reduce(union) }));
     const pins = new Map<Cluster, Pt>();
@@ -292,21 +325,29 @@ export function adaptScreen(screen: Screen, W: number, H: number): Screen {
     let limit: 'w' | 'h' | null = null;
 
     if (flow.length) {
-      const whole = flow.map((c) => c.box).reduce(union);
-      const clipped = { x0: Math.max(0, whole.x0), y0: Math.max(0, whole.y0), x1: Math.min(W0, whole.x1), y1: Math.min(H0, whole.y1) };
-      const fill = Math.min(FILL[1], Math.max(FILL[0], width(clipped) / W0, height(clipped) / H0));
-      const grow = Math.max(W / W0, H / H0);
-      const scaleFor = (a: { w: number; h: number }) => Math.min((fill * W) / a.w, (fill * H) / a.h, grow);
-
+      // Presence is read from the design as drawn, never from type that was broken again
       const designed = flow.map((c) => c.members.map((i) => base[i].box).reduce(union));
+      const whole = designed.reduce(union);
+      const clipped = { x0: Math.max(0, whole.x0), y0: Math.max(0, whole.y0), x1: Math.min(W0, whole.x1), y1: Math.min(H0, whole.y1) };
+      const share = Math.max(PRESENCE_MIN, (width(clipped) * height(clipped)) / (W0 * H0));
+      const grow = Math.max(W / W0, H / H0);
+      const fits = (a: { w: number; h: number }) => ({
+        w: (FILL * W) / a.w,
+        h: (FILL * H) / a.h,
+        area: Math.min(grow, Math.sqrt((share * W * H) / (a.w * a.h))),
+      });
+      const scaleFor = (a: { w: number; h: number }) => {
+        const f = fits(a);
+        return Math.min(f.w, f.h, f.area);
+      };
+
       const asDesigned = arrange(ps, flow, designed, false, short0);
-      const turned = flips ? arrange(ps, flow, designed, true, short0) : null;
+      const turned = flips && opts.turn !== 'keep' ? arrange(ps, flow, designed, opts.turn, short0) : null;
       const useTurn = !!turned && scaleFor(turned) > scaleFor(asDesigned) * TURN_GAIN;
       const pick = useTurn ? turned! : asDesigned;
-      k = scaleFor(pick);
-      const kw = (fill * W) / pick.w;
-      const kh = (fill * H) / pick.h;
-      limit = kw < kh * 0.9 ? 'w' : kh < kw * 0.9 ? 'h' : null;
+      const f = fits(pick);
+      limit = f.w < Math.min(f.h, f.area) * 0.9 ? 'w' : f.h < Math.min(f.w, f.area) * 0.9 ? 'h' : null;
+      k = scaleFor(pick) * opts.size;
 
       // As designed, keep the work's lean off-center, as far as the device allows
       const room = { x: Math.max(0, (W - pick.w * k) / 2), y: Math.max(0, (H - pick.h * k) / 2) };
@@ -346,7 +387,7 @@ export function adaptScreen(screen: Screen, W: number, H: number): Screen {
         return { q, m, lines: text.split('\n').length, words: m.text.split(/\s+/).filter(Boolean).length };
       });
     const narrow = p.limit === 'w';
-    const pickable = type.filter((t) => (narrow ? t.lines < t.words : t.lines > 1));
+    const pickable = type.filter((t) => (narrow ? (t.lines + 1) * WORDS_PER_LINE <= t.words : t.lines > 1));
     if (!pickable.length) return null;
     const t = pickable.reduce((a, b) => ((narrow ? b.q.w > a.q.w : b.q.h > a.q.h) ? b : a));
     return new Map(wraps).set(keyOf(t.q.sheet, t.q.mark!), balance(t.m, t.lines + (narrow ? 1 : -1)));
@@ -354,7 +395,7 @@ export function adaptScreen(screen: Screen, W: number, H: number): Screen {
 
   let wraps: Wraps = new Map();
   let best = plan(wraps);
-  for (let n = 0; n < 4; n++) {
+  for (let n = 0; opts.rewrap && n < 4; n++) {
     const next = rewrap(best, wraps);
     if (!next) break;
     const tried = plan(next);
