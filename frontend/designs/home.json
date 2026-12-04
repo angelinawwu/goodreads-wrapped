@@ -176,6 +176,9 @@
       "shadow": 0.37
     }
   ],
+  "reflow": {
+    "rewrap": true
+  },
   "libraryShapes": [
     {
       "id": "frame-4-08",
