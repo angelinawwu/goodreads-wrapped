@@ -36,8 +36,9 @@ async function save(req: Request) {
     return Response.json({ error: 'Not a Cutout Studio document' }, { status: 400 });
   }
   await mkdir(path.dirname(FILE), { recursive: true });
-  // Write then rename, so a crash mid-save never leaves a half-written file
-  const tmp = FILE + '.tmp';
+  // Write then rename, so a crash mid-save never leaves a half-written file.
+  // Each save gets its own temp file, so two overlapping saves (a beacon racing a PUT) can't clobber each other's.
+  const tmp = `${FILE}.${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.tmp`;
   await writeFile(tmp, JSON.stringify(doc, null, 2) + '\n');
   await rename(tmp, FILE);
   const home = doc.screens.find((s: { id: string }) => s.id === 'home');
