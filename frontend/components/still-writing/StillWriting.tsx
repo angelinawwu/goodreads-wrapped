@@ -5,46 +5,39 @@ import { ArrowRight } from 'lucide-react';
 import { track } from '@vercel/analytics';
 import { SheetView } from '@/components/cutout/SheetView';
 import { fontVariables } from '@/components/cutout/fonts';
-import { markSize, setFontRoot } from '@/components/cutout/geometry';
-import { makeTextMark, type Mark, type Screen, type Sheet } from '@/components/cutout/model';
-import { retext } from '@/components/cutout/spans';
+import { setFontRoot } from '@/components/cutout/geometry';
+import { adaptScreen } from '@/components/cutout/adapt';
+import type { CustomShape, Screen, Sheet } from '@/components/cutout/model';
 import homeDesign from '@/designs/home.json';
 import { loadLibrary } from '@/components/cutout/shapes';
 import { SlipBody, type Bounds } from './slip-physics';
 import styles from './still-writing.module.css';
 
 /**
- * The standing page until Wrapped 2026 is ready: a Cutout Studio screen built
- * live at the viewport's size, so the framed card always fills the device.
+ * The standing page until Wrapped 2026 is ready: the "Home" screen from
+ * Cutout Studio (designs/home.json), laid out for the viewport by the same
+ * reflow the Studio's device previews use, so the two match.
  *
- * designs/home.json (the "Home" screen in Cutout Studio) is the template:
- * every sheet and mark keeps its look from there. The board, card, slip,
- * frame, headline and label get their size and place from the viewport;
- * anything else added in the Studio is scaled from the template's artboard.
+ * Paper is drawn on a canvas in design px, like the Studio's artboards: a
+ * phone gets a 1080-wide canvas (as the Story, Portrait and Square previews
+ * do), anything wider is drawn 1:1 (as Desktop is). The canvas is then
+ * scaled down to the viewport, so grain, deckle, relief and shadows keep the
+ * Studio's proportions instead of coarsening on small screens.
+ *
+ * The slip is the one live piece: it's drawn the same way, but rides in CSS
+ * px on top so its physics and the email form follow the pointer directly.
  */
 
 const TEMPLATE = homeDesign as Screen;
+/** Imported SVG shapes the Home screen cuts, mirrored out of the Studio on save. */
+const CUSTOM: CustomShape[] = (homeDesign as { customShapes?: CustomShape[] }).customShapes ?? [];
 
+/** The narrowest canvas paper is drawn on, in design px. */
+const CANVAS_MIN = 1080;
 
 type Status = 'idle' | 'sending' | 'done' | 'error';
 
-const sheetOf = (id: string) => TEMPLATE.sheets.find((s) => s.id === id);
 const markOf = (id: string) => TEMPLATE.sheets.flatMap((s) => s.marks).find((m) => m.id === id);
-
-const HEAD = markOf('sw-headline') ?? makeTextMark('Goodreads Wrapped 2026\nis still being written…', { font: 'blackletter', weight: 400, tracking: -0.02, leading: 1.02 });
-
-/** The headline's words as typed in the Studio; per-word styling (a face for "2026") follows them through every re-break. */
-const HEADLINE = HEAD.text.split(/\s+/).filter(Boolean);
-
-/** Ways to break the headline, as each line's last word; whichever lets the letters grow biggest wins. The last is for phones only: elsewhere it reads choppy. */
-const ENDS =
-  HEADLINE.length === 7
-    ? [[3, 7], [2, 3, 7], [1, 3, 5, 7], [1, 3, 5, 6, 7], [1, 2, 3, 5, 6, 7]]
-    : [1, 2, 3, 4, 5, 6].filter((n) => n <= HEADLINE.length).map((n) => Array.from({ length: n }, (_, i) => Math.round(((i + 1) * HEADLINE.length) / n)));
-const LAYOUTS = ENDS.map((ends) => ends.map((end, i) => HEADLINE.slice(i ? ends[i - 1] : 0, end).join(' ')));
-
-/** The headline set in these lines, its word styles carried along. */
-const headline = (lines: string[]) => retext(HEAD, lines.join('\n'));
 const LABEL_TEXT = markOf('sw-label')?.text || 'EMAIL ME WHEN IT DROPS';
 
 // Follow the label's case, so the replies read in the same voice as it
@@ -56,78 +49,28 @@ const LABEL: Record<Status, string> = {
   error: caps ? 'HMM, TRY THAT AGAIN' : 'Hmm, try that again',
 };
 
-
-/** The biggest headline that fits the box, and how its lines break. */
-function fitHeadline(width: number, height: number, narrow: boolean) {
-  let best = { lines: LAYOUTS[0], size: 0 };
-  for (const lines of narrow ? LAYOUTS : LAYOUTS.slice(0, -1)) {
-    const widest = markSize({ ...headline(lines), size: 100 }).w;
-    const size = Math.min((width / widest) * 100, height / (lines.length * HEAD.leading), 230);
-    if (size > best.size) best = { lines, size };
-  }
-  return best;
-}
-
-/** Scales a mark the Studio placed by hand: position follows its sheet, size follows the artboard. */
-const scaleMark = (m: Mark, sx: number, sy: number, k: number): Mark => ({ ...m, x: m.x * sx, y: m.y * sy, w: m.w * k, h: m.h * k, size: m.size * k });
-
+/** The Home screen laid out for a W × H viewport (CSS px), with the slip's label set for the form's state. */
 function compose(W: number, H: number, label: string) {
-  const short = Math.min(W, H);
-  const k = Math.min(W / TEMPLATE.width, H / TEMPLATE.height);
-  const margin = Math.round(Math.min(24, Math.max(10, short * 0.025)));
-  const inset = Math.round(Math.min(28, Math.max(10, short * 0.03)));
-  const cardW = W - margin * 2;
-  const cardH = H - margin * 2;
-  const frameW = cardW - inset * 2;
-  const frameH = cardH - inset * 2;
-  const slipH = sheetOf('sw-slip')?.h ?? 132;
-
-  // Keep clear of the frame's corner ornaments, which scale with its shorter fit
-  const ornament = Math.min(frameW / 469, frameH / 667) * 90;
-  const gap = Math.max(28, short * 0.05);
-  const textW = Math.min(frameW - ornament * 2, 1180) * 0.92;
-  const textH = (frameH - ornament * 2) * 0.92 - slipH - gap;
-  const { lines, size } = fitHeadline(textW, textH, W < 600);
-  const head = headline(lines);
-  const blockH = lines.length * size * HEAD.leading;
-  const total = blockH + gap + slipH;
-  const slipY = H / 2 + total / 2 - slipH / 2;
-  const slipW = Math.round(Math.min(460, Math.max(280, textW * 0.62), W - margin * 2 - 24));
-  const labelSize = (markOf('sw-label')?.size ?? 13) * (W < 480 ? 12 / 13 : 1);
-
-  const place: Record<string, Pick<Sheet, 'x' | 'y' | 'w' | 'h'>> = {
-    'sw-board': { x: W / 2, y: H / 2, w: W, h: H },
-    'sw-card': { x: W / 2, y: H / 2, w: cardW, h: cardH },
-    'sw-slip': { x: W / 2, y: slipY, w: slipW, h: slipH },
+  // Design px per CSS px
+  const f = Math.max(1, CANVAS_MIN / W);
+  const cw = Math.round(W * f);
+  const ch = Math.round(H * f);
+  const template: Screen = {
+    ...TEMPLATE,
+    sheets: TEMPLATE.sheets.map((s) => ({ ...s, marks: s.marks.map((m) => (m.id === 'sw-label' && m.text !== label ? { ...m, text: label, spans: undefined } : m)) })),
   };
-  const fitted: Record<string, Partial<Mark>> = {
-    'sw-frame': { x: 0, y: 0, w: frameW, h: frameH },
-    'sw-headline': { text: head.text, spans: head.spans, size, x: 0, y: -total / 2 + blockH / 2 },
-    'sw-label': { text: label, spans: undefined, size: labelSize },
-  };
-
-  const sheets: Sheet[] = TEMPLATE.sheets.map((s) => {
-    const at = place[s.id];
-    if (!at) {
-      // Added in the Studio: keep its spot relative to the artboard
-      return { ...s, x: (s.x / TEMPLATE.width) * W, y: (s.y / TEMPLATE.height) * H, w: s.w * k, h: s.h * k, marks: s.marks.map((m) => scaleMark(m, k, k, k)) };
-    }
-    return {
-      ...s,
-      ...at,
-      marks: s.marks.map((m) => (fitted[m.id] ? { ...m, ...fitted[m.id] } : scaleMark(m, at.w / s.w, at.h / s.h, k))),
-    };
-  });
-
-  const slip = sheets.find((s) => s.id === 'sw-slip');
-  return { sheets, slip: { x: W / 2, y: slipY, w: slipW, h: slipH, rotation: slip?.rotation ?? -2 }, background: sheetOf('sw-board')?.color ?? TEMPLATE.background };
+  const screen = adaptScreen(template, cw, ch, W);
+  const paper = screen.sheets.find((s) => s.id === 'sw-slip');
+  const slip = paper && { x: paper.x / f, y: paper.y / f, w: paper.w / f, h: paper.h / f, rotation: paper.rotation };
+  const background = screen.sheets.find((s) => s.id === 'sw-board')?.color ?? screen.background;
+  return { f, cw, ch, sheets: screen.sheets, slip, background };
 }
 
 type Slip = { x: number; y: number; w: number; h: number; rotation: number };
 type Feel = 'rest' | 'hover' | 'held';
 
 /** The slip and its form as one physical object: one transform moves, tilts and lifts all of it together. */
-function SlipRig({ sheet, layer, slip, size, children }: { sheet: Sheet; layer: number; slip: Slip; size: { W: number; H: number }; children: ReactNode }) {
+function SlipRig({ sheet, layer, slip, f, size, children }: { sheet: Sheet; layer: number; slip: Slip; f: number; size: { W: number; H: number }; children: ReactNode }) {
   const rigRef = useRef<HTMLDivElement>(null);
   const liftRef = useRef<HTMLDivElement>(null);
   const body = useRef<SlipBody | null>(null);
@@ -249,11 +192,11 @@ function SlipRig({ sheet, layer, slip, size, children }: { sheet: Sheet; layer: 
   const lifted = useMemo(() => {
     const lift = sheet.lift ?? 1;
     const shadow = sheet.shadow ?? 1;
-    const local = { ...sheet, x: slip.w / 2, y: slip.h / 2 };
+    const local = { ...sheet, x: sheet.w / 2, y: sheet.h / 2 };
     if (feel === 'hover') return { ...local, lift: lift * 1.5 };
     if (feel === 'held') return { ...local, lift: lift * 2.8, shadow: shadow * 1.12 };
     return local;
-  }, [sheet, slip.w, slip.h, feel]);
+  }, [sheet, feel]);
 
   return (
     // Hover and brushing listen on the whole slip, so passing over the field or button counts too
@@ -271,7 +214,9 @@ function SlipRig({ sheet, layer, slip, size, children }: { sheet: Sheet; layer: 
     >
       <div className={styles.handle} aria-hidden onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={onUp} />
       <div ref={liftRef} className={styles.lift}>
-        <SheetView sheet={lifted} custom={[]} layer={layer} />
+        <div className={styles.paper} style={{ width: sheet.w, height: sheet.h, transform: `scale(${1 / f})` }}>
+          <SheetView sheet={lifted} custom={CUSTOM} layer={layer} />
+        </div>
         {children}
       </div>
     </div>
@@ -339,21 +284,27 @@ export default function StillWriting() {
   return (
     <main ref={rootRef} className={`${styles.root} ${fontVariables}`} style={{ background: scene?.background }}>
       <h1 className="sr-only">Goodreads Wrapped 2026 is still being written…</h1>
+      {scene && size && (
+        <div className={styles.canvas} style={{ width: scene.cw, height: scene.ch, transform: `scale(${1 / scene.f})` }}>
+          {scene.sheets.map((s, i) => s.id !== 'sw-slip' && <SheetView key={s.id} sheet={s} custom={CUSTOM} layer={i} />)}
+        </div>
+      )}
       {scene &&
         size &&
-        scene.sheets.map((s, i) =>
-          s.id !== 'sw-slip' ? (
-            <SheetView key={s.id} sheet={s} custom={[]} layer={i} />
-          ) : (
-            <SlipRig key={s.id} sheet={s} layer={i} slip={scene.slip} size={size}>
+        scene.slip &&
+        scene.sheets.map(
+          (s, i) =>
+            s.id === 'sw-slip' && (
+            <SlipRig key={s.id} sheet={s} layer={i} slip={scene.slip!} f={scene.f} size={size}>
               <form
                 className={styles.form}
                 data-status={status}
                 onSubmit={submit}
                 // Placed in the slip's own frame, so it can never drift from the paper
                 style={{
-                  width: scene.slip.w - 48,
-                  transform: `translate(${scene.slip.w / 2}px, ${scene.slip.h / 2 + 16}px) translate(-50%, -50%) rotate(${scene.slip.rotation}deg)`,
+                  width: scene.slip!.w - 48,
+                  // Below the label, in the slip's lower part, at the same share of its height at any size
+                  transform: `translate(${scene.slip!.w / 2}px, ${scene.slip!.h * 0.62}px) translate(-50%, -50%) rotate(${scene.slip!.rotation}deg)`,
                 }}
               >
                 <label htmlFor="notify-email" className="sr-only">
@@ -382,7 +333,7 @@ export default function StillWriting() {
                 </button>
               </form>
             </SlipRig>
-          ),
+            ),
         )}
     </main>
   );

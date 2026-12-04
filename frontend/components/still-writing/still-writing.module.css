@@ -7,11 +7,20 @@
   color: #1f1d1b;
 }
 
+/* Paper drawn in design px, as on a Studio artboard, then scaled to the viewport */
+.canvas,
+.paper {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
 /* Paper lands a layer at a time: board, card, then the slip and its form */
-.root > [data-sheet='sw-card'] > div {
+.canvas > [data-sheet='sw-card'] > div {
   transition-delay: 60ms;
 }
-.lift > [data-sheet='sw-slip'] > div {
+.paper > [data-sheet='sw-slip'] > div {
   transition-delay: 140ms;
 }
 
@@ -56,7 +65,7 @@
 }
 
 /* The shadow lengthening as it rises (lift is set in JS) */
-.lift > [data-sheet='sw-slip']:not([data-frost]) {
+.paper > [data-sheet='sw-slip']:not([data-frost]) {
   transition: filter 240ms var(--ui-ease);
 }
 
