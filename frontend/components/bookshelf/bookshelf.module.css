@@ -1,0 +1,193 @@
+/*
+ * A bookshelf built from flat planes in CSS 3D. Every face is one flat ink,
+ * as if printed: no shadows, no gradients. Depth comes from the planes alone.
+ */
+
+/* ── Scene and camera ─────────────────────────────────────────────── */
+
+.viewport {
+  position: relative;
+  overflow: hidden;
+  perspective: 1400px; /* Must match PERSPECTIVE in Bookshelf.tsx */
+}
+
+/* A zero-size point at the center of the viewport; the world hangs off it */
+.camera {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+}
+
+.camera[data-live] {
+  transition: transform 700ms var(--ease-in-out);
+}
+
+.world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-style: preserve-3d;
+  background: color-mix(in srgb, var(--ink) 8%, var(--paper));
+}
+
+/* ── Shelf boards ─────────────────────────────────────────────────── */
+
+.board {
+  position: absolute;
+  backface-visibility: hidden;
+  background: var(--ink);
+}
+
+/* Faces that catch the light read a step lighter, still one flat ink */
+.board[data-face='top'],
+.board[data-face='side'] {
+  background: color-mix(in srgb, var(--ink) 78%, var(--paper));
+}
+
+.section {
+  position: absolute;
+  transform-style: preserve-3d;
+}
+
+/* Books stand on the plank, centered on the shelf's depth */
+.row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+
+/* ── Book ─────────────────────────────────────────────────────────── */
+
+/* The space a book takes on the shelf: its cover face-out, or its spine */
+.slot {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  transform-style: preserve-3d;
+}
+
+button.slot {
+  cursor: pointer;
+}
+
+button.slot:focus-visible {
+  outline: 2px solid var(--pink);
+  outline-offset: 8px;
+}
+
+.book {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: var(--w);
+  height: var(--h);
+  margin-left: calc(var(--w) / -2);
+  transform-style: preserve-3d;
+}
+
+.book[data-facing='spine'] {
+  transform: rotateY(90deg);
+}
+
+.face {
+  position: absolute;
+  backface-visibility: hidden;
+}
+
+.back {
+  inset: 0;
+  border-radius: 6px 2px 2px 6px;
+  background: var(--book-ink);
+  transform: rotateY(180deg) translateZ(calc(var(--d) / 2));
+}
+
+.spine {
+  top: 0;
+  left: calc(50% - var(--d) / 2);
+  width: var(--d);
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--book-ink) 86%, var(--ink));
+  color: var(--book-on);
+  transform: rotateY(-90deg) translateZ(calc(var(--w) / 2));
+}
+
+/* The page block sits a little inside the boards */
+.foreEdge {
+  top: 3px;
+  left: calc(50% - (var(--d) - 4px) / 2);
+  width: calc(var(--d) - 4px);
+  height: calc(100% - 6px);
+  background: var(--paper);
+  transform: rotateY(90deg) translateZ(calc(var(--w) / 2 - 3px));
+}
+
+.topEdge {
+  top: calc(50% - (var(--d) - 4px) / 2);
+  left: 0;
+  width: calc(100% - 3px);
+  height: calc(var(--d) - 4px);
+  background: color-mix(in srgb, var(--paper) 86%, var(--ink));
+  transform: rotateX(90deg) translateZ(calc(var(--h) / 2 - 3px));
+}
+
+/* The first page, under the cover: where a nested screen opens to */
+.page {
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  right: 3px;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  transform: translateZ(calc(var(--d) / 2 - 1px));
+}
+
+/* The front board, hinged on the spine */
+.cover {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  transform: translateZ(calc(var(--d) / 2)) rotateY(0deg);
+  transition: transform 700ms var(--ease-in-out);
+}
+
+.book[data-open] .cover {
+  transform: translateZ(calc(var(--d) / 2)) rotateY(-165deg);
+}
+
+.coverFront {
+  inset: 0;
+  overflow: hidden;
+  border-radius: 2px 6px 6px 2px;
+  background: var(--book-ink);
+  color: var(--book-on);
+}
+
+.coverInside {
+  inset: 0;
+  border-radius: 6px 2px 2px 6px;
+  background: color-mix(in srgb, var(--book-ink) 86%, var(--ink));
+  transform: rotateY(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .camera[data-live],
+  .cover {
+    transition: none;
+  }
+}
