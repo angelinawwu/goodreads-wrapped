@@ -83,7 +83,7 @@
         },
         {
           "id": "sw-headline",
-          "name": "Headline",
+          "name": "Goodreads Wrapped ",
           "type": "text",
           "mode": "cut",
           "x": 0,
@@ -95,7 +95,7 @@
           "h": 200,
           "spread": 0,
           "border": 0,
-          "text": "Goodreads Wrapped\n2026\nis still being written…",
+          "text": "Goodreads Wrapped 2026\nis still being written…",
           "font": "blackletter",
           "weight": 400,
           "italic": false,
