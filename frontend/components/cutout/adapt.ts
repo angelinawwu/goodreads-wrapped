@@ -35,7 +35,7 @@ import { REFLOW, type Mark, type Reflow, type Screen, type Sheet } from './model
  * 6. If a block of type on the ground is what stops it growing, the type is
  *    broken into balanced lines again (more on a narrow device, fewer on a
  *    short one) and the layout rerun, for as long as that pays off and the
- *    lines still hold about two words each.
+ *    lines still hold a couple of words each.
  *
  * The screen's reflow settings (see REFLOW) can hold the layout as designed,
  * scale the result, or keep the design's own line breaks.
@@ -62,8 +62,8 @@ const TURN_GAIN = 1.12;
 const FILL = 0.88;
 /** The least of the device's area it should cover, however sparse the design. */
 const PRESENCE_MIN = 0.12;
-/** Type is broken again only while its lines average at least this many words. */
-const WORDS_PER_LINE = 2;
+/** Type is broken again only while its lines average at least this many words (7 words → 4 lines). */
+const WORDS_PER_LINE = 1.5;
 
 const covers = (w: number, h: number, rotation: number, pw: number, ph: number) =>
   Math.abs(rotation) <= SQUARE && w >= pw * COVER && h >= ph * COVER;
