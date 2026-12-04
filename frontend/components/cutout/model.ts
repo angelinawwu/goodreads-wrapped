@@ -151,6 +151,7 @@ export const ARTBOARDS = {
   story: { label: 'Story 9:16', width: 1080, height: 1920 },
   portrait: { label: 'Portrait 4:5', width: 1080, height: 1350 },
   square: { label: 'Square 1:1', width: 1080, height: 1080 },
+  desktop: { label: 'Desktop 16:10', width: 1440, height: 900 },
 } as const;
 
 /* ------------------------------------------------------------------------- */
