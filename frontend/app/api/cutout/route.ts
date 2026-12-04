@@ -9,11 +9,20 @@ import path from 'node:path';
 export const dynamic = 'force-dynamic';
 
 const FILE = path.join(process.cwd(), 'designs', 'cutout-studio.json');
+// The home page's template, edited as the "Home" screen (id "home") and mirrored out on save
+const HOME = path.join(process.cwd(), 'designs', 'home.json');
 const writable = process.env.NODE_ENV === 'development';
 
 export async function GET() {
   try {
-    const text = await readFile(FILE, 'utf8');
+    const doc = JSON.parse(await readFile(FILE, 'utf8'));
+    if (!doc.screens.some((s: { id: string }) => s.id === 'home')) {
+      doc.screens.push(JSON.parse(await readFile(HOME, 'utf8')));
+      doc.active = 'home';
+      // Newer than the browser's copy, so the Home screen shows up on open
+      doc.savedAt = Date.now();
+    }
+    const text = JSON.stringify(doc);
     return new Response(text, { headers: { 'content-type': 'application/json', 'x-writable': String(writable) } });
   } catch {
     return Response.json(null, { status: 404, headers: { 'x-writable': String(writable) } });
@@ -31,6 +40,8 @@ async function save(req: Request) {
   const tmp = FILE + '.tmp';
   await writeFile(tmp, JSON.stringify(doc, null, 2) + '\n');
   await rename(tmp, FILE);
+  const home = doc.screens.find((s: { id: string }) => s.id === 'home');
+  if (home) await writeFile(HOME, JSON.stringify(home, null, 2) + '\n');
   return Response.json({ ok: true, savedAt: doc.savedAt, file: path.relative(process.cwd(), FILE) });
 }
 

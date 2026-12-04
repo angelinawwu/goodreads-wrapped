@@ -139,6 +139,14 @@ function SheetInspector({ sheet: s, customShapes, updateSheet, addShape, addText
         </div>
       </Section>
 
+      <Section title="Shadow">
+        <div className={styles.stack}>
+          <Slider label="Strength" value={s.shadow ?? 1} min={0} max={2} format={pct} onChange={(shadow) => set({ shadow }, 'shadow')} />
+          <Slider label="Lift" value={s.lift ?? 1} min={0} max={4} step={0.05} format={(v) => `${v.toFixed(2)}×`} onChange={(lift) => set({ lift }, 'lift')} />
+          <Slider label="Softness" value={s.softness ?? 1} min={0.2} max={3} step={0.05} format={(v) => `${v.toFixed(2)}×`} onChange={(softness) => set({ softness }, 'soft')} />
+        </div>
+      </Section>
+
       <Section
         title="Die cut"
         action={
