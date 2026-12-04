@@ -30,7 +30,7 @@ import { ShapeLibrary } from './ShapeLibrary';
 import { frostMask, frostRadius, hitTest, markSize, markWorldFrame, rotate, setFontRoot, toLocal, toParent, type Frame, type Pt } from './geometry';
 import { SheetView } from './SheetView';
 import { adaptScreen } from './adapt';
-import { LayersPanel } from './LayersPanel';
+import { LayersPanel, type SelectMode } from './LayersPanel';
 import { Inspector } from './Inspector';
 import { Segmented, TextStyleList } from './Controls';
 import { FONTS, fontVariables } from './fonts';
@@ -359,6 +359,34 @@ export default function CutoutStudio() {
       setPicks([...cur.filter((p) => (sel.mark ? !(p.sheet === sel.sheet && !p.mark) : p.sheet !== sel.sheet)), sel]);
     },
     [setPicks],
+  );
+
+  // Where a ⇧-click range in the layers panel starts: the row last clicked without ⇧
+  const anchorRef = useRef<Pick | null>(null);
+  const selectFromLayers = useCallback(
+    (sel: Pick, mode: SelectMode) => {
+      const sc = docRef.current?.screens.find((s) => s.id === activeRef.current);
+      const cur = picksRef.current;
+      const anchor = anchorRef.current && cur.some((p) => samePick(p, anchorRef.current!)) ? anchorRef.current : cur.at(-1);
+      // A range runs along one list: the screen's sheets, or the cutouts on one sheet
+      const sameList = anchor && sc && !anchor.mark === !sel.mark && (!sel.mark || anchor.sheet === sel.sheet);
+      if (mode === 'range' && sameList) {
+        const ids = sel.mark ? sc.sheets.find((s) => s.id === sel.sheet)!.marks.map((m) => m.id) : sc.sheets.map((s) => s.id);
+        const a = ids.indexOf(anchor.mark ?? anchor.sheet);
+        const b = ids.indexOf(sel.mark ?? sel.sheet);
+        if (a >= 0 && b >= 0) {
+          const run = ids.slice(Math.min(a, b), Math.max(a, b) + 1).map((id) => (sel.mark ? { sheet: sel.sheet, mark: id } : { sheet: id }));
+          // The anchor stays put, so the next ⇧-click redraws the range from it; the clicked row is the one being edited
+          setPicks([...run.filter((p) => !samePick(p, sel)), sel]);
+          anchorRef.current = anchor;
+          return;
+        }
+      }
+      anchorRef.current = sel;
+      if (mode === 'replace') setSelection(sel);
+      else togglePick(sel);
+    },
+    [setPicks, setSelection, togglePick],
   );
 
   /** The picks that still exist: undo or a screen switch can remove what was selected. */
@@ -1321,7 +1349,7 @@ export default function CutoutStudio() {
         picks={picks}
         customShapes={custom}
         {...screenOps}
-        onSelect={(sel, additive) => (additive ? togglePick(sel) : setSelection(sel))}
+        onSelect={selectFromLayers}
         onReorderSheets={(ids) =>
           mapScreen((sc) => ({ ...sc, sheets: [...ids].reverse().map((id) => sc.sheets.find((s) => s.id === id)!) }), 'reorder')
         }

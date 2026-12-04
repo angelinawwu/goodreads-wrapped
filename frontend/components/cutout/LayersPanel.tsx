@@ -8,7 +8,10 @@ import { findShape } from './shapes';
 import { ShapeIcon } from './Controls';
 import styles from './cutout.module.css';
 
-const additive = (e: React.PointerEvent) => e.shiftKey || e.metaKey || e.ctrlKey;
+/** ⇧ picks every row between the last one clicked and this one; ⌘ adds or removes just this row. */
+const modeOf = (e: React.PointerEvent): SelectMode => (e.shiftKey ? 'range' : e.metaKey || e.ctrlKey ? 'toggle' : 'replace');
+
+export type SelectMode = 'replace' | 'toggle' | 'range';
 
 const MODE_TAG = { cut: 'cut', deboss: 'press', print: 'ink' } as const;
 
@@ -26,8 +29,7 @@ type Props = {
   onDuplicateScreen: (id: string) => void;
   onDeleteScreen: (id: string) => void;
   onReorderScreens: (ids: string[]) => void;
-  /** additive: ⇧ or ⌘ was held, so toggle this row in the selection rather than replace it. */
-  onSelect: (sel: NonNullable<Selection>, additive: boolean) => void;
+  onSelect: (sel: NonNullable<Selection>, mode: SelectMode) => void;
   onReorderSheets: (topFirst: string[]) => void;
   onReorderMarks: (sheet: string, topFirst: string[]) => void;
   onSheet: (id: string, patch: Partial<Sheet>) => void;
@@ -110,7 +112,7 @@ function MarkRow({ sheet, mark, props }: { sheet: Sheet; mark: Mark; props: Prop
         className={`${styles.layerRow} ${styles.markRow}`}
         data-selected={selected}
         data-dim={mark.hidden}
-        onPointerDown={(e) => props.onSelect({ sheet: sheet.id, mark: mark.id }, additive(e))}
+        onPointerDown={(e) => props.onSelect({ sheet: sheet.id, mark: mark.id }, modeOf(e))}
       >
         <span className={styles.grip} onPointerDown={(e) => controls.start(e)}>
           <GripVertical />
@@ -139,7 +141,7 @@ function SheetRow({ sheet, open, onToggle, props }: { sheet: Sheet; open: boolea
   const marksTopFirst = [...sheet.marks].reverse();
   return (
     <Reorder.Item value={sheet.id} dragListener={false} dragControls={controls} className={styles.layerItem} transition={ROW_SPRING}>
-      <div className={styles.layerRow} data-selected={selected} data-dim={sheet.hidden} onPointerDown={(e) => props.onSelect({ sheet: sheet.id }, additive(e))}>
+      <div className={styles.layerRow} data-selected={selected} data-dim={sheet.hidden} onPointerDown={(e) => props.onSelect({ sheet: sheet.id }, modeOf(e))}>
         <span className={styles.grip} onPointerDown={(e) => controls.start(e)}>
           <GripVertical />
         </span>
