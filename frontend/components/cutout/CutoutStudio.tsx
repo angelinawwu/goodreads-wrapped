@@ -201,54 +201,99 @@ export default function CutoutStudio() {
     };
   }, [setActive]);
 
-  const saveToDisk = useCallback(async () => {
+  /** The browser copy. Synchronous, so it's the one save that always lands, even as the tab closes. */
+  const saveToBrowser = useCallback(() => {
     const d = docRef.current;
-    const ref = diskRef.current;
-    if (!d || !ref.writable) return;
-    const body = bodyOf(d, activeRef.current);
-    if (body !== ref.body) {
-      try {
-        const res = await fetch('/api/cutout', {
-          method: 'PUT',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ ...d, active: activeRef.current, savedAt: Date.now() }),
-        });
-        if (!res.ok) throw new Error(String(res.status));
-        ref.body = body;
-      } catch {
-        setDisk((s) => ({ ...s, error: true }));
-        return;
-      }
+    if (!d) return '';
+    const payload = JSON.stringify({ ...d, active: activeRef.current, savedAt: Date.now() });
+    try {
+      localStorage.setItem(STORAGE_KEY, payload);
+    } catch {}
+    return payload;
+  }, []);
+
+  // One disk write at a time, so an older copy can never land after a newer one.
+  // A save asked for mid-write runs once that write is done; a failed one tries again shortly.
+  const inFlight = useRef<Promise<void> | null>(null);
+  const queued = useRef(false);
+  const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const saveToDisk = useCallback((): Promise<void> => {
+    if (inFlight.current) {
+      queued.current = true;
+      return inFlight.current;
     }
-    setDisk((s) => ({ ...s, saved: d, error: false }));
+    const once = async () => {
+      const d = docRef.current;
+      const ref = diskRef.current;
+      if (!d || !ref.writable) return;
+      const body = bodyOf(d, activeRef.current);
+      if (body !== ref.body) {
+        try {
+          const res = await fetch('/api/cutout', {
+            method: 'PUT',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ ...d, active: activeRef.current, savedAt: Date.now() }),
+          });
+          if (!res.ok) throw new Error(String(res.status));
+          ref.body = body;
+        } catch {
+          setDisk((s) => ({ ...s, error: true }));
+          clearTimeout(retry.current);
+          retry.current = setTimeout(() => void saveToDisk(), 3000);
+          return;
+        }
+      }
+      clearTimeout(retry.current);
+      setDisk((s) => ({ ...s, saved: d, error: false }));
+    };
+    inFlight.current = (async () => {
+      do {
+        queued.current = false;
+        await once();
+      } while (queued.current);
+    })().finally(() => {
+      inFlight.current = null;
+    });
+    return inFlight.current;
   }, []);
 
   useEffect(() => {
     if (!doc) return;
-    const local = setTimeout(() => {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...doc, active, savedAt: Date.now() }));
-      } catch {}
-    }, 300);
+    const local = setTimeout(saveToBrowser, 300);
     const file = setTimeout(saveToDisk, 700);
     return () => {
       clearTimeout(local);
       clearTimeout(file);
     };
-  }, [doc, active, saveToDisk]);
+  }, [doc, active, saveToBrowser, saveToDisk]);
 
-  // Closing the tab mid-debounce: hand the last edit to the server on the way out
+  useEffect(() => () => clearTimeout(retry.current), []);
+
+  // Leaving mid-debounce. Switching away: save as usual, the page is still alive to finish it.
+  // Closing: the browser copy always lands; a beacon carries it to disk too, but beacons are capped
+  // at 64 KB, so a bigger document waits in the browser and the next visit writes it out (newest wins on load).
   useEffect(() => {
-    const flush = () => {
+    const hidden = () => {
+      if (document.visibilityState !== 'hidden') return;
+      saveToBrowser();
+      void saveToDisk();
+    };
+    const closing = () => {
+      const payload = saveToBrowser();
       const d = docRef.current;
       const ref = diskRef.current;
-      if (!d || !ref.writable || bodyOf(d, activeRef.current) === ref.body) return;
-      const payload = JSON.stringify({ ...d, active: activeRef.current, savedAt: Date.now() });
-      navigator.sendBeacon('/api/cutout', new Blob([payload], { type: 'application/json' }));
+      if (!d || !payload || !ref.writable || bodyOf(d, activeRef.current) === ref.body) return;
+      const blob = new Blob([payload], { type: 'application/json' });
+      if (blob.size < 60_000) navigator.sendBeacon('/api/cutout', blob);
     };
-    window.addEventListener('pagehide', flush);
-    return () => window.removeEventListener('pagehide', flush);
-  }, []);
+    document.addEventListener('visibilitychange', hidden);
+    window.addEventListener('pagehide', closing);
+    return () => {
+      document.removeEventListener('visibilitychange', hidden);
+      window.removeEventListener('pagehide', closing);
+    };
+  }, [saveToBrowser, saveToDisk]);
 
   /**
    * Every edit goes through here. Edits sharing a key (one drag, one slider
