@@ -538,6 +538,44 @@ export default function CutoutStudio() {
     return next;
   }, [setSelection, mapScreen, mapSheet]);
 
+  // What ⌘C last took. Lives outside the doc so it survives switching screens, and undo leaves it alone.
+  const clipboard = useRef<{ item: { sheet: Sheet } | { mark: Mark }; from: string; pastes: number } | null>(null);
+
+  const copySelection = useCallback(() => {
+    const sel = selectionRef.current;
+    const item = itemOf(docRef.current?.screens.find((s) => s.id === activeRef.current), sel);
+    if (!sel || !item) return false;
+    // `from` is where the original lives: its screen for a sheet, its sheet for a mark
+    clipboard.current = item.mark
+      ? { item: { mark: structuredClone(item.mark) }, from: sel.sheet, pastes: 0 }
+      : { item: { sheet: structuredClone(item.sheet) }, from: activeRef.current, pastes: 0 };
+    return true;
+  }, []);
+
+  /** Pastes into the active screen. Elsewhere it lands where the original sat; on top of the original it steps down and right. */
+  const paste = useCallback(() => {
+    const clip = clipboard.current;
+    const sc = docRef.current?.screens.find((s) => s.id === activeRef.current);
+    if (!clip || !sc) return;
+    if ('mark' in clip.item) {
+      const sheet = targetSheet();
+      const n = sheet?.id === clip.from ? ++clip.pastes : 0;
+      const { mark } = clip.item;
+      addMark({ ...mark, id: uid('m'), x: mark.x + 16 * n, y: mark.y + 16 * n }, sheet?.id);
+      return;
+    }
+    const n = sc.id === clip.from ? ++clip.pastes : 0;
+    const src = clip.item.sheet;
+    const copy: Sheet = { ...cloneSheet(src), name: src.name, x: src.x + 24 * n, y: src.y + 24 * n };
+    const above = sc.sheets.findIndex((s) => s.id === selectionRef.current?.sheet);
+    mapScreen((s) => {
+      const sheets = [...s.sheets];
+      sheets.splice(above >= 0 ? above + 1 : sheets.length, 0, copy);
+      return { ...s, sheets };
+    });
+    setSelection({ sheet: copy.id });
+  }, [addMark, mapScreen, setSelection, targetSheet]);
+
   /** Moves the selection through its stack. dir: ±1 one step, ±Infinity to the end. */
   const restack = useCallback(
     (dir: number) => {
@@ -770,6 +808,20 @@ export default function CutoutStudio() {
         e.preventDefault();
         return void duplicateSelection();
       }
+      // Only claim ⌘C/⌘X when something is selected, so copying page text still works
+      if (mod && (k === 'c' || k === 'x') && sel) {
+        e.preventDefault();
+        if (copySelection() && k === 'x') {
+          // Nothing is left to sit on top of, so the first paste goes back exactly where it was cut from
+          clipboard.current!.pastes = -1;
+          removeSelection();
+        }
+        return;
+      }
+      if (mod && k === 'v' && clipboard.current) {
+        e.preventDefault();
+        return paste();
+      }
       if (mod && (k === '0' || k === '1')) {
         e.preventDefault();
         return fit();
@@ -836,7 +888,7 @@ export default function CutoutStudio() {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [setSelection, addShape, addSheet, addText, duplicateSelection, fit, patchItem, redo, removeSelection, restack, saveToDisk, undo, zoomAt]);
+  }, [setSelection, addShape, addSheet, addText, copySelection, duplicateSelection, fit, paste, patchItem, redo, removeSelection, restack, saveToDisk, undo, zoomAt]);
 
   useEffect(() => {
     if (!menu) return;
