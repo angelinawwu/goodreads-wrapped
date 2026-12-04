@@ -22,6 +22,7 @@ type Props = {
   onAddScreen: () => void;
   onDuplicateScreen: (id: string) => void;
   onDeleteScreen: (id: string) => void;
+  onReorderScreens: (ids: string[]) => void;
   onSelect: (sel: Selection) => void;
   onReorderSheets: (topFirst: string[]) => void;
   onReorderMarks: (sheet: string, topFirst: string[]) => void;
@@ -54,6 +55,45 @@ function Name({ value, onRename }: { value: string; onRename: (v: string) => voi
     <span className={styles.layerName} onDoubleClick={() => setEditing(true)}>
       {value}
     </span>
+  );
+}
+
+function ScreenRow({ screen: s, props }: { screen: Screen; props: Props }) {
+  const controls = useDragControls();
+  return (
+    <Reorder.Item value={s.id} dragListener={false} dragControls={controls} className={styles.layerItem} transition={ROW_SPRING}>
+      <div className={styles.screenRow} data-active={s.id === props.active} onClick={() => props.onScreen(s.id)}>
+        <span className={styles.grip} onPointerDown={(e) => controls.start(e)} onClick={(e) => e.stopPropagation()}>
+          <GripVertical />
+        </span>
+        <span className={styles.screenSwatch} style={{ background: s.sheets.at(-1)?.color ?? s.background }} />
+        <span className={styles.layerName}>{s.name}</span>
+        <button
+          type="button"
+          className={styles.rowAction}
+          aria-label="Duplicate screen"
+          onClick={(e) => {
+            e.stopPropagation();
+            props.onDuplicateScreen(s.id);
+          }}
+        >
+          <Copy />
+        </button>
+        {props.screens.length > 1 && (
+          <button
+            type="button"
+            className={styles.rowAction}
+            aria-label="Delete screen"
+            onClick={(e) => {
+              e.stopPropagation();
+              props.onDeleteScreen(s.id);
+            }}
+          >
+            <Trash2 />
+          </button>
+        )}
+      </div>
+    </Reorder.Item>
   );
 }
 
@@ -160,38 +200,11 @@ export function LayersPanel(props: Props) {
             <Plus />
           </button>
         </div>
-        <div className={styles.screens}>
+        <Reorder.Group axis="y" values={props.screens.map((s) => s.id)} onReorder={props.onReorderScreens} className={`${styles.layerList} ${styles.screens}`}>
           {props.screens.map((s) => (
-            <div key={s.id} className={styles.screenRow} data-active={s.id === props.active} onClick={() => props.onScreen(s.id)}>
-              <span className={styles.screenSwatch} style={{ background: s.sheets.at(-1)?.color ?? s.background }} />
-              <span className={styles.layerName}>{s.name}</span>
-              <button
-                type="button"
-                className={styles.rowAction}
-                aria-label="Duplicate screen"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  props.onDuplicateScreen(s.id);
-                }}
-              >
-                <Copy />
-              </button>
-              {props.screens.length > 1 && (
-                <button
-                  type="button"
-                  className={styles.rowAction}
-                  aria-label="Delete screen"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    props.onDeleteScreen(s.id);
-                  }}
-                >
-                  <Trash2 />
-                </button>
-              )}
-            </div>
+            <ScreenRow key={s.id} screen={s} props={props} />
           ))}
-        </div>
+        </Reorder.Group>
       </section>
 
       <div className={styles.sectionHead} style={{ padding: '12px 12px 0', marginBottom: 0 }}>
