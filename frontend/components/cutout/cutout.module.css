@@ -64,8 +64,9 @@
   white-space: nowrap;
 }
 
-.brand strong {
-  font: italic 500 17px/1 var(--font-serif), serif;
+.brand strong,
+.brand span {
+  font: 500 17px/1 var(--font-serif), serif;
   letter-spacing: -0.01em;
 }
 
