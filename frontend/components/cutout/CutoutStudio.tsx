@@ -1744,7 +1744,7 @@ export default function CutoutStudio() {
 }
 
 const SAVE_LABEL = {
-  saved: 'Saved to designs/cutout-studio.json',
+  saved: 'Saved',
   saving: 'Saving…',
   error: 'Couldn’t save · retry',
   browser: 'Saved in this browser',
