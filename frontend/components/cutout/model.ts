@@ -20,6 +20,8 @@ export type SpanStyle = {
   scale?: number;
   /** Baseline shift as a multiple of the mark's size, up is positive. Lines keep their place. */
   rise?: number;
+  /** Letter spacing in em of the run's own size, in place of the mark's */
+  tracking?: number;
 };
 /** A styled run of a text mark, over characters [start, end) of its text. */
 export type TextSpan = SpanStyle & { start: number; end: number };

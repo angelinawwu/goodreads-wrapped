@@ -61,33 +61,38 @@ export function MarkGlyph({ mark, custom, cx, cy, inked, ...paint }: { mark: Mar
           whiteSpace: 'pre',
         }}
       >
-        {lines.map((line, i) => (
+        {lines.map((line, i) => {
           // letter-spacing trails the last glyph; nudge by half to stay centered
-          <tspan key={i} x={(mark.tracking * mark.size) / 2} y={-h / 2 + lineH * (i + 0.5)}>
-            {!mark.spans?.length
-              ? line[0].text || ' '
-              : line.map((run, j) => {
-                  // dy carries on to the next run, so each one moves by the change from the last
-                  const drop = (s: SpanStyle) => baselineShift(mark, s) - (s.rise ?? 0) * mark.size;
-                  const dy = drop(run.style) - (j ? drop(line[j - 1].style) : 0);
-                  return (
-                    <tspan
-                      key={j}
-                      dy={dy ? dy : undefined}
-                      fill={inked && run.style.ink ? run.style.ink : undefined}
-                      style={{
-                        fontFamily: run.style.font && fontCss(run.style.font),
-                        fontWeight: run.style.weight,
-                        fontStyle: run.style.italic === undefined ? undefined : run.style.italic ? 'italic' : 'normal',
-                        fontSize: run.style.scale && mark.size * run.style.scale,
-                      }}
-                    >
-                      {run.text}
-                    </tspan>
-                  );
-                })}
-          </tspan>
-        ))}
+          const end = line.findLast((r) => r.text) ?? line[0];
+          const trail = (end.style.tracking ?? mark.tracking) * mark.size * (end.style.scale ?? 1);
+          return (
+            <tspan key={i} x={trail / 2} y={-h / 2 + lineH * (i + 0.5)}>
+              {!mark.spans?.length
+                ? line[0].text || ' '
+                : line.map((run, j) => {
+                    // dy carries on to the next run, so each one moves by the change from the last
+                    const drop = (s: SpanStyle) => baselineShift(mark, s) - (s.rise ?? 0) * mark.size;
+                    const dy = drop(run.style) - (j ? drop(line[j - 1].style) : 0);
+                    return (
+                      <tspan
+                        key={j}
+                        dy={dy ? dy : undefined}
+                        fill={inked && run.style.ink ? run.style.ink : undefined}
+                        style={{
+                          fontFamily: run.style.font && fontCss(run.style.font),
+                          fontWeight: run.style.weight,
+                          fontStyle: run.style.italic === undefined ? undefined : run.style.italic ? 'italic' : 'normal',
+                          fontSize: run.style.scale && mark.size * run.style.scale,
+                          letterSpacing: run.style.tracking === undefined ? undefined : `${run.style.tracking}em`,
+                        }}
+                      >
+                        {run.text}
+                      </tspan>
+                    );
+                  })}
+            </tspan>
+          );
+        })}
     </text>
   );
 }

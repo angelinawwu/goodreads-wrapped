@@ -99,8 +99,9 @@ export function markSize(m: Mark): { w: number; h: number } {
       const size = m.size * (r.style.scale ?? 1);
       ctx.font = fontString(m, r.style);
       // Tracking is in em, so it grows with each run's size; the last letter's trails off
-      w += ctx.measureText(r.text).width + m.tracking * size * r.text.length;
-      if (r.text) last = m.tracking * size;
+      const track = (r.style.tracking ?? m.tracking) * size;
+      w += ctx.measureText(r.text).width + track * r.text.length;
+      if (r.text) last = track;
     }
     return w - last;
   };
