@@ -1,29 +1,71 @@
+import { markSize, toLocal, toParent, type Pt } from './geometry';
 import type { Mark, Screen, Sheet } from './model';
 
 /**
- * Lays a screen out again at another size, so one design reads on every device.
+ * Paper reflow: lays a screen out again for another device, the way you'd
+ * re-paste a collage onto a differently shaped board rather than shrink a
+ * photo of it.
  *
- * Two rules, applied all the way down:
- * - Backdrops stretch. A sheet that covers (nearly) the whole artboard, or a
- *   shape mark that covers (nearly) its whole sheet, such as a frame, keeps
- *   its distance from each edge and fills the new shape.
- * - Everything else is one rigid composition. It scales by the factor that
- *   fits the design inside the new frame, around the frame's center, so
- *   overlaps, tucks and alignments between pieces survive.
- *
- * Distances and sizes measured in px (edge insets, type size, corner radius,
- * edge roughness) scale with that factor too.
+ * 1. Ground and frames stretch. A sheet that covers the artboard, or a shape
+ *    mark that covers its sheet, keeps its distance from each edge.
+ * 2. Everything else becomes a piece: each loose sheet, and each mark
+ *    printed straight onto the ground. Pieces that touch are one cluster,
+ *    since overlaps are the collage; lines of type join when the gap between
+ *    them is small for their size, so a number keeps its label and caption.
+ * 3. Small clusters tucked into a corner stay pinned to that corner.
+ * 4. The rest is arranged two ways, and the one that lets the work grow
+ *    largest wins:
+ *    - as designed, the clusters keeping their places around the middle;
+ *    - turned, for when the device's orientation flips: clusters that were
+ *      stacked sit side by side (and vice versa) with their original gaps,
+ *      and inside a collage each sheet's spot is mirrored across the
+ *      diagonal, so whatever sat top-left stays top-left. Plain paper turns
+ *      with it; type never does, so it always reads upright.
+ * 5. Size comes from fill, not from the artboard: the arrangement scales
+ *    until it fills the device as much as the design filled its own frame.
+ * 6. If a block of type on the ground is what stops it growing, the type is
+ *    broken into balanced lines again (more on a narrow device, fewer on a
+ *    short one) and the layout rerun, for as long as that pays off.
  */
 
-/** How much of its parent an item must cover, on both axes, to count as a backdrop. */
+type Box = { x0: number; y0: number; x1: number; y1: number };
+
+/** Covering at least this share of its parent on both axes makes an item ground. */
 const COVER = 0.85;
-/** Backdrops sit square; a tilted sheet is a piece of the collage. */
+/** Ground sits square; a tilted sheet is a piece of the collage. */
 const SQUARE = 2;
+/** Gap, as a share of the short side, under which two pieces read as one. */
+const TOUCH = 0.04;
+/** Lines of type this many of their own size apart still read as one block. */
+const LEADING_GAP = 2.5;
+/** A cluster smaller than this share of the artboard, close to two edges, is pinned. */
+const PIN_AREA = 0.12;
+const PIN_EDGE = 0.06;
+/** How much bigger the turned layout must make the work to be worth turning it. */
+const TURN_GAIN = 1.12;
+/** Bounds on how much of the device the work may fill. */
+const FILL = [0.5, 0.94] as const;
 
 const covers = (w: number, h: number, rotation: number, pw: number, ph: number) =>
   Math.abs(rotation) <= SQUARE && w >= pw * COVER && h >= ph * COVER;
 
-/** Keeps a centered rect's distance from each edge of its parent, scaled by k, as the parent changes size. */
+function rectBox(c: Pt, w: number, h: number, rotation: number): Box {
+  const a = (rotation * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(a));
+  const sin = Math.abs(Math.sin(a));
+  const hw = (w * cos + h * sin) / 2;
+  const hh = (w * sin + h * cos) / 2;
+  return { x0: c.x - hw, y0: c.y - hh, x1: c.x + hw, y1: c.y + hh };
+}
+
+const union = (a: Box, b: Box): Box => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) });
+const shift = (b: Box, d: Pt): Box => ({ x0: b.x0 + d.x, y0: b.y0 + d.y, x1: b.x1 + d.x, y1: b.y1 + d.y });
+const center = (b: Box): Pt => ({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 });
+const width = (b: Box) => b.x1 - b.x0;
+const height = (b: Box) => b.y1 - b.y0;
+const gapBetween = (a: Box, b: Box) => Math.max(b.x0 - a.x1, a.x0 - b.x1, b.y0 - a.y1, a.y0 - b.y1);
+
+/** Keeps a centered span's distance from each edge of its parent, scaled by k, as the parent changes size. */
 function stretch(c: number, size: number, from: number, to: number, k: number) {
   const before = c - size / 2 + from / 2;
   const after = from / 2 - (c + size / 2);
@@ -42,41 +84,339 @@ const scaleMark = (m: Mark, k: number): Mark => ({
   border: m.border * k,
 });
 
-function adaptSheet(s: Sheet, W0: number, H0: number, W: number, H: number, k: number): Sheet {
-  const px = { radius: s.radius * k, rough: s.rough * k };
-  if (!covers(s.w, s.h, s.rotation, W0, H0)) {
-    return {
-      ...s,
-      ...px,
-      x: W / 2 + (s.x - W0 / 2) * k,
-      y: H / 2 + (s.y - H0 / 2) * k,
-      w: s.w * k,
-      h: s.h * k,
-      marks: s.marks.map((m) => scaleMark(m, k)),
-    };
+/* ------------------------------------------------------------------------- */
+
+type Piece = {
+  sheet: number;
+  /** Set for a mark printed straight onto the ground */
+  mark?: number;
+  c: Pt;
+  w: number;
+  h: number;
+  rotation: number;
+  box: Box;
+  /** Type size, for marks that are text */
+  type?: number;
+  /** Plain paper that can turn on its side when the layout turns */
+  turnable: boolean;
+};
+
+type Cluster = { members: number[]; box: Box; sheets: number };
+
+/** Where a piece lands, in arrangement space (design px, centered), and how it turned. */
+type Spot = { c: Pt; turned: boolean };
+
+function pieces(screen: Screen, ground: boolean[], wraps: Wraps): Piece[] {
+  const out: Piece[] = [];
+  screen.sheets.forEach((s, i) => {
+    if (s.hidden) return;
+    if (!ground[i]) {
+      const hasText = s.marks.some((m) => m.type === 'text' && !m.hidden);
+      const turnable = !hasText && !s.outline && Math.abs(s.w / s.h - 1) > 0.15;
+      out.push({ sheet: i, c: { x: s.x, y: s.y }, w: s.w, h: s.h, rotation: s.rotation, box: rectBox(s, s.w, s.h, s.rotation), turnable });
+      return;
+    }
+    s.marks.forEach((m, j) => {
+      if (m.hidden || (m.type === 'shape' && covers(m.w, m.h, m.rotation, s.w, s.h))) return;
+      const c = toParent({ x: m.x, y: m.y }, s);
+      const { w, h } = markSize({ ...m, text: wraps.get(keyOf(i, j)) ?? m.text });
+      const rotation = s.rotation + m.rotation;
+      out.push({ sheet: i, mark: j, c, w, h, rotation, box: rectBox(c, w, h, rotation), type: m.type === 'text' ? m.size : undefined, turnable: false });
+    });
+  });
+  return out;
+}
+
+function cluster(ps: Piece[], short: number): Cluster[] {
+  const parent = ps.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  for (let a = 0; a < ps.length; a++) {
+    for (let b = a + 1; b < ps.length; b++) {
+      const A = ps[a];
+      const B = ps[b];
+      const reach = A.type && B.type ? LEADING_GAP * Math.min(A.type, B.type) : TOUCH * short;
+      if (gapBetween(A.box, B.box) < reach) parent[find(a)] = find(b);
+    }
   }
-  const sx = stretch(s.x - W0 / 2, s.w, W0, W, k);
-  const sy = stretch(s.y - H0 / 2, s.h, H0, H, k);
-  return {
-    ...s,
-    ...px,
-    x: W / 2 + sx.c,
-    y: H / 2 + sy.c,
-    w: sx.size,
-    h: sy.size,
-    marks: s.marks.map((m) => {
-      if (m.type !== 'shape' || !covers(m.w, m.h, m.rotation, s.w, s.h)) return scaleMark(m, k);
-      const mx = stretch(m.x, m.w, s.w, sx.size, k);
-      const my = stretch(m.y, m.h, s.h, sy.size, k);
-      return { ...scaleMark(m, k), x: mx.c, y: my.c, w: mx.size, h: my.size };
-    }),
-  };
+  const groups = new Map<number, number[]>();
+  ps.forEach((_, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), i]));
+  return [...groups.values()].map((members) => ({
+    members,
+    box: members.map((i) => ps[i].box).reduce(union),
+    sheets: members.filter((i) => ps[i].mark === undefined).length,
+  }));
+}
+
+/** The corner a small cluster is tucked into, if any. */
+function pinnedCorner(c: Cluster, W: number, H: number): Pt | null {
+  if ((width(c.box) * height(c.box)) / (W * H) > PIN_AREA) return null;
+  const e = PIN_EDGE * Math.min(W, H);
+  const x = c.box.x0 <= e ? 0 : c.box.x1 >= W - e ? W : null;
+  const y = c.box.y0 <= e ? 0 : c.box.y1 >= H - e ? H : null;
+  return x === null || y === null ? null : { x, y };
+}
+
+/**
+ * Arranges the clusters, as designed or turned. Returns each piece's spot
+ * relative to the arrangement's center, and the arrangement's size.
+ */
+function arrange(ps: Piece[], clusters: Cluster[], designed: Box[], turn: boolean, short: number) {
+  const whole = clusters.map((c) => c.box).reduce(union);
+  const mid = center(whole);
+  const spots = new Map<number, Spot>();
+  const placed: { offset: Pt; local: Box; members: { i: number; o: Pt; turned: boolean }[] }[] = [];
+
+  for (const c of clusters) {
+    const cc = center(c.box);
+    // A collage turns as a whole; a lone sheet or a block of type just moves
+    const mirror = turn && c.sheets >= 2;
+    let local: Box | null = null;
+    const members = c.members.map((i) => {
+      const p = ps[i];
+      const d = { x: p.c.x - cc.x, y: p.c.y - cc.y };
+      const o = mirror ? { x: d.y, y: d.x } : d;
+      const turned = mirror && p.turnable;
+      const box = p.mark === undefined
+        ? rectBox(o, turned ? p.h : p.w, turned ? p.w : p.h, mirror ? -p.rotation : p.rotation)
+        : shift(p.box, { x: o.x - d.x - cc.x, y: o.y - d.y - cc.y });
+      local = local ? union(local, box) : box;
+      return { i, o, turned: mirror };
+    });
+    placed.push({ offset: { x: cc.x - mid.x, y: cc.y - mid.y }, local: local!, members });
+  }
+
+  const lo = (b: Box, k: 'x' | 'y') => (k === 'x' ? b.x0 : b.y0);
+  const hi = (b: Box, k: 'x' | 'y') => (k === 'x' ? b.x1 : b.y1);
+  const centers = placed.map((p) => p.offset);
+  const spread = (k: 'x' | 'y') => Math.max(...centers.map((c) => c[k])) - Math.min(...centers.map((c) => c[k]));
+  const was: 'x' | 'y' = spread('y') >= spread('x') ? 'y' : 'x';
+  const order = placed.map((p, i) => ({ p, box: designed[i] })).sort((a, b) => a.p.offset[was] - b.p.offset[was]);
+  /** The space the design left between two clusters along an axis */
+  const gapOf = (a: Box, b: Box, k: 'x' | 'y') => Math.max(TOUCH * short, lo(b, k) - hi(a, k));
+
+  if (!turn) {
+    // Type that was broken again may have grown: push what follows along, keeping the design's gaps
+    order.forEach(({ p, box }, n) => {
+      const cross: 'x' | 'y' = was === 'y' ? 'x' : 'y';
+      for (const prev of order.slice(0, n)) {
+        const A = shift(prev.p.local, prev.p.offset);
+        const B = shift(p.local, p.offset);
+        if (lo(A, cross) >= hi(B, cross) || lo(B, cross) >= hi(A, cross)) continue;
+        const need = hi(A, was) + gapOf(prev.box, box, was) - lo(B, was);
+        if (need > 0) p.offset = { ...p.offset, [was]: p.offset[was] + need };
+      }
+    });
+  } else if (placed.length > 1) {
+    // Clusters that ran down the page now run across it, or the other way round
+    const now: 'x' | 'y' = was === 'y' ? 'x' : 'y';
+    let cursor = 0;
+    order.forEach(({ p, box }, n) => {
+      const gap = n === 0 ? 0 : gapOf(order[n - 1].box, box, was);
+      const along = cursor + gap - lo(p.local, now);
+      cursor = along + hi(p.local, now);
+      // What was off to the side along the old cross axis stays off to the side
+      p.offset = now === 'x' ? { x: along, y: p.offset.x } : { x: p.offset.y, y: along };
+    });
+  }
+
+  const box = placed.map((p) => shift(p.local, p.offset)).reduce(union);
+  const c = center(box);
+  for (const p of placed) {
+    for (const m of p.members) spots.set(m.i, { c: { x: p.offset.x + m.o.x - c.x, y: p.offset.y + m.o.y - c.y }, turned: m.turned });
+  }
+  // Where the work sat on the design artboard, so a layout kept as designed can keep its lean
+  return { spots, w: width(box), h: height(box), drift: { x: mid.x + c.x, y: mid.y + c.y } };
+}
+
+/* ------------------------------------------------------------------------- */
+
+/** Line breaks chosen for type on the ground, by "sheet:mark". */
+type Wraps = Map<string, string>;
+const keyOf = (sheet: number, mark: number) => `${sheet}:${mark}`;
+
+/** Breaks a text mark's words into n lines, as evenly wide as they can be. */
+function balance(m: Mark, n: number): string {
+  const words = m.text.split(/\s+/).filter(Boolean);
+  const wide = (a: number, b: number) => markSize({ ...m, text: words.slice(a, b).join(' ') }).w;
+  // cost[j][i]: the widest line when the first i words make j lines
+  const cost = Array.from({ length: n + 1 }, () => new Array<number>(words.length + 1).fill(Infinity));
+  const cut = Array.from({ length: n + 1 }, () => new Array<number>(words.length + 1).fill(0));
+  cost[0][0] = 0;
+  for (let j = 1; j <= n; j++) {
+    for (let i = j; i <= words.length; i++) {
+      for (let a = j - 1; a < i; a++) {
+        const c = Math.max(cost[j - 1][a], wide(a, i));
+        if (c < cost[j][i]) {
+          cost[j][i] = c;
+          cut[j][i] = a;
+        }
+      }
+    }
+  }
+  const lines: string[] = [];
+  for (let j = n, i = words.length; j > 0; i = cut[j][i], j--) lines.unshift(words.slice(cut[j][i], i).join(' '));
+  return lines.join('\n');
 }
 
 /** The screen as it would lay out on a W × H device. The design size returns it unchanged. */
 export function adaptScreen(screen: Screen, W: number, H: number): Screen {
   const { width: W0, height: H0 } = screen;
   if (W === W0 && H === H0) return screen;
-  const k = Math.min(W / W0, H / H0);
-  return { ...screen, width: W, height: H, sheets: screen.sheets.map((s) => adaptSheet(s, W0, H0, W, H, k)) };
+  const short0 = Math.min(W0, H0);
+  const fit = Math.min(W / W0, H / H0);
+  const ground = screen.sheets.map((s) => covers(s.w, s.h, s.rotation, W0, H0));
+  const flips = W0 !== H0 && W !== H && W0 > H0 !== W > H;
+
+  /** One full layout pass for a given set of line breaks. */
+  const plan = (wraps: Wraps) => {
+    const ps = pieces(screen, ground, wraps);
+    // Same pieces, same order, with the design's own line breaks
+    const base = wraps.size ? pieces(screen, ground, new Map()) : ps;
+    // Who belongs with whom is read from the design, never from type that was broken again
+    const all = cluster(base, short0).map((c) => ({ ...c, box: c.members.map((i) => ps[i].box).reduce(union) }));
+    const pins = new Map<Cluster, Pt>();
+    for (const c of all) {
+      const corner = pinnedCorner(c, W0, H0);
+      if (corner) pins.set(c, corner);
+    }
+    // Something has to stay in the middle
+    if (pins.size === all.length) pins.clear();
+    const flow = all.filter((c) => !pins.has(c));
+
+    // Where each piece goes on the device, and at what scale
+    const at = new Map<number, Spot>();
+    let k = fit;
+    /** Which side of the device stops the work growing */
+    let limit: 'w' | 'h' | null = null;
+
+    if (flow.length) {
+      const whole = flow.map((c) => c.box).reduce(union);
+      const clipped = { x0: Math.max(0, whole.x0), y0: Math.max(0, whole.y0), x1: Math.min(W0, whole.x1), y1: Math.min(H0, whole.y1) };
+      const fill = Math.min(FILL[1], Math.max(FILL[0], width(clipped) / W0, height(clipped) / H0));
+      const grow = Math.max(W / W0, H / H0);
+      const scaleFor = (a: { w: number; h: number }) => Math.min((fill * W) / a.w, (fill * H) / a.h, grow);
+
+      const designed = flow.map((c) => c.members.map((i) => base[i].box).reduce(union));
+      const asDesigned = arrange(ps, flow, designed, false, short0);
+      const turned = flips ? arrange(ps, flow, designed, true, short0) : null;
+      const useTurn = !!turned && scaleFor(turned) > scaleFor(asDesigned) * TURN_GAIN;
+      const pick = useTurn ? turned! : asDesigned;
+      k = scaleFor(pick);
+      const kw = (fill * W) / pick.w;
+      const kh = (fill * H) / pick.h;
+      limit = kw < kh * 0.9 ? 'w' : kh < kw * 0.9 ? 'h' : null;
+
+      // As designed, keep the work's lean off-center, as far as the device allows
+      const room = { x: Math.max(0, (W - pick.w * k) / 2), y: Math.max(0, (H - pick.h * k) / 2) };
+      const lean = {
+        x: Math.max(-room.x, Math.min(room.x, (pick.drift.x - W0 / 2) * k)),
+        y: Math.max(-room.y, Math.min(room.y, (pick.drift.y - H0 / 2) * k)),
+      };
+      if (useTurn) lean.x = lean.y = 0;
+      pick.spots.forEach((s, i) => at.set(i, { c: { x: W / 2 + lean.x + s.c.x * k, y: H / 2 + lean.y + s.c.y * k }, turned: s.turned }));
+    }
+
+    for (const [c, corner] of pins) {
+      // The same corner on the device
+      const to = { x: corner.x ? W : 0, y: corner.y ? H : 0 };
+      for (const i of c.members) {
+        const p = ps[i];
+        at.set(i, { c: { x: to.x + (p.c.x - corner.x) * k, y: to.y + (p.c.y - corner.y) * k }, turned: false });
+      }
+    }
+    const pinned = new Set([...pins.keys()].flatMap((c) => c.members));
+    return { ps, at, k, limit, pinned };
+  };
+
+  /**
+   * When a block of type on the ground is what stops the work growing, break
+   * it again: more lines when the device is narrow, fewer when it is short.
+   * Kept only while each new break lets the work grow noticeably.
+   */
+  const rewrap = (p: ReturnType<typeof plan>, wraps: Wraps): Wraps | null => {
+    if (!p.limit) return null;
+    const type = p.ps
+      .map((q, i) => ({ q, i }))
+      .filter(({ q, i }) => q.mark !== undefined && q.type && !p.pinned.has(i))
+      .map(({ q }) => {
+        const m = screen.sheets[q.sheet].marks[q.mark!];
+        const text = wraps.get(keyOf(q.sheet, q.mark!)) ?? m.text;
+        return { q, m, lines: text.split('\n').length, words: m.text.split(/\s+/).filter(Boolean).length };
+      });
+    const narrow = p.limit === 'w';
+    const pickable = type.filter((t) => (narrow ? t.lines < t.words : t.lines > 1));
+    if (!pickable.length) return null;
+    const t = pickable.reduce((a, b) => ((narrow ? b.q.w > a.q.w : b.q.h > a.q.h) ? b : a));
+    return new Map(wraps).set(keyOf(t.q.sheet, t.q.mark!), balance(t.m, t.lines + (narrow ? 1 : -1)));
+  };
+
+  let wraps: Wraps = new Map();
+  let best = plan(wraps);
+  for (let n = 0; n < 4; n++) {
+    const next = rewrap(best, wraps);
+    if (!next) break;
+    const tried = plan(next);
+    if (tried.k < best.k * 1.05) break;
+    wraps = next;
+    best = tried;
+  }
+  const { ps, at, k } = best;
+
+  // Anything left out (hidden things) keeps its place relative to the middle
+  const fallback = (p: Pt): Pt => ({ x: W / 2 + (p.x - W0 / 2) * fit, y: H / 2 + (p.y - H0 / 2) * fit });
+  const spotOf = (sheet: number, mark?: number) => {
+    const i = ps.findIndex((p) => p.sheet === sheet && p.mark === mark);
+    return i < 0 ? undefined : at.get(i);
+  };
+
+  const sheets = screen.sheets.map((s, i): Sheet => {
+    if (!ground[i]) {
+      const spot = spotOf(i);
+      const c = spot?.c ?? fallback(s);
+      const kk = spot ? k : fit;
+      const turn = !!spot?.turned && ps.find((p) => p.sheet === i && p.mark === undefined)!.turnable;
+      return {
+        ...s,
+        x: c.x,
+        y: c.y,
+        w: (turn ? s.h : s.w) * kk,
+        h: (turn ? s.w : s.h) * kk,
+        rotation: spot?.turned ? -s.rotation : s.rotation,
+        radius: s.radius * kk,
+        rough: s.rough * kk,
+        marks: s.marks.map((m) => {
+          const scaled = scaleMark(m, kk);
+          if (!turn) return scaled;
+          // The paper turned: its cutouts follow, but each keeps its own shape and keeps type upright
+          const frame = m.type === 'shape' && covers(m.w, m.h, m.rotation, s.w, s.h);
+          return { ...scaled, x: m.y * kk, y: m.x * kk, rotation: m.type === 'text' ? m.rotation : -m.rotation, ...(frame && { w: m.h * kk, h: m.w * kk }) };
+        }),
+      };
+    }
+
+    // Ground: stretch to the new edges, then set each loose mark where the layout put it
+    const sx = stretch(s.x - W0 / 2, s.w, W0, W, fit);
+    const sy = stretch(s.y - H0 / 2, s.h, H0, H, fit);
+    const frame = { x: W / 2 + sx.c, y: H / 2 + sy.c, rotation: s.rotation };
+    return {
+      ...s,
+      ...frame,
+      w: sx.size,
+      h: sy.size,
+      radius: s.radius * fit,
+      rough: s.rough * fit,
+      marks: s.marks.map((m, j) => {
+        if (m.type === 'shape' && covers(m.w, m.h, m.rotation, s.w, s.h)) {
+          const mx = stretch(m.x, m.w, s.w, sx.size, fit);
+          const my = stretch(m.y, m.h, s.h, sy.size, fit);
+          return { ...scaleMark(m, fit), x: mx.c, y: my.c, w: mx.size, h: my.size };
+        }
+        const spot = spotOf(i, j);
+        const p = toLocal(spot?.c ?? fallback(toParent({ x: m.x, y: m.y }, s)), frame);
+        return { ...scaleMark(m, spot ? k : fit), x: p.x, y: p.y, text: wraps.get(keyOf(i, j)) ?? m.text };
+      }),
+    };
+  });
+
+  return { ...screen, width: W, height: H, sheets };
 }
