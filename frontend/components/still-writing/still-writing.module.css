@@ -7,13 +7,12 @@
   color: #1f1d1b;
 }
 
-/* Paper drawn in design px, as on a Studio artboard, then scaled to the viewport */
+/* Paper drawn in design px, as on a Studio artboard, then zoomed to the viewport */
 .canvas,
 .paper {
   position: absolute;
   left: 0;
   top: 0;
-  transform-origin: 0 0;
 }
 
 /* Paper lands a layer at a time: board, card, then the slip and its form */
