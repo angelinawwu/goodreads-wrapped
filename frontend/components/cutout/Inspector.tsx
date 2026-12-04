@@ -1,7 +1,7 @@
 'use client';
 
 import { Scissors, Stamp, Type, Shapes } from 'lucide-react';
-import { ARTBOARDS, EDGE_PRESETS, INKS, TEXT_STYLES, textStyleOf, type CustomShape, type Edge, type Mark, type MarkMode, type Screen, type Selection, type Sheet } from './model';
+import { ARTBOARDS, EDGE_PRESETS, type ArtboardId, INKS, TEXT_STYLES, textStyleOf, type CustomShape, type Edge, type Mark, type MarkMode, type Screen, type Selection, type Sheet } from './model';
 import { findShape } from './shapes';
 import { ShapeLibrary } from './ShapeLibrary';
 import { FONTS } from './fonts';
@@ -10,6 +10,9 @@ import styles from './cutout.module.css';
 
 type Props = {
   screen: Screen;
+  /** The device the canvas previews; null is the design size */
+  preview: ArtboardId | null;
+  onPreview: (id: ArtboardId | null) => void;
   selection: Selection;
   customShapes: CustomShape[];
   updateScreen: (patch: Partial<Screen>, key: string) => void;
@@ -36,8 +39,9 @@ export function Inspector(props: Props) {
   return <ScreenInspector {...props} />;
 }
 
-function ScreenInspector({ screen, updateScreen }: Props) {
-  const preset = Object.entries(ARTBOARDS).find(([, a]) => a.width === screen.width && a.height === screen.height)?.[0] ?? 'story';
+function ScreenInspector({ screen, updateScreen, preview, onPreview }: Props) {
+  // The screen is designed once, at its own size; the other devices are previews of how it adapts
+  const design = (Object.keys(ARTBOARDS) as ArtboardId[]).find((id) => ARTBOARDS[id].width === screen.width && ARTBOARDS[id].height === screen.height);
   return (
     <>
       <Section title="Screen">
@@ -45,17 +49,28 @@ function ScreenInspector({ screen, updateScreen }: Props) {
           <input className={styles.input} value={screen.name} onChange={(e) => updateScreen({ name: e.target.value }, 'screen-name')} aria-label="Screen name" />
           <select
             className={styles.select}
-            value={preset}
+            value={preview ?? design ?? ''}
             onChange={(e) => {
-              const a = ARTBOARDS[e.target.value as keyof typeof ARTBOARDS];
-              updateScreen({ width: a.width, height: a.height }, 'screen-size');
+              const id = e.target.value as ArtboardId | '';
+              onPreview(id && id !== design ? id : null);
             }}
+            aria-label="Preview on device"
+            title="Preview how this screen adapts to each device"
           >
-            {Object.entries(ARTBOARDS).map(([id, a]) => (
-              <option key={id} value={id}>
-                {a.label} · {a.width}×{a.height}
+            {!design && (
+              <option value="">
+                Design · {screen.width}×{screen.height}
               </option>
-            ))}
+            )}
+            {(Object.keys(ARTBOARDS) as ArtboardId[]).map((id) => {
+              const a = ARTBOARDS[id];
+              return (
+                <option key={id} value={id}>
+                  {a.label} · {a.width}×{a.height}
+                  {id === design ? ' · design' : ''}
+                </option>
+              );
+            })}
           </select>
         </div>
       </Section>

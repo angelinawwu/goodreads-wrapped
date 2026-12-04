@@ -13,8 +13,10 @@ import {
   isDoc,
   normalizeDoc,
   sampleDoc,
+  ARTBOARDS,
   SWATCHES,
   uid,
+  type ArtboardId,
   type CustomShape,
   type Doc,
   type Mark,
@@ -27,6 +29,7 @@ import { findShape, loadLibrary, parseSvgShape } from './shapes';
 import { ShapeLibrary } from './ShapeLibrary';
 import { frostMask, frostRadius, hitTest, markSize, markWorldFrame, rotate, setFontRoot, toLocal, toParent, type Frame, type Pt } from './geometry';
 import { SheetView } from './SheetView';
+import { adaptScreen } from './adapt';
 import { LayersPanel } from './LayersPanel';
 import { Inspector } from './Inspector';
 import { Segmented, TextStyleList } from './Controls';
@@ -294,6 +297,15 @@ export default function CutoutStudio() {
   );
 
   const screen = doc?.screens.find((s) => s.id === active);
+
+  // Which device the canvas shows; null is the screen's own design size. A view setting, never saved.
+  const [preview, setPreview] = useState<ArtboardId | null>(null);
+  const shown = useMemo(() => {
+    const a = preview && ARTBOARDS[preview];
+    return screen && a ? adaptScreen(screen, a.width, a.height) : screen;
+  }, [screen, preview]);
+  // Laid out for another device, the canvas is a read-only preview
+  const previewing = shown !== screen;
   const customShapes = doc?.customShapes;
   const custom = useMemo(() => customShapes ?? [], [customShapes]);
 
@@ -304,6 +316,8 @@ export default function CutoutStudio() {
   const selectionRef = useRef<Selection>(null);
   // Written through, so commands chained in one handler see the new selection
   const setSelection = useCallback((sel: Selection) => {
+    // Picking something to edit goes back to the design size, where edits land
+    if (sel) setPreview(null);
     selectionRef.current = sel;
     setSelectionState(sel);
   }, []);
@@ -321,10 +335,15 @@ export default function CutoutStudio() {
   const autoFit = useRef(true);
   const [clip, setClip] = useState(true);
 
+  const frameSize = useRef({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    if (shown) frameSize.current = { width: shown.width, height: shown.height };
+  }, [shown]);
+
   const fit = useCallback(() => {
     const el = canvasRef.current;
-    const sc = docRef.current?.screens.find((s) => s.id === activeRef.current);
-    if (!el || !sc) return;
+    const sc = frameSize.current;
+    if (!el || !sc.width) return;
     const r = el.getBoundingClientRect();
     const zoom = Math.min((r.width - 96) / sc.width, (r.height - 110) / sc.height);
     setView({ zoom, x: (r.width - sc.width * zoom) / 2, y: (r.height - sc.height * zoom) / 2 + 8 });
@@ -335,7 +354,7 @@ export default function CutoutStudio() {
   const hasScreen = !!screen;
   useLayoutEffect(() => {
     if (hasScreen) fit();
-  }, [active, screen?.width, screen?.height, fit, hasScreen]);
+  }, [active, shown?.width, shown?.height, fit, hasScreen]);
 
   useEffect(() => {
     const el = canvasRef.current;
@@ -565,7 +584,7 @@ export default function CutoutStudio() {
     if (gesture.current || !screen) return; // ignore a second finger mid-gesture
     canvasRef.current!.focus({ preventScroll: true });
     canvasRef.current!.setPointerCapture(e.pointerId);
-    if (e.button === 1 || spaceRef.current) return beginPan(e);
+    if (e.button === 1 || spaceRef.current || previewing) return beginPan(e);
     if (e.button !== 0) return;
 
     const p = toArtboard(e.clientX, e.clientY);
@@ -601,7 +620,7 @@ export default function CutoutStudio() {
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const g = gesture.current;
     if (!g) {
-      if (screen && e.pointerType === 'mouse' && !spaceRef.current) {
+      if (screen && !previewing && e.pointerType === 'mouse' && !spaceRef.current) {
         const h = hitTest(screen, toArtboard(e.clientX, e.clientY), selectionRef.current, custom);
         if (h?.sheet !== hover?.sheet || h?.mark !== hover?.mark) setHover(h);
       }
@@ -848,6 +867,7 @@ export default function CutoutStudio() {
 
   const exportPng = async () => {
     const node = artboardRef.current;
+    const screen = shown;
     if (!node || !screen) return;
     setSelection(null);
     await document.fonts.ready;
@@ -1126,15 +1146,16 @@ export default function CutoutStudio() {
         }}
       >
         <div className={styles.world} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
-          <div ref={artboardRef} className={styles.artboard} data-clip={clip} style={{ width: screen.width, height: screen.height, background: screen.background }}>
-            {screen.sheets.map((s, i) => (
+          <div ref={artboardRef} className={styles.artboard} data-clip={clip} style={{ width: shown!.width, height: shown!.height, background: shown!.background }}>
+            {shown!.sheets.map((s, i) => (
               <SheetView key={s.id} sheet={s} custom={custom} layer={i} />
             ))}
           </div>
         </div>
 
         <div className={`${styles.frameLabel} ${styles.mono}`} style={{ left: view.x, top: view.y, bottom: 'auto', transform: 'translateY(-100%)' }}>
-          {screen.name} · {screen.width}×{screen.height}
+          {screen.name} · {shown!.width}×{shown!.height}
+          {previewing && ` · ${ARTBOARDS[preview!].label} preview`}
         </div>
 
         <svg className={styles.overlay}>
@@ -1216,6 +1237,11 @@ export default function CutoutStudio() {
       <aside className={styles.right} data-panel>
         <Inspector
           screen={screen}
+          preview={preview}
+          onPreview={(id) => {
+            setSelection(null);
+            setPreview(id);
+          }}
           selection={selection}
           customShapes={custom}
           updateScreen={(patch, key) => mapScreen((s) => ({ ...s, ...patch }), key)}

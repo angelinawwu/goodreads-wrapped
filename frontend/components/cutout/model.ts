@@ -154,6 +154,8 @@ export const ARTBOARDS = {
   desktop: { label: 'Desktop 16:10', width: 1440, height: 900 },
 } as const;
 
+export type ArtboardId = keyof typeof ARTBOARDS;
+
 /* ------------------------------------------------------------------------- */
 
 export const uid = (prefix = '') => prefix + Math.random().toString(36).slice(2, 9);
