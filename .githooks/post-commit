@@ -1,0 +1,5 @@
+#!/bin/sh
+# After each commit, save whatever Cutout Studio last wrote to disk as its own commit.
+command -v node >/dev/null 2>&1 || exit 0
+node frontend/scripts/sync-designs.mjs --commit
+exit 0

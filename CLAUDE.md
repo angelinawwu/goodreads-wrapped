@@ -7,6 +7,7 @@ A Next.js (App Router, React 19) app in `frontend/` that turns a Goodreads libra
 - Never commit `goodreads_library_export*.csv` or any other personal reading data.
 - Commit style here: plain imperative subjects, no conventional-commit prefixes (e.g. "Tighten motion after an animation audit").
 - Default branch is `main`; open PRs against it.
+- Cutout Studio designs sync automatically: `frontend/scripts/sync-designs.mjs` mirrors the Home screen into `designs/home.json` before dev/build, and the `.githooks` post-commit/pre-push hooks commit changed design files on their own as "Save the latest Cutout Studio designs". `npm install` in `frontend/` turns the hooks on (`core.hooksPath`).
 
 
 # IMPORTANT

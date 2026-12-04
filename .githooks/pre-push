@@ -1,0 +1,10 @@
+#!/bin/sh
+# Before pushing, make sure the latest Cutout Studio designs go with it.
+command -v node >/dev/null 2>&1 || exit 0
+before=$(git rev-parse HEAD)
+node frontend/scripts/sync-designs.mjs --commit
+if [ "$(git rev-parse HEAD)" != "$before" ]; then
+  echo "[sync-designs] Committed newer Cutout Studio designs. Run git push again to include them." >&2
+  exit 1
+fi
+exit 0
