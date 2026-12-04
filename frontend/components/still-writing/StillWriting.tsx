@@ -9,7 +9,7 @@ import { setFontRoot } from '@/components/cutout/geometry';
 import { adaptScreen } from '@/components/cutout/adapt';
 import type { CustomShape, Screen, Sheet } from '@/components/cutout/model';
 import homeDesign from '@/designs/home.json';
-import { loadLibrary } from '@/components/cutout/shapes';
+import { registerShapes, type ShapeDef } from '@/components/cutout/shapes';
 import { SlipBody, type Bounds } from './slip-physics';
 import styles from './still-writing.module.css';
 
@@ -31,6 +31,8 @@ import styles from './still-writing.module.css';
 const TEMPLATE = homeDesign as Screen;
 /** Imported SVG shapes the Home screen cuts, mirrored out of the Studio on save. */
 const CUSTOM: CustomShape[] = (homeDesign as { customShapes?: CustomShape[] }).customShapes ?? [];
+// The frames it uses from the library, carried in home.json so the multi-MB library.json is never fetched here
+registerShapes((homeDesign as unknown as { libraryShapes?: ShapeDef[] }).libraryShapes ?? []);
 
 /** The narrowest canvas paper is drawn on, in design px. */
 const CANVAS_MIN = 1080;
@@ -230,10 +232,10 @@ export default function StillWriting() {
   const [status, setStatus] = useState<Status>('idle');
   const [email, setEmail] = useState('');
 
-  // Fonts and the frame library both shape the composition, so wait for them before showing any paper
+  // Fonts shape the composition (text is measured to lay it out), so wait for them before showing any paper
   useLayoutEffect(() => {
     setFontRoot(rootRef.current);
-    Promise.all([document.fonts.ready, loadLibrary()]).then(() => {
+    document.fonts.ready.then(() => {
       setFontRoot(rootRef.current);
       setReady(true);
     });

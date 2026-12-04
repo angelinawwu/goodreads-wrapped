@@ -127,6 +127,11 @@ export function loadLibrary(): Promise<void> {
 
 export const libraryShapes = () => library;
 
+/** Makes a few library shapes drawable without fetching the whole library (the home page carries its own). */
+export function registerShapes(list: ShapeDef[]) {
+  list.forEach((s) => libraryById.has(s.id) || libraryById.set(s.id, s));
+}
+
 export function findShape(id: string, custom: CustomShape[]): ShapeDef {
   return SHAPES.find((s) => s.id === id) ?? libraryById.get(id) ?? custom.find((s) => s.id === id) ?? SHAPES[0];
 }
