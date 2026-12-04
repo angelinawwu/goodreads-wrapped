@@ -3,14 +3,16 @@
 import { memo, useMemo, type SVGProps } from 'react';
 import type { CustomShape, Mark, Sheet } from './model';
 import { fontCss } from './fonts';
-import { frostMask, frostRadius, markShape, markSize, rotate, shapeTransform, sheetOutline, textLines, type Outline } from './geometry';
+import { frostMask, frostRadius, markShape, markSize, rotate, shapeTransform, sheetOutline, type Outline } from './geometry';
+import { lineRuns } from './spans';
 import { TEXTURE_TILE, textureUrl } from './textures';
 import styles from './cutout.module.css';
 
 type Paint = Pick<SVGProps<SVGElement>, 'fill' | 'stroke' | 'strokeWidth' | 'opacity' | 'style' | 'filter'>;
 
 /** One mark drawn in its sheet's coordinates (origin at the sheet's top left). */
-export function MarkGlyph({ mark, custom, cx, cy, ...paint }: { mark: Mark; custom: CustomShape[]; cx: number; cy: number } & Paint) {
+/** `inked`: the fill is the mark's ink, so words with an ink of their own use it instead. */
+export function MarkGlyph({ mark, custom, cx, cy, inked, ...paint }: { mark: Mark; custom: CustomShape[]; cx: number; cy: number; inked?: boolean } & Paint) {
   if (mark.type === 'shape') {
     const def = markShape(mark, custom);
     const sw = typeof paint.strokeWidth === 'number' ? paint.strokeWidth / Math.sqrt(Math.abs((mark.w / def.vw) * (mark.h / def.vh))) : undefined;
@@ -38,7 +40,7 @@ export function MarkGlyph({ mark, custom, cx, cy, ...paint }: { mark: Mark; cust
       </>
     );
   }
-  const lines = textLines(mark);
+  const lines = lineRuns(mark);
   const { h } = markSize(mark);
   const lineH = mark.size * mark.leading;
   // No <g> wrapper: clipPath only honors shapes and text as direct children
@@ -62,7 +64,21 @@ export function MarkGlyph({ mark, custom, cx, cy, ...paint }: { mark: Mark; cust
         {lines.map((line, i) => (
           // letter-spacing trails the last glyph; nudge by half to stay centered
           <tspan key={i} x={(mark.tracking * mark.size) / 2} y={-h / 2 + lineH * (i + 0.5)}>
-            {line || ' '}
+            {!mark.spans?.length
+              ? line[0].text || ' '
+              : line.map((run, j) => (
+                  <tspan
+                    key={j}
+                    fill={inked && run.style.ink ? run.style.ink : undefined}
+                    style={{
+                      fontFamily: run.style.font && fontCss(run.style.font),
+                      fontWeight: run.style.weight,
+                      fontStyle: run.style.italic === undefined ? undefined : run.style.italic ? 'italic' : 'normal',
+                    }}
+                  >
+                    {run.text}
+                  </tspan>
+                ))}
           </tspan>
         ))}
     </text>
@@ -229,13 +245,13 @@ const SheetArt = memo(function SheetArt({ sheet: s, custom }: { sheet: Sheet; cu
           <g mask={`url(#mk-${id})`}>
             <OutlinePath outline={outline} tones="whole" fill={s.color} />
             {printed.map((m) => (
-              <MarkGlyph key={m.id} mark={m} custom={custom} cx={cx} cy={cy} fill={m.ink} opacity={m.inkOpacity} />
+              <MarkGlyph key={m.id} mark={m} custom={custom} cx={cx} cy={cy} fill={m.ink} inked opacity={m.inkOpacity} />
             ))}
             {debossed.map((m) => {
               const dent = dentOf(m);
               return (
                 <g key={m.id} clipPath={`url(#db-${m.id})`}>
-                  {m.inkOpacity > 0 && <MarkGlyph mark={m} custom={custom} cx={cx} cy={cy} fill={m.ink} opacity={m.inkOpacity} />}
+                  {m.inkOpacity > 0 && <MarkGlyph mark={m} custom={custom} cx={cx} cy={cy} fill={m.ink} inked opacity={m.inkOpacity} />}
                   <MarkGlyph mark={m} custom={custom} cx={cx} cy={cy} fill="#000" opacity={0.02 + m.depth * 0.1} />
                   <g filter={`url(#soft-${m.id})`}>
                     <g transform={`translate(${-toLight.x * dent} ${-toLight.y * dent})`}>

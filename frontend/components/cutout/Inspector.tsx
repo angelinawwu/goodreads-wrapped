@@ -1,10 +1,12 @@
 'use client';
 
+import { useState } from 'react';
 import { Scissors, Stamp, Type, Shapes } from 'lucide-react';
-import { ARTBOARDS, EDGE_PRESETS, type ArtboardId, INKS, TEXT_STYLES, textStyleOf, type CustomShape, type Edge, type Mark, type MarkMode, type Screen, type Selection, type Sheet } from './model';
+import { ARTBOARDS, EDGE_PRESETS, type ArtboardId, INKS, TEXT_STYLES, textStyleOf, type CustomShape, type Edge, type Mark, type MarkMode, type SpanStyle, type Screen, type Selection, type Sheet } from './model';
 import { findShape } from './shapes';
 import { ShapeLibrary } from './ShapeLibrary';
 import { FONTS } from './fonts';
+import { rangeStyle, respan, styleRange } from './spans';
 import { ColorField, InkColor, TextStyleList, NumberField, PaperColor, Section, Segmented, Slider, TexturePicker } from './Controls';
 import type { Neighbors } from './tween';
 import styles from './cutout.module.css';
@@ -287,6 +289,9 @@ function SheetInspector(props: Props & { sheet: Sheet }) {
 function MarkInspector({ sheet, mark: m, customShapes, updateMark, starred, onToggleStar, onImportSvg }: Props & { sheet: Sheet; mark: Mark }) {
   const set = (patch: Partial<Mark>, field: string) => updateMark(sheet.id, m.id, patch, `${m.id}-${field}`);
   const font = FONTS.find((f) => f.id === m.font) ?? FONTS[0];
+  // The words picked in the text field; the whole text is what the Type controls are for
+  const [picked, setPicked] = useState<{ id: string; a: number; b: number } | null>(null);
+  const range = picked?.id === m.id && picked.b <= m.text.length && picked.b > picked.a && picked.b - picked.a < m.text.length ? picked : null;
 
   const setMode = (mode: MarkMode) => {
     // A blind deboss carries no ink; printing from a blind deboss needs some back
@@ -364,7 +369,8 @@ function MarkInspector({ sheet, mark: m, customShapes, updateMark, starred, onTo
               className={styles.textarea}
               value={m.text}
               rows={Math.min(5, m.text.split('\n').length + 1)}
-              onChange={(e) => set({ text: e.target.value, name: e.target.value.split('\n')[0].slice(0, 18) || 'Text' }, 'text')}
+              onChange={(e) => set({ text: e.target.value, spans: respan(m.text, e.target.value, m.spans), name: e.target.value.split('\n')[0].slice(0, 18) || 'Text' }, 'text')}
+              onSelect={(e) => setPicked({ id: m.id, a: e.currentTarget.selectionStart, b: e.currentTarget.selectionEnd })}
               aria-label="Text"
             />
             <div className={styles.row}>
@@ -409,6 +415,25 @@ function MarkInspector({ sheet, mark: m, customShapes, updateMark, starred, onTo
         </Section>
       )}
 
+      {m.type === 'text' && (
+        <Section
+          title="Words"
+          action={
+            m.spans?.length ? (
+              <button type="button" className={styles.textButton} onClick={() => set({ spans: undefined }, 'spans')} title="Set every word in the text's own style again">
+                Clear
+              </button>
+            ) : undefined
+          }
+        >
+          {range ? (
+            <WordStyle mark={m} a={range.a} b={range.b} onChange={(patch) => set({ spans: styleRange(m, range.a, range.b, patch) }, 'spans')} />
+          ) : (
+            <div className={styles.hint}>Select words in the text above to give them their own font, weight, slant{m.mode === 'cut' ? '' : ' or ink'}.</div>
+          )}
+        </Section>
+      )}
+
       {m.type === 'shape' && (
         <Section title="Line">
           <div className={styles.stack}>
@@ -441,5 +466,66 @@ function MarkInspector({ sheet, mark: m, customShapes, updateMark, starred, onTo
         </Section>
       )}
     </>
+  );
+}
+
+/** Style for a run of words inside a text mark. Mixed values show blank until one is picked. */
+function WordStyle({ mark: m, a, b, onChange }: { mark: Mark; a: number; b: number; onChange: (patch: SpanStyle) => void }) {
+  const st = rangeStyle(m, a, b);
+  const font = FONTS.find((f) => f.id === st.font);
+  const words = m.text.slice(a, b).replace(/\s+/g, ' ').trim();
+  return (
+    <div className={styles.stack}>
+      <div className={styles.label} title={words}>
+        “{words.length > 32 ? words.slice(0, 31) + '…' : words}”
+      </div>
+      <div className={styles.row}>
+        <select
+          className={styles.select}
+          value={st.font ?? ''}
+          onChange={(e) => {
+            const next = FONTS.find((f) => f.id === e.target.value)!;
+            const w = st.weight ?? m.weight;
+            const weight = (next.weights as readonly number[]).includes(w) ? w : next.weights.reduce((x, y) => (Math.abs(y - w) < Math.abs(x - w) ? y : x));
+            onChange({ font: next.id, weight });
+          }}
+          aria-label="Font of the selected words"
+        >
+          {!st.font && (
+            <option value="" disabled>
+              Mixed
+            </option>
+          )}
+          {FONTS.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+        <select
+          className={styles.select}
+          value={st.weight ?? ''}
+          onChange={(e) => onChange({ weight: +e.target.value })}
+          disabled={!font || font.weights.length < 2}
+          aria-label="Weight of the selected words"
+        >
+          {st.weight === null && <option value="">Mixed</option>}
+          {(font?.weights ?? (st.weight === null ? [] : [st.weight])).map((w) => (
+            <option key={w} value={w}>
+              {w}
+            </option>
+          ))}
+        </select>
+      </div>
+      <Segmented
+        value={st.italic === null ? 'mixed' : st.italic ? 'italic' : 'roman'}
+        onChange={(v) => onChange({ italic: v === 'italic' })}
+        options={[
+          { value: 'roman', label: 'Roman' },
+          { value: 'italic', label: <i>Italic</i> },
+        ]}
+      />
+      {m.mode !== 'cut' && <InkColor value={st.ink ?? m.ink} inks={INKS} onChange={(ink) => onChange({ ink })} />}
+    </div>
   );
 }

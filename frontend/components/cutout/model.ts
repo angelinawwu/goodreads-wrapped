@@ -10,6 +10,11 @@ import type { TextureId } from './textures';
 export type MarkMode = 'cut' | 'deboss' | 'print';
 export type Edge = 'clean' | 'deckle' | 'torn';
 
+/** What a run of characters inside a text mark sets differently from the mark. */
+export type SpanStyle = { font?: string; weight?: number; italic?: boolean; ink?: string };
+/** A styled run of a text mark, over characters [start, end) of its text. */
+export type TextSpan = SpanStyle & { start: number; end: number };
+
 export type Mark = {
   id: string;
   name: string;
@@ -35,6 +40,8 @@ export type Mark = {
   size: number;
   tracking: number;
   leading: number;
+  /** Words styled apart from the rest; unset when the whole mark is one style */
+  spans?: TextSpan[];
   /** print + deboss */
   ink: string;
   inkOpacity: number;

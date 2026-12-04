@@ -1,6 +1,7 @@
 import type { CustomShape, Mark, Screen, Selection, Sheet } from './model';
 import { shapeAt, type ShapeDef, type Tone } from './shapes';
 import { fontCss } from './fonts';
+import { lineRuns, type Run } from './spans';
 
 export type Pt = { x: number; y: number };
 
@@ -54,21 +55,27 @@ function family(fontId: string) {
   return hit || 'serif';
 }
 
-export function textLines(m: Mark) {
-  return m.text.split('\n');
-}
-
 export function markSize(m: Mark): { w: number; h: number } {
   if (m.type === 'shape') return { w: m.w, h: m.h };
   if (typeof document === 'undefined') return { w: m.size * m.text.length * 0.6, h: m.size };
-  const key = [m.text, m.font, m.weight, m.italic, m.size, m.tracking, m.leading].join('|');
+  const key = [m.text, m.font, m.weight, m.italic, m.size, m.tracking, m.leading, JSON.stringify(m.spans ?? null)].join('|');
   const hit = measured.get(key);
   if (hit) return hit;
   measureCtx ??= document.createElement('canvas').getContext('2d');
   const ctx = measureCtx!;
-  ctx.font = `${m.italic ? 'italic ' : ''}${m.weight} ${m.size}px ${family(m.font)}`;
-  const lines = textLines(m);
-  const w = Math.max(...lines.map((l) => ctx.measureText(l).width + m.tracking * m.size * Math.max(0, l.length - 1)), m.size * 0.3);
+  const lines = lineRuns(m);
+  const lineW = (runs: Run[]) => {
+    let w = 0;
+    let n = 0;
+    for (const r of runs) {
+      const italic = r.style.italic ?? m.italic;
+      ctx.font = `${italic ? 'italic ' : ''}${r.style.weight ?? m.weight} ${m.size}px ${family(r.style.font ?? m.font)}`;
+      w += ctx.measureText(r.text).width;
+      n += r.text.length;
+    }
+    return w + m.tracking * m.size * Math.max(0, n - 1);
+  };
+  const w = Math.max(...lines.map(lineW), m.size * 0.3);
   const size = { w, h: lines.length * m.size * m.leading };
   measured.set(key, size);
   return size;

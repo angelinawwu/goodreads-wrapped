@@ -1,4 +1,5 @@
 import { markSize, toLocal, toParent, type Pt } from './geometry';
+import { retext } from './spans';
 import type { Mark, Screen, Sheet } from './model';
 
 /**
@@ -119,7 +120,7 @@ function pieces(screen: Screen, ground: boolean[], wraps: Wraps): Piece[] {
     s.marks.forEach((m, j) => {
       if (m.hidden || (m.type === 'shape' && covers(m.w, m.h, m.rotation, s.w, s.h))) return;
       const c = toParent({ x: m.x, y: m.y }, s);
-      const { w, h } = markSize({ ...m, text: wraps.get(keyOf(i, j)) ?? m.text });
+      const { w, h } = markSize(retext(m, wraps.get(keyOf(i, j)) ?? m.text));
       const rotation = s.rotation + m.rotation;
       out.push({ sheet: i, mark: j, c, w, h, rotation, box: rectBox(c, w, h, rotation), type: m.type === 'text' ? m.size : undefined, turnable: false });
     });
@@ -237,7 +238,8 @@ const keyOf = (sheet: number, mark: number) => `${sheet}:${mark}`;
 /** Breaks a text mark's words into n lines, as evenly wide as they can be. */
 function balance(m: Mark, n: number): string {
   const words = m.text.split(/\s+/).filter(Boolean);
-  const wide = (a: number, b: number) => markSize({ ...m, text: words.slice(a, b).join(' ') }).w;
+  const skip = (a: number) => words.slice(0, a).join('').length;
+  const wide = (a: number, b: number) => markSize(retext(m, words.slice(a, b).join(' '), skip(a))).w;
   // cost[j][i]: the widest line when the first i words make j lines
   const cost = Array.from({ length: n + 1 }, () => new Array<number>(words.length + 1).fill(Infinity));
   const cut = Array.from({ length: n + 1 }, () => new Array<number>(words.length + 1).fill(0));
@@ -413,7 +415,7 @@ export function adaptScreen(screen: Screen, W: number, H: number): Screen {
         }
         const spot = spotOf(i, j);
         const p = toLocal(spot?.c ?? fallback(toParent({ x: m.x, y: m.y }, s)), frame);
-        return { ...scaleMark(m, spot ? k : fit), x: p.x, y: p.y, text: wraps.get(keyOf(i, j)) ?? m.text };
+        return { ...retext(scaleMark(m, spot ? k : fit), wraps.get(keyOf(i, j)) ?? m.text), x: p.x, y: p.y };
       }),
     };
   });

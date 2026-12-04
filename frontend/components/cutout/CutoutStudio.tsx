@@ -70,9 +70,10 @@ const focusOf = (picks: Pick[]) => (picks.length === 1 ? [picks[0].sheet] : pick
 
 /** An edit made to one of several picks, as it lands on another: positions shift by the same amount, names and text stay their own. */
 function spreadPatch<T extends { x: number; y: number }>(patch: Partial<T>, from: T, to: T): Partial<T> {
-  const out = { ...patch } as Partial<T> & { name?: string; text?: string };
+  const out = { ...patch } as Partial<T> & { name?: string; text?: string; spans?: unknown };
   delete out.name;
   delete out.text;
+  delete out.spans;
   if (patch.x !== undefined) out.x = to.x + patch.x - from.x;
   if (patch.y !== undefined) out.y = to.y + patch.y - from.y;
   return out;
