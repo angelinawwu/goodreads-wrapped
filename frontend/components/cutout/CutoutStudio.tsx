@@ -1219,6 +1219,7 @@ export default function CutoutStudio() {
       commit((d) => ({ ...d, screens: d.screens.filter((s) => s.id !== id) }));
       if (id === activeRef.current) setActive(d0.screens[i === 0 ? 1 : i - 1].id);
     },
+    onRenameScreen: (id: string, name: string) => commit((d) => ({ ...d, screens: d.screens.map((s) => (s.id === id ? { ...s, name } : s)) })),
     onReorderScreens: (ids: string[]) =>
       commit((d) => ({ ...d, screens: ids.map((id) => d.screens.find((s) => s.id === id)!) }), 'reorder-screens'),
   };

@@ -267,6 +267,99 @@
   flex: none;
 }
 
+/* ---------------------------------------------------------- screen menu -- */
+
+.menu {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: 168px;
+  padding: 4px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 10px;
+  background: var(--ui-panel);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  transition:
+    opacity 150ms var(--ui-ease),
+    scale 150ms var(--ui-ease);
+}
+
+@starting-style {
+  .menu {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ui-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+
+.menuItem svg {
+  width: 13px;
+  height: 13px;
+  color: var(--ui-muted);
+}
+
+.menuItem[data-gap='true'] {
+  margin-top: 5px;
+  position: relative;
+}
+
+.menuItem[data-gap='true']::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 4px;
+  right: 4px;
+  height: 1px;
+  background: var(--ui-line);
+}
+
+.menuItem:disabled {
+  color: var(--ui-faint);
+  cursor: default;
+}
+
+.menuItem:disabled svg {
+  color: var(--ui-faint);
+}
+
+.menuItem[data-danger='true']:not(:disabled),
+.menuItem[data-danger='true']:not(:disabled) svg {
+  color: #e8806a;
+}
+
+.menuItem:focus-visible:not(:disabled) {
+  background: var(--ui-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .menuItem:hover:not(:disabled) {
+    background: var(--ui-hover);
+    transition: background-color 200ms ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu {
+    transition: opacity 150ms ease;
+  }
+}
+
 /* --------------------------------------------------------------- layers -- */
 
 .layers {
@@ -435,7 +528,9 @@
 }
 
 .layerRow:focus-within .rowAction,
-.layerRow[data-selected='true'] .rowAction {
+.layerRow[data-selected='true'] .rowAction,
+.screenRow:focus-within .rowAction,
+.screenRow[data-menu-open='true'] .rowAction {
   opacity: 1;
 }
 
@@ -444,7 +539,8 @@
   .screenRow:hover:not([data-active='true']) {
     background: rgba(255, 244, 228, 0.04);
   }
-  .layerRow:hover .rowAction {
+  .layerRow:hover .rowAction,
+  .screenRow:hover .rowAction {
     opacity: 1;
   }
   .rowAction:hover {

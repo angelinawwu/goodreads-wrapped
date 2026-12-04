@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Reorder, useDragControls } from 'motion/react';
-import { ChevronRight, Copy, Eye, EyeOff, GripVertical, Lock, LockOpen, Plus, Trash2, Type } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight, Copy, Ellipsis, Eye, EyeOff, GripVertical, Lock, LockOpen, Pencil, Plus, Trash2, Type } from 'lucide-react';
 import type { CustomShape, Mark, Screen, Selection, Sheet } from './model';
 import { findShape } from './shapes';
 import { ShapeIcon } from './Controls';
@@ -28,6 +29,7 @@ type Props = {
   onAddScreen: () => void;
   onDuplicateScreen: (id: string) => void;
   onDeleteScreen: (id: string) => void;
+  onRenameScreen: (id: string, name: string) => void;
   onReorderScreens: (ids: string[]) => void;
   onSelect: (sel: NonNullable<Selection>, mode: SelectMode) => void;
   onReorderSheets: (topFirst: string[]) => void;
@@ -36,8 +38,21 @@ type Props = {
   onMark: (sheet: string, mark: string, patch: Partial<Mark>) => void;
 };
 
-function Name({ value, onRename }: { value: string; onRename: (v: string) => void }) {
-  const [editing, setEditing] = useState(false);
+function Name({
+  value,
+  onRename,
+  editing: controlled,
+  onEditing,
+}: {
+  value: string;
+  onRename: (v: string) => void;
+  /** Pass both to start editing from outside, as the screen menu's Rename does. */
+  editing?: boolean;
+  onEditing?: (v: boolean) => void;
+}) {
+  const [own, setOwn] = useState(false);
+  const editing = controlled ?? own;
+  const setEditing = onEditing ?? setOwn;
   if (editing)
     return (
       <span className={styles.layerName}>
@@ -46,14 +61,20 @@ function Name({ value, onRename }: { value: string; onRename: (v: string) => voi
           defaultValue={value}
           onFocus={(e) => e.target.select()}
           onBlur={(e) => {
-            if (e.target.value.trim()) onRename(e.target.value.trim());
+            const v = e.target.value.trim();
+            if (v && v !== value) onRename(v);
             setEditing(false);
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-            if (e.key === 'Escape') setEditing(false);
+            if (e.key === 'Escape') {
+              e.currentTarget.value = value;
+              e.currentTarget.blur();
+            }
             e.stopPropagation();
           }}
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
         />
       </span>
     );
@@ -64,41 +85,164 @@ function Name({ value, onRename }: { value: string; onRename: (v: string) => voi
   );
 }
 
+type MenuAt = { x: number; y: number; origin: string };
+
+/** What can be done to one screen: opened from the row's ⋯ button or by right-clicking the row. */
+function ScreenMenu({
+  at,
+  screen,
+  props,
+  trigger,
+  onRename,
+  onClose,
+}: {
+  at: MenuAt;
+  screen: Screen;
+  props: Props;
+  /** The ⋯ button, which toggles the menu itself, so pressing it isn't a click away. */
+  trigger: React.RefObject<HTMLButtonElement | null>;
+  onRename: () => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const i = props.screens.findIndex((s) => s.id === screen.id);
+  const ids = props.screens.map((s) => s.id);
+  const move = (to: number) => {
+    const next = ids.filter((id) => id !== screen.id);
+    next.splice(to, 0, screen.id);
+    props.onReorderScreens(next);
+  };
+
+  useEffect(() => {
+    ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    const away = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!ref.current?.contains(t) && !trigger.current?.contains(t)) onClose();
+    };
+    window.addEventListener('pointerdown', away, true);
+    window.addEventListener('resize', onClose);
+    window.addEventListener('blur', onClose);
+    return () => {
+      window.removeEventListener('pointerdown', away, true);
+      window.removeEventListener('resize', onClose);
+      window.removeEventListener('blur', onClose);
+    };
+  }, [onClose, trigger]);
+
+  const items: { label: string; icon: React.ReactNode; run: () => void; disabled?: boolean; danger?: boolean; gap?: boolean }[] = [
+    { label: 'Rename', icon: <Pencil />, run: onRename },
+    { label: 'Duplicate', icon: <Copy />, run: () => props.onDuplicateScreen(screen.id) },
+    { label: 'Move up', icon: <ArrowUp />, run: () => move(i - 1), disabled: i === 0, gap: true },
+    { label: 'Move down', icon: <ArrowDown />, run: () => move(i + 1), disabled: i === ids.length - 1 },
+    { label: 'Delete', icon: <Trash2 />, run: () => props.onDeleteScreen(screen.id), disabled: ids.length < 2, danger: true, gap: true },
+  ];
+
+  // Inside the studio root so it picks up the chrome's colors; fixed so the panel's scroll can't clip it
+  const host = typeof document !== 'undefined' ? document.querySelector(`.${styles.root}`) : null;
+  if (!host) return null;
+  return createPortal(
+    <div
+      ref={ref}
+      role="menu"
+      aria-label={`${screen.name} actions`}
+      className={styles.menu}
+      style={{ left: at.x, top: at.y, transformOrigin: at.origin }}
+      onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') {
+          onClose();
+          return trigger.current?.focus();
+        }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          const all = [...ref.current!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+          const at = all.indexOf(document.activeElement as HTMLButtonElement);
+          all[(at + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
+        }
+      }}
+    >
+      {items.map((it) => (
+        <button
+          key={it.label}
+          type="button"
+          role="menuitem"
+          className={styles.menuItem}
+          data-danger={it.danger}
+          data-gap={it.gap}
+          disabled={it.disabled}
+          onClick={() => {
+            onClose();
+            it.run();
+          }}
+        >
+          {it.icon}
+          {it.label}
+        </button>
+      ))}
+    </div>,
+    host,
+  );
+}
+
 function ScreenRow({ screen: s, props }: { screen: Screen; props: Props }) {
   const controls = useDragControls();
+  const [menu, setMenu] = useState<MenuAt | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const more = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setMenu(null), []);
+
+  const openFromButton = () => {
+    const r = more.current!.getBoundingClientRect();
+    setMenu({ x: r.right - 168, y: r.bottom + 4, origin: 'top right' });
+  };
+
   return (
     <Reorder.Item value={s.id} dragListener={false} dragControls={controls} className={styles.layerItem} transition={ROW_SPRING}>
-      <div className={styles.screenRow} data-active={s.id === props.active} onClick={() => props.onScreen(s.id)}>
+      <div
+        className={styles.screenRow}
+        data-active={s.id === props.active}
+        data-menu-open={!!menu}
+        onClick={() => props.onScreen(s.id)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          props.onScreen(s.id);
+          // Opens down and right from the pointer, flipped up if it would run off the bottom
+          const up = e.clientY + 190 > window.innerHeight;
+          setMenu({ x: e.clientX, y: up ? e.clientY - 186 : e.clientY, origin: up ? 'bottom left' : 'top left' });
+        }}
+      >
         <span className={styles.grip} onPointerDown={(e) => controls.start(e)} onClick={(e) => e.stopPropagation()}>
           <GripVertical />
         </span>
         <span className={styles.screenSwatch} style={{ background: s.sheets.at(-1)?.color ?? s.background }} />
-        <span className={styles.layerName}>{s.name}</span>
+        <Name value={s.name} onRename={(name) => props.onRenameScreen(s.id, name)} editing={renaming} onEditing={setRenaming} />
         <button
+          ref={more}
           type="button"
           className={styles.rowAction}
-          aria-label="Duplicate screen"
+          aria-label="Screen actions"
+          aria-haspopup="menu"
+          aria-expanded={!!menu}
           onClick={(e) => {
             e.stopPropagation();
-            props.onDuplicateScreen(s.id);
+            if (menu) setMenu(null);
+            else openFromButton();
           }}
         >
-          <Copy />
+          <Ellipsis />
         </button>
-        {props.screens.length > 1 && (
-          <button
-            type="button"
-            className={styles.rowAction}
-            aria-label="Delete screen"
-            onClick={(e) => {
-              e.stopPropagation();
-              props.onDeleteScreen(s.id);
-            }}
-          >
-            <Trash2 />
-          </button>
-        )}
       </div>
+      {menu && (
+        <ScreenMenu
+          at={menu}
+          screen={s}
+          props={props}
+          trigger={more}
+          onClose={close}
+          onRename={() => setRenaming(true)}
+        />
+      )}
     </Reorder.Item>
   );
 }
