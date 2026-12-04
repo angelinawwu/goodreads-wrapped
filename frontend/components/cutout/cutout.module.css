@@ -1382,3 +1382,16 @@ div + div > .libGroupHead {
     transition: opacity 120ms ease;
   }
 }
+
+.groupNote {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.groupNote b {
+  color: var(--ui-fg);
+  font-weight: 500;
+}

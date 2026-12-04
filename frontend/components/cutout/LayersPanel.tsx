@@ -8,6 +8,8 @@ import { findShape } from './shapes';
 import { ShapeIcon } from './Controls';
 import styles from './cutout.module.css';
 
+const additive = (e: React.PointerEvent) => e.shiftKey || e.metaKey || e.ctrlKey;
+
 const MODE_TAG = { cut: 'cut', deboss: 'press', print: 'ink' } as const;
 
 /** A spring that settles quickly with no overshoot: rows are tools, not toys. */
@@ -16,14 +18,16 @@ const ROW_SPRING = { type: 'spring', duration: 0.28, bounce: 0 } as const;
 type Props = {
   screens: Screen[];
   active: string;
-  selection: Selection;
+  /** Everything selected; the last is the one being edited. */
+  picks: NonNullable<Selection>[];
   customShapes: CustomShape[];
   onScreen: (id: string) => void;
   onAddScreen: () => void;
   onDuplicateScreen: (id: string) => void;
   onDeleteScreen: (id: string) => void;
   onReorderScreens: (ids: string[]) => void;
-  onSelect: (sel: Selection) => void;
+  /** additive: ⇧ or ⌘ was held, so toggle this row in the selection rather than replace it. */
+  onSelect: (sel: NonNullable<Selection>, additive: boolean) => void;
   onReorderSheets: (topFirst: string[]) => void;
   onReorderMarks: (sheet: string, topFirst: string[]) => void;
   onSheet: (id: string, patch: Partial<Sheet>) => void;
@@ -99,14 +103,14 @@ function ScreenRow({ screen: s, props }: { screen: Screen; props: Props }) {
 
 function MarkRow({ sheet, mark, props }: { sheet: Sheet; mark: Mark; props: Props }) {
   const controls = useDragControls();
-  const selected = props.selection?.sheet === sheet.id && props.selection.mark === mark.id;
+  const selected = props.picks.some((p) => p.sheet === sheet.id && p.mark === mark.id);
   return (
     <Reorder.Item value={mark.id} dragListener={false} dragControls={controls} className={styles.layerItem} transition={ROW_SPRING}>
       <div
         className={`${styles.layerRow} ${styles.markRow}`}
         data-selected={selected}
         data-dim={mark.hidden}
-        onPointerDown={() => props.onSelect({ sheet: sheet.id, mark: mark.id })}
+        onPointerDown={(e) => props.onSelect({ sheet: sheet.id, mark: mark.id }, additive(e))}
       >
         <span className={styles.grip} onPointerDown={(e) => controls.start(e)}>
           <GripVertical />
@@ -131,11 +135,11 @@ function MarkRow({ sheet, mark, props }: { sheet: Sheet; mark: Mark; props: Prop
 
 function SheetRow({ sheet, open, onToggle, props }: { sheet: Sheet; open: boolean; onToggle: () => void; props: Props }) {
   const controls = useDragControls();
-  const selected = props.selection?.sheet === sheet.id && !props.selection.mark;
+  const selected = props.picks.some((p) => p.sheet === sheet.id && !p.mark);
   const marksTopFirst = [...sheet.marks].reverse();
   return (
     <Reorder.Item value={sheet.id} dragListener={false} dragControls={controls} className={styles.layerItem} transition={ROW_SPRING}>
-      <div className={styles.layerRow} data-selected={selected} data-dim={sheet.hidden} onPointerDown={() => props.onSelect({ sheet: sheet.id })}>
+      <div className={styles.layerRow} data-selected={selected} data-dim={sheet.hidden} onPointerDown={(e) => props.onSelect({ sheet: sheet.id }, additive(e))}>
         <span className={styles.grip} onPointerDown={(e) => controls.start(e)}>
           <GripVertical />
         </span>
@@ -189,7 +193,7 @@ export function LayersPanel(props: Props) {
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
   const sheetsTopFirst = [...screen.sheets].reverse();
   // A selected cutout always shows, even inside a collapsed sheet
-  const isOpen = (id: string) => !closed.has(id) || props.selection?.sheet === id;
+  const isOpen = (id: string) => !closed.has(id) || props.picks.some((p) => p.sheet === id);
 
   return (
     <aside className={styles.left}>

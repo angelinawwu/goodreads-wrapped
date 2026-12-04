@@ -14,6 +14,8 @@ type Props = {
   preview: ArtboardId | null;
   onPreview: (id: ArtboardId | null) => void;
   selection: Selection;
+  /** How many pieces are selected; past one, edits reach every one of the same kind */
+  count: number;
   customShapes: CustomShape[];
   updateScreen: (patch: Partial<Screen>, key: string) => void;
   updateSheet: (id: string, patch: Partial<Sheet>, key: string) => void;
@@ -34,9 +36,17 @@ export function Inspector(props: Props) {
   const { screen, selection } = props;
   const sheet = selection && screen.sheets.find((s) => s.id === selection.sheet);
   const mark = sheet && selection?.mark ? sheet.marks.find((m) => m.id === selection.mark) : undefined;
-  if (mark && sheet) return <MarkInspector {...props} sheet={sheet} mark={mark} />;
-  if (sheet) return <SheetInspector {...props} sheet={sheet} />;
-  return <ScreenInspector {...props} />;
+  const body = mark && sheet ? <MarkInspector {...props} sheet={sheet} mark={mark} /> : sheet ? <SheetInspector {...props} sheet={sheet} /> : null;
+  if (!body) return <ScreenInspector {...props} />;
+  if (props.count < 2) return body;
+  return (
+    <>
+      <div className={styles.groupNote}>
+        <b>{props.count} selected</b> · changes here apply to every {mark ? (mark.type === 'text' ? 'text cutout' : 'shape cutout') : 'sheet'} in the selection
+      </div>
+      {body}
+    </>
+  );
 }
 
 function ScreenInspector({ screen, updateScreen, preview, onPreview }: Props) {

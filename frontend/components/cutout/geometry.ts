@@ -415,15 +415,15 @@ function inSheet(s: Sheet, p: Pt, custom: CustomShape[]) {
 
 /**
  * Topmost thing under the pointer. A click inside a cut hole falls through
- * to the paper beneath, unless that sheet is already selected, in which case
- * it picks the cutout itself so it can be moved.
+ * to the paper beneath, unless that sheet is focused (listed in `focus`), in
+ * which case it picks the cutout itself so it can be moved.
  */
-export function hitTest(screen: Screen, p: Pt, selection: Selection, custom: CustomShape[]): Selection {
+export function hitTest(screen: Screen, p: Pt, focus: string[], custom: CustomShape[]): Selection {
   for (let i = screen.sheets.length - 1; i >= 0; i--) {
     const s = screen.sheets[i];
     if (s.hidden) continue;
     const local = toLocal(p, s);
-    const focused = selection?.sheet === s.id;
+    const focused = focus.includes(s.id);
     // Marks on the focused sheet are grabbable even where they hang off the paper
     if (focused) {
       for (let j = s.marks.length - 1; j >= 0; j--) {
