@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useMemo, type SVGProps } from 'react';
-import type { CustomShape, Mark, Sheet } from './model';
+import type { CustomShape, Mark, Sheet, SpanStyle } from './model';
 import { fontCss } from './fonts';
 import { baselineShift, frostMask, frostRadius, markShape, markSize, rotate, shapeTransform, sheetOutline, type Outline } from './geometry';
 import { lineRuns } from './spans';
@@ -68,8 +68,8 @@ export function MarkGlyph({ mark, custom, cx, cy, inked, ...paint }: { mark: Mar
               ? line[0].text || ' '
               : line.map((run, j) => {
                   // dy carries on to the next run, so each one moves by the change from the last
-                  const shift = baselineShift(mark, run.style);
-                  const dy = shift - (j ? baselineShift(mark, line[j - 1].style) : 0);
+                  const drop = (s: SpanStyle) => baselineShift(mark, s) - (s.rise ?? 0) * mark.size;
+                  const dy = drop(run.style) - (j ? drop(line[j - 1].style) : 0);
                   return (
                     <tspan
                       key={j}

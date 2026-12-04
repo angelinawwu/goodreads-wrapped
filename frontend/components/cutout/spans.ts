@@ -7,11 +7,11 @@ import type { Mark, SpanStyle, TextSpan } from './model';
  * then folds back into runs.
  */
 
-const KEYS = ['font', 'weight', 'italic', 'ink', 'scale'] as const;
+const KEYS = ['font', 'weight', 'italic', 'ink', 'scale', 'rise'] as const;
 
 const same = (a: SpanStyle, b: SpanStyle) => KEYS.every((k) => a[k] === b[k]);
 const isPlain = (s: SpanStyle) => KEYS.every((k) => s[k] === undefined);
-const baseOf = (m: Mark): Required<SpanStyle> => ({ font: m.font, weight: m.weight, italic: m.italic, ink: m.ink, scale: 1 });
+const baseOf = (m: Mark): Required<SpanStyle> => ({ font: m.font, weight: m.weight, italic: m.italic, ink: m.ink, scale: 1, rise: 0 });
 
 function perChar(len: number, spans: TextSpan[] | undefined): SpanStyle[] {
   const out = Array.from({ length: len }, (): SpanStyle => ({}));
@@ -54,7 +54,7 @@ export function rangeStyle(m: Mark, a: number, b: number): { [K in keyof SpanSty
     const vals = new Set(chars.map((c) => c[k] ?? base[k]));
     return vals.size === 1 ? ([...vals][0] as Required<SpanStyle>[K]) : null;
   };
-  return { font: pick('font'), weight: pick('weight'), italic: pick('italic'), ink: pick('ink'), scale: pick('scale') };
+  return { font: pick('font'), weight: pick('weight'), italic: pick('italic'), ink: pick('ink'), scale: pick('scale'), rise: pick('rise') };
 }
 
 /**

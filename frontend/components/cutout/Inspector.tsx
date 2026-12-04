@@ -429,7 +429,7 @@ function MarkInspector({ sheet, mark: m, customShapes, updateMark, starred, onTo
           {range ? (
             <WordStyle mark={m} a={range.a} b={range.b} onChange={(patch) => set({ spans: styleRange(m, range.a, range.b, patch) }, 'spans')} />
           ) : (
-            <div className={styles.hint}>Select words in the text above to give them their own font, weight, slant, size{m.mode === 'cut' ? '' : ' or ink'}.</div>
+            <div className={styles.hint}>Select words in the text above to give them their own font, weight, slant, size, baseline{m.mode === 'cut' ? '' : ' or ink'}.</div>
           )}
         </Section>
       )}
@@ -533,6 +533,15 @@ function WordStyle({ mark: m, a, b, onChange }: { mark: Mark; a: number; b: numb
         step={1}
         format={(v) => (st.scale === null ? 'Mixed' : `${Math.round(v)}`)}
         onChange={(size) => onChange({ scale: Math.round((size / m.size) * 1000) / 1000 })}
+      />
+      <Slider
+        label="Baseline"
+        value={(st.rise ?? 0) * m.size}
+        min={-Math.round(m.size)}
+        max={Math.round(m.size)}
+        step={1}
+        format={(v) => (st.rise === null ? 'Mixed' : v > 0 ? `↑ ${Math.round(v)}` : v < 0 ? `↓ ${Math.round(-v)}` : 'On the line')}
+        onChange={(v) => onChange({ rise: Math.round((v / m.size) * 1000) / 1000 })}
       />
       {m.mode !== 'cut' && <InkColor value={st.ink ?? m.ink} inks={INKS} onChange={(ink) => onChange({ ink })} />}
     </div>

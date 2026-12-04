@@ -18,6 +18,8 @@ export type SpanStyle = {
   ink?: string;
   /** Size as a multiple of the mark's, so it follows the mark when it's resized. Lines keep the mark's height. */
   scale?: number;
+  /** Baseline shift as a multiple of the mark's size, up is positive. Lines keep their place. */
+  rise?: number;
 };
 /** A styled run of a text mark, over characters [start, end) of its text. */
 export type TextSpan = SpanStyle & { start: number; end: number };
