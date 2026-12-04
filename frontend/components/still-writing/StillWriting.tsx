@@ -24,6 +24,12 @@ import styles from './still-writing.module.css';
  * scaled down to the viewport, so grain, deckle, relief and shadows keep the
  * Studio's proportions instead of coarsening on small screens.
  *
+ * The scale-down is CSS `zoom`, not a transform. WebKit (every iPhone
+ * browser) renders SVG filters at their size before a transform, so a
+ * scaled-down 1080 canvas ran the relief filters over ~8× the pixels it
+ * showed, holding the card off screen for seconds. Zoom lays it out at its
+ * on-screen size, so filters run at the display's own resolution.
+ *
  * The slip is the one live piece: it's drawn the same way, but rides in CSS
  * px on top so its physics and the email form follow the pointer directly.
  */
@@ -216,7 +222,7 @@ function SlipRig({ sheet, layer, slip, f, size, children }: { sheet: Sheet; laye
     >
       <div className={styles.handle} aria-hidden onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={onUp} />
       <div ref={liftRef} className={styles.lift}>
-        <div className={styles.paper} style={{ width: sheet.w, height: sheet.h, transform: `scale(${1 / f})` }}>
+        <div className={styles.paper} style={{ width: sheet.w, height: sheet.h, zoom: 1 / f }}>
           <SheetView sheet={lifted} custom={CUSTOM} layer={layer} />
         </div>
         {children}
@@ -287,7 +293,7 @@ export default function StillWriting() {
     <main ref={rootRef} className={`${styles.root} ${fontVariables}`} style={{ background: scene?.background }}>
       <h1 className="sr-only">Goodreads Wrapped 2026 is still being written…</h1>
       {scene && size && (
-        <div className={styles.canvas} style={{ width: scene.cw, height: scene.ch, transform: `scale(${1 / scene.f})` }}>
+        <div className={styles.canvas} style={{ width: scene.cw, height: scene.ch, zoom: 1 / scene.f }}>
           {scene.sheets.map((s, i) => s.id !== 'sw-slip' && <SheetView key={s.id} sheet={s} custom={CUSTOM} layer={i} />)}
         </div>
       )}
