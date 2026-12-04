@@ -30,7 +30,8 @@ import { REFLOW, type Mark, type Reflow, type Screen, type Sheet } from './model
  *      The screen's turn setting can force every collage to turn, or none.
  * 5. Size comes from presence, not from the artboard: the work covers the
  *    same share of the device's area as it covered of the design's, but
- *    never runs closer to an edge than FILL allows. A headline that spanned
+ *    never runs closer to an edge than FILL allows. A frame on the ground
+ *    counts as the edge, so type stays clear of its rules. A headline that spanned
  *    a laptop grows on a phone instead of shrinking to the phone's width.
  * 6. If a block of type on the ground is what stops it growing, the type is
  *    broken into balanced lines again (more on a narrow device, fewer on a
@@ -315,6 +316,20 @@ export function adaptScreen(screen: Screen, W: number, H: number, viewport = W):
   // Sheets are listed back to front: anything loose behind solid ground is out of sight
   const buried = screen.sheets.map((_, i) => !ground[i] && screen.sheets.some((g, j) => j > i && ground[j] && !g.hidden && g.opacity >= 1));
   const flips = W0 !== H0 && W !== H && W0 > H0 !== W > H;
+  // A frame pressed or cut into the ground marks the room the work lives in. Frames keep their
+  // distance from each edge (scaled by fit), so the room on the device is the device less that margin.
+  const margin = { x: 0, y: 0 };
+  screen.sheets.forEach((s, i) => {
+    if (!ground[i] || s.hidden) return;
+    for (const m of s.marks) {
+      if (m.hidden || m.type !== 'shape' || !covers(m.w, m.h, m.rotation, s.w, s.h)) continue;
+      const c = toParent({ x: m.x, y: m.y }, s);
+      margin.x = Math.max(margin.x, Math.min(c.x - m.w / 2, W0 - c.x - m.w / 2));
+      margin.y = Math.max(margin.y, Math.min(c.y - m.h / 2, H0 - c.y - m.h / 2));
+    }
+  });
+  const roomW = W - 2 * margin.x * fit;
+  const roomH = H - 2 * margin.y * fit;
 
   /** One full layout pass for a given set of line breaks. */
   const plan = (wraps: Wraps) => {
@@ -346,8 +361,8 @@ export function adaptScreen(screen: Screen, W: number, H: number, viewport = W):
       const share = Math.max(PRESENCE_MIN, (width(clipped) * height(clipped)) / (W0 * H0));
       const grow = Math.max(W / W0, H / H0);
       const fits = (a: { w: number; h: number }) => ({
-        w: (FILL * W) / a.w,
-        h: (FILL * H) / a.h,
+        w: (FILL * roomW) / a.w,
+        h: (FILL * roomH) / a.h,
         area: Math.min(grow, Math.sqrt((share * W * H) / (a.w * a.h))),
       });
       const scaleFor = (a: { w: number; h: number }) => {
@@ -370,13 +385,13 @@ export function adaptScreen(screen: Screen, W: number, H: number, viewport = W):
         const small = Math.min(...c.members.map((i) => ps[i].small ?? Infinity));
         // Only loose paper, like a slip or a card; type on the ground keeps its place in the design's scale
         if (c === main || c.sheets < c.members.length || !Number.isFinite(small)) return 1;
-        const room = Math.min((SIDE_FILL * W) / (width(c.box) * k), (SIDE_FILL * H) / (height(c.box) * k));
+        const room = Math.min((SIDE_FILL * roomW) / (width(c.box) * k), (SIDE_FILL * roomH) / (height(c.box) * k));
         return Math.max(1, Math.min(legible / (small * k), room));
       });
       if (boost.some((b) => b > 1)) {
         const grown = arrange(ps, flow, designed, useTurn && opts.turn !== 'keep' ? opts.turn : false, short0, boost);
         // Only while there's room: the main group never shrinks to make way
-        if (Math.min((FILL * W) / grown.w, (FILL * H) / grown.h) >= k) pick = grown;
+        if (Math.min((FILL * roomW) / grown.w, (FILL * roomH) / grown.h) >= k) pick = grown;
       }
 
       // As designed, keep the work's lean off-center, as far as the device allows
