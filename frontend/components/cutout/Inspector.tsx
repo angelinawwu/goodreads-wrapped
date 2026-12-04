@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Scissors, Stamp, Type, Shapes } from 'lucide-react';
-import { ARTBOARDS, EDGE_PRESETS, type ArtboardId, INKS, TEXT_STYLES, textStyleOf, type CustomShape, type Edge, type Mark, type MarkMode, type SpanStyle, type Screen, type Selection, type Sheet } from './model';
+import { ARTBOARDS, EDGE_PRESETS, REFLOW, type ArtboardId, type Reflow, INKS, TEXT_STYLES, textStyleOf, type CustomShape, type Edge, type Mark, type MarkMode, type SpanStyle, type Screen, type Selection, type Sheet } from './model';
 import { findShape } from './shapes';
 import { ShapeLibrary } from './ShapeLibrary';
 import { FONTS } from './fonts';
@@ -121,6 +121,7 @@ function ScreenInspector({ screen, updateScreen, preview, onPreview, tween }: Pr
         </div>
       </Section>
       {screen.between && tween && <ProgressSection screen={screen} tween={tween} />}
+      <ReflowSection screen={screen} updateScreen={updateScreen} previewing={!!preview} />
       <Section title="Table">
         <ColorField value={screen.background} onChange={(background) => updateScreen({ background }, 'screen-bg')} />
       </Section>
@@ -130,6 +131,42 @@ function ScreenInspector({ screen, updateScreen, preview, onPreview, tween }: Pr
         Cutouts live on sheets: select one, then add a <b>shape</b> or <b>text</b>.
       </div>
     </>
+  );
+}
+
+/** How the screen lays itself out again on the devices it wasn't drawn for. */
+function ReflowSection({ screen, updateScreen, previewing }: Pick<Props, 'screen' | 'updateScreen'> & { previewing: boolean }) {
+  const r: Reflow = { ...REFLOW, ...screen.reflow };
+  const set = (patch: Partial<Reflow>, key: string) => updateScreen({ reflow: { ...screen.reflow, ...patch } }, key);
+  return (
+    <Section title="Reflow">
+      <div className={styles.stack}>
+        <div className={styles.label}>When the device turns</div>
+        <Segmented<Reflow['turn']>
+          value={r.turn}
+          onChange={(turn) => set({ turn }, 'reflow-turn')}
+          options={[
+            { value: 'auto', label: 'Auto', title: 'Rearrange groups; turn layered collages, keep stacks and rows of paper as drawn' },
+            { value: 'keep', label: 'Keep', title: 'Hold the layout as drawn and shrink it to fit' },
+            { value: 'arrange', label: 'Rearrange', title: 'Stacked groups sit side by side (and back); each keeps its own shape' },
+            { value: 'turn', label: 'Turn', title: 'Rearrange, and lay every collage on its side too; type stays upright' },
+          ]}
+        />
+        <Slider label="Size" value={r.size} min={0.5} max={1.5} step={0.05} format={pct} onChange={(size) => set({ size }, 'reflow-size')} />
+        <div className={styles.label}>Line breaks</div>
+        <Segmented<'auto' | 'fixed'>
+          value={r.rewrap ? 'auto' : 'fixed'}
+          onChange={(v) => set({ rewrap: v === 'auto' }, 'reflow-rewrap')}
+          options={[
+            { value: 'auto', label: 'Rebreak', title: 'Break headlines into more lines on narrow devices, fewer on short ones' },
+            { value: 'fixed', label: 'As set', title: 'Keep the line breaks you typed' },
+          ]}
+        />
+        <div className={styles.hint}>
+          {previewing ? 'Changes here reshape this preview and every other device.' : 'Pick another device above to preview. The design size is never reflowed.'}
+        </div>
+      </div>
+    </Section>
   );
 }
 
