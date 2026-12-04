@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+/**
+ * Keeps the app in step with what's saved in Cutout Studio.
+ *
+ *   node scripts/sync-designs.mjs           Mirror the Home screen out of designs/cutout-studio.json
+ *                                           into designs/home.json, which the home page imports.
+ *   node scripts/sync-designs.mjs --commit  Also commit any changed design files, on their own,
+ *                                           as "Save the latest Cutout Studio designs".
+ *
+ * Runs before `npm run dev` and `npm run build`, and from the git hooks in
+ * .githooks (after every commit, and before every push), so whatever was last
+ * saved in the Studio is what ships. Never fails the command it runs under:
+ * if something is off it says so and steps aside.
+ */
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const FRONTEND = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const STUDIO = path.join(FRONTEND, 'designs', 'cutout-studio.json');
+const HOME = path.join(FRONTEND, 'designs', 'home.json');
+const MESSAGE = 'Save the latest Cutout Studio designs';
+// Set on the commit this script makes, so the post-commit hook doesn't run it again
+const GUARD = 'CUTOUT_SYNC_RUNNING';
+
+const log = (msg) => console.log(`[sync-designs] ${msg}`);
+
+/** Writes the Studio's Home screen to home.json, formatted the way /api/cutout writes it. */
+function mirrorHome() {
+  let doc;
+  try {
+    doc = JSON.parse(readFileSync(STUDIO, 'utf8'));
+  } catch (err) {
+    log(`skipped: couldn't read ${path.relative(FRONTEND, STUDIO)} (${err.message})`);
+    return;
+  }
+  const home = Array.isArray(doc?.screens) && doc.screens.find((s) => s?.id === 'home');
+  if (!home) return;
+  const text = JSON.stringify(home, null, 2) + '\n';
+  const current = existsSync(HOME) ? readFileSync(HOME, 'utf8') : '';
+  if (text === current) return;
+  writeFileSync(HOME, text);
+  log('updated designs/home.json from the Studio');
+}
+
+/** Runs git from `cwd` (the repo root, once known), returning its output. */
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+/** Commits changed design files by themselves, leaving anything else staged untouched. */
+function commitDesigns() {
+  if (process.env[GUARD]) return;
+  let root;
+  try {
+    root = git(FRONTEND, 'rev-parse', '--show-toplevel').trim();
+  } catch {
+    return; // Not a git checkout (a deploy, say)
+  }
+  // Mid-merge, rebase or cherry-pick: committing now would tangle with it
+  for (const state of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply']) {
+    if (existsSync(path.resolve(root, git(root, 'rev-parse', '--git-path', state).trim()))) return;
+  }
+  try {
+    git(root, 'symbolic-ref', '-q', 'HEAD');
+  } catch {
+    return; // Detached HEAD
+  }
+
+  const files = [STUDIO, HOME].map((f) => path.relative(root, f));
+  const changed = git(root, 'status', '--porcelain', '--', ...files)
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => ({ code: line.slice(0, 2), file: line.slice(3) }));
+  if (!changed.length) return;
+  if (changed.some(({ code }) => code.includes('U') || code === 'AA' || code === 'DD')) {
+    log('skipped: design files have unresolved conflicts');
+    return;
+  }
+  const paths = changed.map(({ file }) => file);
+  execFileSync('git', ['add', '--', ...paths], { cwd: root });
+  execFileSync('git', ['commit', '--quiet', '-m', MESSAGE, '--only', '--', ...paths], {
+    cwd: root,
+    stdio: 'inherit',
+    env: { ...process.env, [GUARD]: '1' },
+  });
+  log(`committed ${paths.join(', ')}`);
+}
+
+try {
+  mirrorHome();
+  if (process.argv.includes('--commit')) commitDesigns();
+} catch (err) {
+  log(`skipped: ${err.message}`);
+}
