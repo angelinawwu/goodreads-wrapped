@@ -1,16 +1,24 @@
 'use client';
 
+import { useState } from 'react';
 import { Scissors, Stamp, Type, Shapes } from 'lucide-react';
-import { ARTBOARDS, EDGE_PRESETS, INKS, TEXT_STYLES, textStyleOf, type CustomShape, type Edge, type Mark, type MarkMode, type Screen, type Selection, type Sheet } from './model';
+import { ARTBOARDS, EDGE_PRESETS, REFLOW, type ArtboardId, type Reflow, INKS, TEXT_STYLES, textStyleOf, type CustomShape, type Edge, type Mark, type MarkMode, type SpanStyle, type Screen, type Selection, type Sheet } from './model';
 import { findShape } from './shapes';
 import { ShapeLibrary } from './ShapeLibrary';
 import { FONTS } from './fonts';
+import { rangeStyle, respan, styleRange } from './spans';
 import { ColorField, InkColor, TextStyleList, NumberField, PaperColor, Section, Segmented, Slider, TexturePicker } from './Controls';
+import type { Neighbors } from './tween';
 import styles from './cutout.module.css';
 
 type Props = {
   screen: Screen;
+  /** The device the canvas previews; null is the design size */
+  preview: ArtboardId | null;
+  onPreview: (id: ArtboardId | null) => void;
   selection: Selection;
+  /** How many pieces are selected; past one, edits reach every one of the same kind */
+  count: number;
   customShapes: CustomShape[];
   updateScreen: (patch: Partial<Screen>, key: string) => void;
   updateSheet: (id: string, patch: Partial<Sheet>, key: string) => void;
@@ -20,6 +28,15 @@ type Props = {
   starred: string[];
   onToggleStar: (id: string) => void;
   onImportSvg: () => void;
+  /** Set when the screen is an in-between: its key screens, and the edits that blend from them. */
+  tween: Tween | null;
+};
+
+type Tween = Neighbors & {
+  setProgress: (t: number, key?: string) => void;
+  setTiming: (id: string, t: number | null, key?: string) => void;
+  unlink: (id: string) => void;
+  blendAll: () => void;
 };
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -31,13 +48,46 @@ export function Inspector(props: Props) {
   const { screen, selection } = props;
   const sheet = selection && screen.sheets.find((s) => s.id === selection.sheet);
   const mark = sheet && selection?.mark ? sheet.marks.find((m) => m.id === selection.mark) : undefined;
-  if (mark && sheet) return <MarkInspector {...props} sheet={sheet} mark={mark} />;
-  if (sheet) return <SheetInspector {...props} sheet={sheet} />;
-  return <ScreenInspector {...props} />;
+  const body = mark && sheet ? <MarkInspector {...props} sheet={sheet} mark={mark} /> : sheet ? <SheetInspector {...props} sheet={sheet} /> : null;
+  if (!body) return <ScreenInspector {...props} />;
+  if (props.count < 2) return body;
+  return (
+    <>
+      <div className={styles.groupNote}>
+        <b>{props.count} selected</b> · changes here apply to every {mark ? (mark.type === 'text' ? 'text cutout' : 'shape cutout') : 'sheet'} in the selection
+      </div>
+      {body}
+    </>
+  );
 }
 
-function ScreenInspector({ screen, updateScreen }: Props) {
-  const preset = Object.entries(ARTBOARDS).find(([, a]) => a.width === screen.width && a.height === screen.height)?.[0] ?? 'story';
+/** Where an in-between sits on the way from one key screen to the next. Scrubbing it re-blends the sheets that follow it. */
+function ProgressSection({ screen, tween }: { screen: Screen; tween: Tween }) {
+  return (
+    <Section
+      title="In-between"
+      action={
+        <button type="button" className={styles.textButton} onClick={tween.blendAll} title="Bring in every sheet from the key screens, and re-blend the ones already here">
+          Blend all
+        </button>
+      }
+    >
+      <div className={styles.stack}>
+        <div className={styles.tweenKeys}>
+          <span data-side="before">{tween.before?.name ?? 'No key before'}</span>
+          <span>→</span>
+          <span data-side="after">{tween.after?.name ?? 'No key after'}</span>
+        </div>
+        <Slider label="Progress" value={screen.between!.t} min={0} max={1} format={pct} onChange={(t) => tween.setProgress(t, 'tween-t')} />
+        <div className={styles.hint}>Scrubbing re-blends every sheet that follows the frame, replacing hand edits to them.</div>
+      </div>
+    </Section>
+  );
+}
+
+function ScreenInspector({ screen, updateScreen, preview, onPreview, tween }: Props) {
+  // The screen is designed once, at its own size; the other devices are previews of how it adapts
+  const design = (Object.keys(ARTBOARDS) as ArtboardId[]).find((id) => ARTBOARDS[id].width === screen.width && ARTBOARDS[id].height === screen.height);
   return (
     <>
       <Section title="Screen">
@@ -45,20 +95,33 @@ function ScreenInspector({ screen, updateScreen }: Props) {
           <input className={styles.input} value={screen.name} onChange={(e) => updateScreen({ name: e.target.value }, 'screen-name')} aria-label="Screen name" />
           <select
             className={styles.select}
-            value={preset}
+            value={preview ?? design ?? ''}
             onChange={(e) => {
-              const a = ARTBOARDS[e.target.value as keyof typeof ARTBOARDS];
-              updateScreen({ width: a.width, height: a.height }, 'screen-size');
+              const id = e.target.value as ArtboardId | '';
+              onPreview(id && id !== design ? id : null);
             }}
+            aria-label="Preview on device"
+            title="Preview how this screen adapts to each device"
           >
-            {Object.entries(ARTBOARDS).map(([id, a]) => (
-              <option key={id} value={id}>
-                {a.label} · {a.width}×{a.height}
+            {!design && (
+              <option value="">
+                Design · {screen.width}×{screen.height}
               </option>
-            ))}
+            )}
+            {(Object.keys(ARTBOARDS) as ArtboardId[]).map((id) => {
+              const a = ARTBOARDS[id];
+              return (
+                <option key={id} value={id}>
+                  {a.label} · {a.width}×{a.height}
+                  {id === design ? ' · design' : ''}
+                </option>
+              );
+            })}
           </select>
         </div>
       </Section>
+      {screen.between && tween && <ProgressSection screen={screen} tween={tween} />}
+      <ReflowSection screen={screen} updateScreen={updateScreen} previewing={!!preview} />
       <Section title="Table">
         <ColorField value={screen.background} onChange={(background) => updateScreen({ background }, 'screen-bg')} />
       </Section>
@@ -71,10 +134,87 @@ function ScreenInspector({ screen, updateScreen }: Props) {
   );
 }
 
-function SheetInspector({ sheet: s, customShapes, updateSheet, addShape, addText, starred, onToggleStar, onImportSvg }: Props & { sheet: Sheet }) {
+/** How the screen lays itself out again on the devices it wasn't drawn for. */
+function ReflowSection({ screen, updateScreen, previewing }: Pick<Props, 'screen' | 'updateScreen'> & { previewing: boolean }) {
+  const r: Reflow = { ...REFLOW, ...screen.reflow };
+  const set = (patch: Partial<Reflow>, key: string) => updateScreen({ reflow: { ...screen.reflow, ...patch } }, key);
+  return (
+    <Section title="Reflow">
+      <div className={styles.stack}>
+        <div className={styles.label}>When the device turns</div>
+        <Segmented<Reflow['turn']>
+          value={r.turn}
+          onChange={(turn) => set({ turn }, 'reflow-turn')}
+          options={[
+            { value: 'auto', label: 'Auto', title: 'Rearrange groups; turn layered collages, keep stacks and rows of paper as drawn' },
+            { value: 'keep', label: 'Keep', title: 'Hold the layout as drawn and shrink it to fit' },
+            { value: 'arrange', label: 'Rearrange', title: 'Stacked groups sit side by side (and back); each keeps its own shape' },
+            { value: 'turn', label: 'Turn', title: 'Rearrange, and lay every collage on its side too; type stays upright' },
+          ]}
+        />
+        <Slider label="Size" value={r.size} min={0.5} max={1.5} step={0.05} format={pct} onChange={(size) => set({ size }, 'reflow-size')} />
+        <div className={styles.label}>Line breaks</div>
+        <Segmented<'auto' | 'fixed'>
+          value={r.rewrap ? 'auto' : 'fixed'}
+          onChange={(v) => set({ rewrap: v === 'auto' }, 'reflow-rewrap')}
+          options={[
+            { value: 'auto', label: 'Rebreak', title: 'Break headlines into more lines on narrow devices, fewer on short ones' },
+            { value: 'fixed', label: 'As set', title: 'Keep the line breaks you typed' },
+          ]}
+        />
+        <div className={styles.hint}>
+          {previewing ? 'Changes here reshape this preview and every other device.' : 'Pick another device above to preview. The design size is never reflowed.'}
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+/** A linked sheet's timing: it can follow the frame, or lead, lag, or hold at either end. */
+function TimingSection({ sheet: s, screen, tween }: { sheet: Sheet; screen: Screen; tween: Tween }) {
+  const link = s.link!;
+  const frame = screen.between?.t ?? 0.5;
+  const own = link.t !== null;
+  const ends = [link.before && tween.before?.name, link.after && tween.after?.name].filter(Boolean).join(' → ');
+  return (
+    <Section
+      title="Timing"
+      action={
+        <span className={styles.row} style={{ flex: 'none', gap: 10 }}>
+          {own && (
+            <button type="button" className={styles.textButton} onClick={() => tween.setTiming(s.id, null)} title={`Go back to the frame's ${pct(frame)}`}>
+              Follow frame
+            </button>
+          )}
+          <button type="button" className={styles.textButton} onClick={() => tween.unlink(s.id)} title="Keep this sheet as it is and stop blending it">
+            Unlink
+          </button>
+        </span>
+      }
+    >
+      <div className={styles.stack}>
+        <Slider
+          label="Timing"
+          value={link.t ?? frame}
+          min={0}
+          max={1}
+          format={(v) => (link.t === null ? `${pct(v)} · frame` : v === 0 ? 'holds before' : v === 1 ? 'holds after' : pct(v))}
+          onChange={(t) => tween.setTiming(s.id, t, `${s.id}-timing`)}
+        />
+        <div className={styles.hint}>
+          Blended from {ends || 'a sheet that’s gone'}. Set its own timing to lead or lag the frame.
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+function SheetInspector(props: Props & { sheet: Sheet }) {
+  const { sheet: s, customShapes, updateSheet, addShape, addText, starred, onToggleStar, onImportSvg, screen, tween } = props;
   const set = (patch: Partial<Sheet>, field: string) => updateSheet(s.id, patch, `${s.id}-${field}`);
   return (
     <>
+      {s.link && screen.between && tween && <TimingSection sheet={s} screen={screen} tween={tween} />}
       <Section title="Sheet">
         <div className={styles.stack}>
           <div className={styles.row}>
@@ -186,6 +326,9 @@ function SheetInspector({ sheet: s, customShapes, updateSheet, addShape, addText
 function MarkInspector({ sheet, mark: m, customShapes, updateMark, starred, onToggleStar, onImportSvg }: Props & { sheet: Sheet; mark: Mark }) {
   const set = (patch: Partial<Mark>, field: string) => updateMark(sheet.id, m.id, patch, `${m.id}-${field}`);
   const font = FONTS.find((f) => f.id === m.font) ?? FONTS[0];
+  // The words picked in the text field; the whole text is what the Type controls are for
+  const [picked, setPicked] = useState<{ id: string; a: number; b: number } | null>(null);
+  const range = picked?.id === m.id && picked.b <= m.text.length && picked.b > picked.a && picked.b - picked.a < m.text.length ? picked : null;
 
   const setMode = (mode: MarkMode) => {
     // A blind deboss carries no ink; printing from a blind deboss needs some back
@@ -263,7 +406,8 @@ function MarkInspector({ sheet, mark: m, customShapes, updateMark, starred, onTo
               className={styles.textarea}
               value={m.text}
               rows={Math.min(5, m.text.split('\n').length + 1)}
-              onChange={(e) => set({ text: e.target.value, name: e.target.value.split('\n')[0].slice(0, 18) || 'Text' }, 'text')}
+              onChange={(e) => set({ text: e.target.value, spans: respan(m.text, e.target.value, m.spans), name: e.target.value.split('\n')[0].slice(0, 18) || 'Text' }, 'text')}
+              onSelect={(e) => setPicked({ id: m.id, a: e.currentTarget.selectionStart, b: e.currentTarget.selectionEnd })}
               aria-label="Text"
             />
             <div className={styles.row}>
@@ -308,6 +452,25 @@ function MarkInspector({ sheet, mark: m, customShapes, updateMark, starred, onTo
         </Section>
       )}
 
+      {m.type === 'text' && (
+        <Section
+          title="Words"
+          action={
+            m.spans?.length ? (
+              <button type="button" className={styles.textButton} onClick={() => set({ spans: undefined }, 'spans')} title="Set every word in the text's own style again">
+                Clear
+              </button>
+            ) : undefined
+          }
+        >
+          {range ? (
+            <WordStyle mark={m} a={range.a} b={range.b} onChange={(patch) => set({ spans: styleRange(m, range.a, range.b, patch) }, 'spans')} />
+          ) : (
+            <div className={styles.hint}>Select words in the text above to give them their own font, weight, slant, size, baseline, tracking{m.mode === 'cut' ? '' : ' or ink'}.</div>
+          )}
+        </Section>
+      )}
+
       {m.type === 'shape' && (
         <Section title="Line">
           <div className={styles.stack}>
@@ -340,5 +503,93 @@ function MarkInspector({ sheet, mark: m, customShapes, updateMark, starred, onTo
         </Section>
       )}
     </>
+  );
+}
+
+/** Style for a run of words inside a text mark. Mixed values show blank until one is picked. */
+function WordStyle({ mark: m, a, b, onChange }: { mark: Mark; a: number; b: number; onChange: (patch: SpanStyle) => void }) {
+  const st = rangeStyle(m, a, b);
+  const font = FONTS.find((f) => f.id === st.font);
+  const words = m.text.slice(a, b).replace(/\s+/g, ' ').trim();
+  return (
+    <div className={styles.stack}>
+      <div className={styles.label} title={words}>
+        “{words.length > 32 ? words.slice(0, 31) + '…' : words}”
+      </div>
+      <div className={styles.row}>
+        <select
+          className={styles.select}
+          value={st.font ?? ''}
+          onChange={(e) => {
+            const next = FONTS.find((f) => f.id === e.target.value)!;
+            const w = st.weight ?? m.weight;
+            const weight = (next.weights as readonly number[]).includes(w) ? w : next.weights.reduce((x, y) => (Math.abs(y - w) < Math.abs(x - w) ? y : x));
+            onChange({ font: next.id, weight });
+          }}
+          aria-label="Font of the selected words"
+        >
+          {!st.font && (
+            <option value="" disabled>
+              Mixed
+            </option>
+          )}
+          {FONTS.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+        <select
+          className={styles.select}
+          value={st.weight ?? ''}
+          onChange={(e) => onChange({ weight: +e.target.value })}
+          disabled={!font || font.weights.length < 2}
+          aria-label="Weight of the selected words"
+        >
+          {st.weight === null && <option value="">Mixed</option>}
+          {(font?.weights ?? (st.weight === null ? [] : [st.weight])).map((w) => (
+            <option key={w} value={w}>
+              {w}
+            </option>
+          ))}
+        </select>
+      </div>
+      <Segmented
+        value={st.italic === null ? 'mixed' : st.italic ? 'italic' : 'roman'}
+        onChange={(v) => onChange({ italic: v === 'italic' })}
+        options={[
+          { value: 'roman', label: 'Roman' },
+          { value: 'italic', label: <i>Italic</i> },
+        ]}
+      />
+      <Slider
+        label="Size"
+        value={m.size * (st.scale ?? 1)}
+        min={4}
+        max={900}
+        step={1}
+        format={(v) => (st.scale === null ? 'Mixed' : `${Math.round(v)}`)}
+        onChange={(size) => onChange({ scale: Math.round((size / m.size) * 1000) / 1000 })}
+      />
+      <Slider
+        label="Baseline"
+        value={(st.rise ?? 0) * m.size}
+        min={-Math.round(m.size)}
+        max={Math.round(m.size)}
+        step={1}
+        format={(v) => (st.rise === null ? 'Mixed' : v > 0 ? `↑ ${Math.round(v)}` : v < 0 ? `↓ ${Math.round(-v)}` : 'On the line')}
+        onChange={(v) => onChange({ rise: Math.round((v / m.size) * 1000) / 1000 })}
+      />
+      <Slider
+        label="Tracking"
+        value={st.tracking ?? m.tracking}
+        min={-0.12}
+        max={0.4}
+        step={0.005}
+        format={(v) => (st.tracking === null ? 'Mixed' : `${(v * 1000).toFixed(0)}`)}
+        onChange={(tracking) => onChange({ tracking })}
+      />
+      {m.mode !== 'cut' && <InkColor value={st.ink ?? m.ink} inks={INKS} onChange={(ink) => onChange({ ink })} />}
+    </div>
   );
 }

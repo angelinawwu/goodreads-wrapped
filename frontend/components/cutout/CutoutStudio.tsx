@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
-import { FileJson, FolderOpen, Maximize, Redo2, Scissors, Shapes, Square, Type, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileJson, FolderOpen, Ghost, Maximize, Redo2, Route, Scissors, Shapes, Square, Type, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   cloneMark,
   cloneSheet,
@@ -13,8 +13,10 @@ import {
   isDoc,
   normalizeDoc,
   sampleDoc,
+  ARTBOARDS,
   SWATCHES,
   uid,
+  type ArtboardId,
   type CustomShape,
   type Doc,
   type Mark,
@@ -27,7 +29,9 @@ import { findShape, loadLibrary, parseSvgShape } from './shapes';
 import { ShapeLibrary } from './ShapeLibrary';
 import { frostMask, frostRadius, hitTest, markSize, markWorldFrame, rotate, setFontRoot, toLocal, toParent, type Frame, type Pt } from './geometry';
 import { SheetView } from './SheetView';
-import { LayersPanel } from './LayersPanel';
+import { adaptScreen } from './adapt';
+import { blendAll, makeBetween, neighborsOf, pairSheets, placePair, progressAt, reblend, sourcesOf, type Neighbors, type Side } from './tween';
+import { LayersPanel, type SelectMode } from './LayersPanel';
 import { Inspector } from './Inspector';
 import { Segmented, TextStyleList } from './Controls';
 import { FONTS, fontVariables } from './fonts';
@@ -43,13 +47,37 @@ const PAPER_CYCLE = SWATCHES.flatMap((g) => g.colors.map((c) => c.hex));
 
 type Gesture =
   | { kind: 'pan'; id: number; client: Pt; pan: Pt }
-  | { kind: 'move'; id: number; key: string; start: Pt; sel: NonNullable<Selection>; orig: Sheet | Mark; moved: boolean }
+  /** sel is the piece under the pointer, which snaps; items is everything that travels with it. collapse: a click without a drag narrows the selection to sel. */
+  | { kind: 'move'; id: number; key: string; start: Pt; sel: NonNullable<Selection>; orig: Sheet | Mark; items: { sel: NonNullable<Selection>; orig: Sheet | Mark }[]; moved: boolean; collapse: boolean }
   | { kind: 'resize'; id: number; key: string; sel: NonNullable<Selection>; orig: Sheet | Mark; hx: number; hy: number }
   | { kind: 'rotate'; id: number; key: string; sel: NonNullable<Selection>; orig: Sheet | Mark; center: Pt; angle0: number };
 
 type Item = { frame: Frame; w: number; h: number; sheet: Sheet; mark?: Mark; parent: Frame };
+type Pick = NonNullable<Selection>;
 
 const ORIGIN: Frame = { x: 0, y: 0, rotation: 0 };
+
+const samePick = (a: Pick, b: Pick) => a.sheet === b.sheet && a.mark === b.mark;
+/** One string per pick, so a sheet and a mark never collide. */
+const pickKey = (sheet: string, mark?: string) => (mark ? `${sheet}/${mark}` : sheet);
+
+/**
+ * Sheets whose cutouts a click should reach. Alone, a picked sheet opens up
+ * so its cutouts can be grabbed; in a group, picked sheets stay whole so the
+ * group can be dragged from anywhere on them.
+ */
+const focusOf = (picks: Pick[]) => (picks.length === 1 ? [picks[0].sheet] : picks.filter((p) => p.mark).map((p) => p.sheet));
+
+/** An edit made to one of several picks, as it lands on another: positions shift by the same amount, names and text stay their own. */
+function spreadPatch<T extends { x: number; y: number }>(patch: Partial<T>, from: T, to: T): Partial<T> {
+  const out = { ...patch } as Partial<T> & { name?: string; text?: string; spans?: unknown };
+  delete out.name;
+  delete out.text;
+  delete out.spans;
+  if (patch.x !== undefined) out.x = to.x + patch.x - from.x;
+  if (patch.y !== undefined) out.y = to.y + patch.y - from.y;
+  return out;
+}
 
 function itemOf(screen: Screen | undefined, sel: Selection): Item | null {
   if (!screen || !sel) return null;
@@ -174,54 +202,99 @@ export default function CutoutStudio() {
     };
   }, [setActive]);
 
-  const saveToDisk = useCallback(async () => {
+  /** The browser copy. Synchronous, so it's the one save that always lands, even as the tab closes. */
+  const saveToBrowser = useCallback(() => {
     const d = docRef.current;
-    const ref = diskRef.current;
-    if (!d || !ref.writable) return;
-    const body = bodyOf(d, activeRef.current);
-    if (body !== ref.body) {
-      try {
-        const res = await fetch('/api/cutout', {
-          method: 'PUT',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ ...d, active: activeRef.current, savedAt: Date.now() }),
-        });
-        if (!res.ok) throw new Error(String(res.status));
-        ref.body = body;
-      } catch {
-        setDisk((s) => ({ ...s, error: true }));
-        return;
-      }
+    if (!d) return '';
+    const payload = JSON.stringify({ ...d, active: activeRef.current, savedAt: Date.now() });
+    try {
+      localStorage.setItem(STORAGE_KEY, payload);
+    } catch {}
+    return payload;
+  }, []);
+
+  // One disk write at a time, so an older copy can never land after a newer one.
+  // A save asked for mid-write runs once that write is done; a failed one tries again shortly.
+  const inFlight = useRef<Promise<void> | null>(null);
+  const queued = useRef(false);
+  const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const saveToDisk = useCallback((): Promise<void> => {
+    if (inFlight.current) {
+      queued.current = true;
+      return inFlight.current;
     }
-    setDisk((s) => ({ ...s, saved: d, error: false }));
+    const once = async () => {
+      const d = docRef.current;
+      const ref = diskRef.current;
+      if (!d || !ref.writable) return;
+      const body = bodyOf(d, activeRef.current);
+      if (body !== ref.body) {
+        try {
+          const res = await fetch('/api/cutout', {
+            method: 'PUT',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ ...d, active: activeRef.current, savedAt: Date.now() }),
+          });
+          if (!res.ok) throw new Error(String(res.status));
+          ref.body = body;
+        } catch {
+          setDisk((s) => ({ ...s, error: true }));
+          clearTimeout(retry.current);
+          retry.current = setTimeout(() => void saveToDisk(), 3000);
+          return;
+        }
+      }
+      clearTimeout(retry.current);
+      setDisk((s) => ({ ...s, saved: d, error: false }));
+    };
+    inFlight.current = (async () => {
+      do {
+        queued.current = false;
+        await once();
+      } while (queued.current);
+    })().finally(() => {
+      inFlight.current = null;
+    });
+    return inFlight.current;
   }, []);
 
   useEffect(() => {
     if (!doc) return;
-    const local = setTimeout(() => {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...doc, active, savedAt: Date.now() }));
-      } catch {}
-    }, 300);
+    const local = setTimeout(saveToBrowser, 300);
     const file = setTimeout(saveToDisk, 700);
     return () => {
       clearTimeout(local);
       clearTimeout(file);
     };
-  }, [doc, active, saveToDisk]);
+  }, [doc, active, saveToBrowser, saveToDisk]);
 
-  // Closing the tab mid-debounce: hand the last edit to the server on the way out
+  useEffect(() => () => clearTimeout(retry.current), []);
+
+  // Leaving mid-debounce. Switching away: save as usual, the page is still alive to finish it.
+  // Closing: the browser copy always lands; a beacon carries it to disk too, but beacons are capped
+  // at 64 KB, so a bigger document waits in the browser and the next visit writes it out (newest wins on load).
   useEffect(() => {
-    const flush = () => {
+    const hidden = () => {
+      if (document.visibilityState !== 'hidden') return;
+      saveToBrowser();
+      void saveToDisk();
+    };
+    const closing = () => {
+      const payload = saveToBrowser();
       const d = docRef.current;
       const ref = diskRef.current;
-      if (!d || !ref.writable || bodyOf(d, activeRef.current) === ref.body) return;
-      const payload = JSON.stringify({ ...d, active: activeRef.current, savedAt: Date.now() });
-      navigator.sendBeacon('/api/cutout', new Blob([payload], { type: 'application/json' }));
+      if (!d || !payload || !ref.writable || bodyOf(d, activeRef.current) === ref.body) return;
+      const blob = new Blob([payload], { type: 'application/json' });
+      if (blob.size < 60_000) navigator.sendBeacon('/api/cutout', blob);
     };
-    window.addEventListener('pagehide', flush);
-    return () => window.removeEventListener('pagehide', flush);
-  }, []);
+    document.addEventListener('visibilitychange', hidden);
+    window.addEventListener('pagehide', closing);
+    return () => {
+      document.removeEventListener('visibilitychange', hidden);
+      window.removeEventListener('pagehide', closing);
+    };
+  }, [saveToBrowser, saveToDisk]);
 
   /**
    * Every edit goes through here. Edits sharing a key (one drag, one slider
@@ -294,22 +367,94 @@ export default function CutoutStudio() {
   );
 
   const screen = doc?.screens.find((s) => s.id === active);
+
+  // Which device the canvas shows; null is the screen's own design size. A view setting, never saved.
+  const [preview, setPreview] = useState<ArtboardId | null>(null);
+  const shown = useMemo(() => {
+    const a = preview && ARTBOARDS[preview];
+    return screen && a ? adaptScreen(screen, a.width, a.height) : screen;
+  }, [screen, preview]);
+  // Laid out for another device, the canvas is a read-only preview
+  const previewing = shown !== screen;
+
+  // An in-between's key screens, as stored and as laid out for the device being previewed
+  const screens = doc?.screens;
+  const keys = useMemo<Neighbors | null>(() => (screens && screen?.between ? neighborsOf(screens, screen.id) : null), [screens, screen]);
+  const ghosts = useMemo<Neighbors | null>(() => {
+    const a = preview && ARTBOARDS[preview];
+    const fitTo = (sc?: Screen) => (sc && a ? adaptScreen(sc, a.width, a.height) : sc);
+    return keys && { before: fitTo(keys.before), after: fitTo(keys.after) };
+  }, [keys, preview]);
+  // Onion skin: the key screens' paper ghosted over the canvas, and outlines with each linked sheet's path. A view setting, never saved.
+  const [onion, setOnion] = useState({ before: false, after: false, paths: true });
   const customShapes = doc?.customShapes;
   const custom = useMemo(() => customShapes ?? [], [customShapes]);
 
   /* ----------------------------------------------------------- selection -- */
 
-  const [rawSelection, setSelectionState] = useState<Selection>(null);
+  // Everything picked, in the order it was picked. The last one is the primary:
+  // it carries the handles, fills the inspector, and anchors snapping.
+  const [rawPicks, setPicksState] = useState<Pick[]>([]);
   const [hover, setHover] = useState<Selection>(null);
+  const picksRef = useRef<Pick[]>([]);
   const selectionRef = useRef<Selection>(null);
   // Written through, so commands chained in one handler see the new selection
-  const setSelection = useCallback((sel: Selection) => {
-    selectionRef.current = sel;
-    setSelectionState(sel);
+  const setPicks = useCallback((list: Pick[]) => {
+    // Picking something to edit goes back to the design size, where edits land
+    if (list.length) setPreview(null);
+    picksRef.current = list;
+    selectionRef.current = list.at(-1) ?? null;
+    setPicksState(list);
+  }, []);
+  const setSelection = useCallback((sel: Selection) => setPicks(sel ? [sel] : []), [setPicks]);
+
+  /** ⇧/⌘-click: add to the selection, or take back out what's already in it. */
+  const togglePick = useCallback(
+    (sel: Pick) => {
+      const cur = picksRef.current;
+      if (cur.some((p) => samePick(p, sel))) return setPicks(cur.filter((p) => !samePick(p, sel)));
+      // Never hold a sheet together with its own cutouts, or a drag would move them twice
+      setPicks([...cur.filter((p) => (sel.mark ? !(p.sheet === sel.sheet && !p.mark) : p.sheet !== sel.sheet)), sel]);
+    },
+    [setPicks],
+  );
+
+  // Where a ⇧-click range in the layers panel starts: the row last clicked without ⇧
+  const anchorRef = useRef<Pick | null>(null);
+  const selectFromLayers = useCallback(
+    (sel: Pick, mode: SelectMode) => {
+      const sc = docRef.current?.screens.find((s) => s.id === activeRef.current);
+      const cur = picksRef.current;
+      const anchor = anchorRef.current && cur.some((p) => samePick(p, anchorRef.current!)) ? anchorRef.current : cur.at(-1);
+      // A range runs along one list: the screen's sheets, or the cutouts on one sheet
+      const sameList = anchor && sc && !anchor.mark === !sel.mark && (!sel.mark || anchor.sheet === sel.sheet);
+      if (mode === 'range' && sameList) {
+        const ids = sel.mark ? sc.sheets.find((s) => s.id === sel.sheet)!.marks.map((m) => m.id) : sc.sheets.map((s) => s.id);
+        const a = ids.indexOf(anchor.mark ?? anchor.sheet);
+        const b = ids.indexOf(sel.mark ?? sel.sheet);
+        if (a >= 0 && b >= 0) {
+          const run = ids.slice(Math.min(a, b), Math.max(a, b) + 1).map((id) => (sel.mark ? { sheet: sel.sheet, mark: id } : { sheet: id }));
+          // The anchor stays put, so the next ⇧-click redraws the range from it; the clicked row is the one being edited
+          setPicks([...run.filter((p) => !samePick(p, sel)), sel]);
+          anchorRef.current = anchor;
+          return;
+        }
+      }
+      anchorRef.current = sel;
+      if (mode === 'replace') setSelection(sel);
+      else togglePick(sel);
+    },
+    [setPicks, setSelection, togglePick],
+  );
+
+  /** The picks that still exist: undo or a screen switch can remove what was selected. */
+  const livePicks = useCallback(() => {
+    const sc = docRef.current?.screens.find((s) => s.id === activeRef.current);
+    return picksRef.current.filter((p) => itemOf(sc, p));
   }, []);
 
-  // Undo or a screen switch can remove what was selected; treat that as no selection
-  const selection = rawSelection && itemOf(screen, rawSelection) ? rawSelection : null;
+  const picks = rawPicks.filter((p) => itemOf(screen, p));
+  const selection = picks.at(-1) ?? null;
 
   /* ---------------------------------------------------------------- view -- */
 
@@ -321,10 +466,15 @@ export default function CutoutStudio() {
   const autoFit = useRef(true);
   const [clip, setClip] = useState(true);
 
+  const frameSize = useRef({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    if (shown) frameSize.current = { width: shown.width, height: shown.height };
+  }, [shown]);
+
   const fit = useCallback(() => {
     const el = canvasRef.current;
-    const sc = docRef.current?.screens.find((s) => s.id === activeRef.current);
-    if (!el || !sc) return;
+    const sc = frameSize.current;
+    if (!el || !sc.width) return;
     const r = el.getBoundingClientRect();
     const zoom = Math.min((r.width - 96) / sc.width, (r.height - 110) / sc.height);
     setView({ zoom, x: (r.width - sc.width * zoom) / 2, y: (r.height - sc.height * zoom) / 2 + 8 });
@@ -335,7 +485,7 @@ export default function CutoutStudio() {
   const hasScreen = !!screen;
   useLayoutEffect(() => {
     if (hasScreen) fit();
-  }, [active, screen?.width, screen?.height, fit, hasScreen]);
+  }, [active, shown?.width, shown?.height, fit, hasScreen]);
 
   useEffect(() => {
     const el = canvasRef.current;
@@ -485,58 +635,163 @@ export default function CutoutStudio() {
 
   /* ------------------------------------------------------- edit commands -- */
 
+  /** One edit across several picks, as a single undo step. */
+  const mapPicks = useCallback(
+    (list: Pick[], onSheet: (s: Sheet) => Sheet, onMark: (m: Mark, s: Sheet) => Mark, key?: string) => {
+      const keys = new Set(list.map((p) => pickKey(p.sheet, p.mark)));
+      mapScreen(
+        (sc) => ({
+          ...sc,
+          sheets: sc.sheets.map((s) => {
+            const next = keys.has(s.id) ? onSheet(s) : s;
+            if (!s.marks.some((m) => keys.has(pickKey(s.id, m.id)))) return next;
+            return { ...next, marks: next.marks.map((m) => (keys.has(pickKey(s.id, m.id)) ? onMark(m, s) : m)) };
+          }),
+        }),
+        key,
+      );
+    },
+    [mapScreen],
+  );
+
   const removeSelection = useCallback(() => {
-    const sel = selectionRef.current;
+    const list = livePicks();
+    const sel = list.at(-1);
     if (!sel) return;
-    if (sel.mark) mapSheet(sel.sheet, (s) => ({ ...s, marks: s.marks.filter((m) => m.id !== sel.mark) }));
-    else mapScreen((sc) => ({ ...sc, sheets: sc.sheets.filter((s) => s.id !== sel.sheet) }));
-    setSelection(sel.mark ? { sheet: sel.sheet } : null);
-  }, [setSelection, mapScreen, mapSheet]);
+    const gone = new Set(list.map((p) => pickKey(p.sheet, p.mark)));
+    mapScreen((sc) => ({
+      ...sc,
+      sheets: sc.sheets
+        .filter((s) => !gone.has(s.id))
+        .map((s) => (s.marks.some((m) => gone.has(pickKey(s.id, m.id))) ? { ...s, marks: s.marks.filter((m) => !gone.has(pickKey(s.id, m.id))) } : s)),
+    }));
+    setSelection(sel.mark && !gone.has(sel.sheet) ? { sheet: sel.sheet } : null);
+  }, [livePicks, setSelection, mapScreen]);
 
-  const duplicateSelection = useCallback((): Selection => {
-    const sel = selectionRef.current;
-    const item = itemOf(docRef.current?.screens.find((s) => s.id === activeRef.current), sel);
-    if (!sel || !item) return null;
-    if (item.mark) {
-      const copy = cloneMark(item.mark);
-      mapSheet(sel.sheet, (s) => {
-        const marks = [...s.marks];
-        marks.splice(marks.findIndex((m) => m.id === sel.mark) + 1, 0, copy);
-        return { ...s, marks };
-      });
-      const next = { sheet: sel.sheet, mark: copy.id };
-      setSelection(next);
-      return next;
+  /** Copies every pick just above its original and selects the copies, in the same order. */
+  const duplicateSelection = useCallback((): Pick[] => {
+    const sc0 = docRef.current?.screens.find((s) => s.id === activeRef.current);
+    const list = livePicks();
+    if (!list.length) return [];
+    const copies = new Map<string, Sheet | Mark>();
+    for (const p of list) {
+      const item = itemOf(sc0, p)!;
+      copies.set(pickKey(p.sheet, p.mark), item.mark ? cloneMark(item.mark) : cloneSheet(item.sheet));
     }
-    const copy = cloneSheet(item.sheet);
-    mapScreen((sc) => {
-      const sheets = [...sc.sheets];
-      sheets.splice(sheets.findIndex((s) => s.id === sel.sheet) + 1, 0, copy);
-      return { ...sc, sheets };
+    mapScreen((sc) => ({
+      ...sc,
+      sheets: sc.sheets.flatMap((s) => {
+        const marks = s.marks.flatMap((m) => {
+          const c = copies.get(pickKey(s.id, m.id));
+          return c ? [m, c as Mark] : [m];
+        });
+        const next = marks.length !== s.marks.length ? { ...s, marks } : s;
+        const c = copies.get(s.id);
+        return c ? [next, c as Sheet] : [next];
+      }),
+    }));
+    const next = list.map((p) => {
+      const id = copies.get(pickKey(p.sheet, p.mark))!.id;
+      return p.mark ? { sheet: p.sheet, mark: id } : { sheet: id };
     });
-    const next = { sheet: copy.id };
-    setSelection(next);
+    setPicks(next);
     return next;
-  }, [setSelection, mapScreen, mapSheet]);
+  }, [livePicks, setPicks, mapScreen]);
 
-  /** Moves the selection through its stack. dir: ±1 one step, ±Infinity to the end. */
+  // What ⌘C last took. Lives outside the doc so it survives switching screens, and undo leaves it alone.
+  // `screen` is where the sheets came from and `sheet` where the marks did, to tell a paste on top of the originals.
+  const clipboard = useRef<{ sheets: Sheet[]; marks: Mark[]; screen: string; sheet: string | null; pastes: number } | null>(null);
+
+  const copySelection = useCallback(() => {
+    const sc = docRef.current?.screens.find((s) => s.id === activeRef.current);
+    const items = livePicks().map((p) => itemOf(sc, p)!);
+    if (!items.length) return false;
+    const marks = items.filter((it) => it.mark);
+    clipboard.current = {
+      sheets: items.filter((it) => !it.mark).map((it) => structuredClone(it.sheet)),
+      marks: marks.map((it) => structuredClone(it.mark!)),
+      screen: activeRef.current,
+      sheet: marks[0]?.sheet.id ?? null,
+      pastes: 0,
+    };
+    return true;
+  }, [livePicks]);
+
+  /** Pastes into the active screen. Elsewhere it lands where the original sat; on top of the original it steps down and right. */
+  const paste = useCallback(() => {
+    const clip = clipboard.current;
+    const sc = docRef.current?.screens.find((s) => s.id === activeRef.current);
+    if (!clip || !sc) return;
+    // Sheets go above the selected sheet; cutouts onto it
+    const above = sc.sheets.findIndex((s) => s.id === selectionRef.current?.sheet);
+    let target: Sheet | undefined;
+    if (clip.marks.length) {
+      target = targetSheet();
+      if (!target) {
+        addSheet();
+        target = targetSheet();
+      }
+      if (!target) return;
+    }
+    const dest = target;
+    const onOriginals = (!clip.sheets.length || sc.id === clip.screen) && (!clip.marks.length || dest?.id === clip.sheet);
+    const n = onOriginals ? ++clip.pastes : 0;
+    const marks = clip.marks.map((m) => ({ ...m, id: uid('m'), x: m.x + 16 * n, y: m.y + 16 * n }));
+    const sheets = clip.sheets.map((s): Sheet => ({ ...cloneSheet(s), name: s.name, x: s.x + 24 * n, y: s.y + 24 * n }));
+    mapScreen((s) => {
+      const next = dest ? s.sheets.map((x) => (x.id === dest.id ? { ...x, marks: [...x.marks, ...marks] } : x)) : [...s.sheets];
+      next.splice(above >= 0 && above < next.length ? above + 1 : next.length, 0, ...sheets);
+      return { ...s, sheets: next };
+    });
+    setPicks([...sheets.map((s) => ({ sheet: s.id })), ...marks.map((m) => ({ sheet: dest!.id, mark: m.id }))]);
+  }, [addSheet, mapScreen, setPicks, targetSheet]);
+
+  /** Moves the selection through its stack, keeping picked pieces in their order. dir: ±1 one step, ±Infinity to the end. */
   const restack = useCallback(
     (dir: number) => {
-      const sel = selectionRef.current;
-      if (!sel) return;
-      const move = <T extends { id: string }>(list: T[], id: string) => {
-        const i = list.findIndex((x) => x.id === id);
-        if (i < 0) return list;
-        const j = Math.max(0, Math.min(list.length - 1, Number.isFinite(dir) ? i + dir : dir > 0 ? list.length - 1 : 0));
-        if (i === j) return list;
-        const next = [...list];
-        next.splice(j, 0, ...next.splice(i, 1));
+      const list = livePicks();
+      if (!list.length) return;
+      const move = <T extends { id: string }>(arr: T[], ids: Set<string>) => {
+        if (!arr.some((x) => ids.has(x.id))) return arr;
+        if (!Number.isFinite(dir)) {
+          const picked = arr.filter((x) => ids.has(x.id));
+          const rest = arr.filter((x) => !ids.has(x.id));
+          return dir > 0 ? [...rest, ...picked] : [...picked, ...rest];
+        }
+        // Each pick swaps with its neighbor, leading edge first, so a run moves together and stops at the end
+        const next = [...arr];
+        const order = dir > 0 ? [...next.keys()].reverse() : [...next.keys()];
+        for (const i of order) {
+          const j = i + dir;
+          if (!ids.has(next[i].id) || j < 0 || j >= next.length || ids.has(next[j].id)) continue;
+          [next[i], next[j]] = [next[j], next[i]];
+        }
         return next;
       };
-      if (sel.mark) mapSheet(sel.sheet, (s) => ({ ...s, marks: move(s.marks, sel.mark!) }));
-      else mapScreen((sc) => ({ ...sc, sheets: move(sc.sheets, sel.sheet) }));
+      const sheetIds = new Set(list.filter((p) => !p.mark).map((p) => p.sheet));
+      const markIds = new Map<string, Set<string>>();
+      for (const p of list) if (p.mark) markIds.set(p.sheet, (markIds.get(p.sheet) ?? new Set()).add(p.mark));
+      mapScreen((sc) => ({
+        ...sc,
+        sheets: move(sc.sheets, sheetIds).map((s) => (markIds.has(s.id) ? { ...s, marks: move(s.marks, markIds.get(s.id)!) } : s)),
+      }));
     },
-    [mapScreen, mapSheet],
+    [livePicks, mapScreen],
+  );
+
+  /** Shifts every pick by d, measured along the screen: a mark on a turned sheet still goes where d points. */
+  const nudgePicks = useCallback(
+    (list: Pick[], d: Pt, key?: string) =>
+      mapPicks(
+        list,
+        (s) => ({ ...s, x: s.x + d.x, y: s.y + d.y }),
+        (m, s) => {
+          const ld = rotate(d, -s.rotation);
+          return { ...m, x: m.x + ld.x, y: m.y + ld.y };
+        },
+        key,
+      ),
+    [mapPicks],
   );
 
   const patchItem = useCallback(
@@ -565,20 +820,45 @@ export default function CutoutStudio() {
     if (gesture.current || !screen) return; // ignore a second finger mid-gesture
     canvasRef.current!.focus({ preventScroll: true });
     canvasRef.current!.setPointerCapture(e.pointerId);
-    if (e.button === 1 || spaceRef.current) return beginPan(e);
+    if (e.button === 1 || spaceRef.current || previewing) return beginPan(e);
     if (e.button !== 0) return;
 
     const p = toArtboard(e.clientX, e.clientY);
-    let hit = hitTest(screen, p, selectionRef.current, custom);
+    const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+    let hit = hitTest(screen, p, focusOf(livePicks()), custom);
     if (!hit) {
-      setSelection(null);
+      if (!additive) setSelection(null);
       return beginPan(e);
     }
-    setSelection(hit);
-    if (e.altKey) hit = duplicateSelection() ?? hit;
-    const item = itemOf(docRef.current!.screens.find((s) => s.id === activeRef.current), hit);
+    const already = livePicks().some((q) => samePick(q, hit!));
+    if (additive) {
+      togglePick(hit);
+      // Taking something out of the selection leaves nothing under the pointer to drag
+      if (already) return;
+    } else if (!already) setSelection(hit);
+    if (e.altKey) {
+      const at = livePicks().findIndex((q) => samePick(q, hit!));
+      hit = duplicateSelection()[at] ?? hit;
+    }
+    const sc = docRef.current!.screens.find((s) => s.id === activeRef.current);
+    const item = itemOf(sc, hit);
     if (!item) return;
-    gesture.current = { kind: 'move', id: e.pointerId, key: 'g:' + uid(), start: p, sel: hit, orig: item.mark ?? item.sheet, moved: false };
+    const items = livePicks().flatMap((q) => {
+      const it = itemOf(sc, q)!;
+      // Locked paper stays put even when it's part of the selection
+      return it.mark || !it.sheet.locked ? [{ sel: q, orig: it.mark ?? it.sheet }] : [];
+    });
+    gesture.current = {
+      kind: 'move',
+      id: e.pointerId,
+      key: 'g:' + uid(),
+      start: p,
+      sel: hit,
+      orig: item.mark ?? item.sheet,
+      items,
+      moved: false,
+      collapse: already && !additive && !e.altKey && picksRef.current.length > 1,
+    };
   };
 
   const startHandle = (e: React.PointerEvent, kind: 'resize' | 'rotate', hx = 0, hy = 0) => {
@@ -601,8 +881,8 @@ export default function CutoutStudio() {
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const g = gesture.current;
     if (!g) {
-      if (screen && e.pointerType === 'mouse' && !spaceRef.current) {
-        const h = hitTest(screen, toArtboard(e.clientX, e.clientY), selectionRef.current, custom);
+      if (screen && !previewing && e.pointerType === 'mouse' && !spaceRef.current) {
+        const h = hitTest(screen, toArtboard(e.clientX, e.clientY), focusOf(picksRef.current), custom);
         if (h?.sheet !== hover?.sheet || h?.mark !== hover?.mark) setHover(h);
       }
       return;
@@ -648,7 +928,24 @@ export default function CutoutStudio() {
         lines.push(g.sel.mark ? [toParent({ x: -spanY, y: 0 }, parent), toParent({ x: spanY, y: 0 }, parent)] : [{ x: 0, y: cy }, { x: spanY, y: cy }]);
       }
       setGuides(lines);
-      patchItem(g.sel, { x: Math.round(x), y: Math.round(y) }, g.key);
+      if (g.items.length < 2) return patchItem(g.sel, { x: Math.round(x), y: Math.round(y) }, g.key);
+      // The rest of the selection follows the piece under the pointer, snap included
+      let snap = { x: x - (g.orig.x + ld.x), y: y - (g.orig.y + ld.y) };
+      if (g.sel.mark) snap = rotate(snap, sheet.rotation);
+      const D = { x: d.x + snap.x, y: d.y + snap.y };
+      const to = new Map(
+        g.items.map(({ sel, orig }) => {
+          const turn = sel.mark ? (screen.sheets.find((s) => s.id === sel.sheet)?.rotation ?? 0) : 0;
+          const md = sel.mark ? rotate(D, -turn) : D;
+          return [pickKey(sel.sheet, sel.mark), { x: Math.round(orig.x + md.x), y: Math.round(orig.y + md.y) }];
+        }),
+      );
+      mapPicks(
+        g.items.map((i) => i.sel),
+        (s) => ({ ...s, ...to.get(s.id) }),
+        (m, s) => ({ ...m, ...to.get(pickKey(s.id, m.id)) }),
+        g.key,
+      );
       return;
     }
 
@@ -695,7 +992,10 @@ export default function CutoutStudio() {
   };
 
   const endGesture = (e: React.PointerEvent) => {
-    if (gesture.current?.id !== e.pointerId) return;
+    const g = gesture.current;
+    if (g?.id !== e.pointerId) return;
+    // A click (not a drag) on one piece of a group picks just that piece
+    if (g.kind === 'move' && g.collapse && !g.moved) setSelection(g.sel);
     gesture.current = null;
     setPanning(false);
     setGuides([]);
@@ -751,6 +1051,29 @@ export default function CutoutStudio() {
         e.preventDefault();
         return void duplicateSelection();
       }
+      // Only claim ⌘C/⌘X when something is selected, so copying page text still works
+      if (mod && (k === 'c' || k === 'x') && sel) {
+        e.preventDefault();
+        if (copySelection() && k === 'x') {
+          // Nothing is left to sit on top of, so the first paste goes back exactly where it was cut from
+          clipboard.current!.pastes = -1;
+          removeSelection();
+        }
+        return;
+      }
+      if (mod && k === 'v' && clipboard.current) {
+        e.preventDefault();
+        return paste();
+      }
+      if (mod && k === 'a') {
+        // Everything at the level you're working at: the cutouts on the sheet, or every sheet
+        e.preventDefault();
+        const sc = docRef.current?.screens.find((s) => s.id === activeRef.current);
+        if (!sc) return;
+        const sheet = sel?.mark ? sc.sheets.find((s) => s.id === sel.sheet) : undefined;
+        if (sheet) return setPicks(sheet.marks.filter((m) => !m.hidden).map((m) => ({ sheet: sheet.id, mark: m.id })));
+        return setPicks(sc.sheets.filter((s) => !s.hidden && !s.locked).map((s) => ({ sheet: s.id })));
+      }
       if (mod && (k === '0' || k === '1')) {
         e.preventDefault();
         return fit();
@@ -788,21 +1111,29 @@ export default function CutoutStudio() {
       }
       if (k.startsWith('arrow') && sel) {
         e.preventDefault();
-        const item = itemOf(docRef.current?.screens.find((s) => s.id === activeRef.current), sel);
-        if (!item) return;
         const n = e.shiftKey ? 10 : 1;
-        let d = { x: k === 'arrowleft' ? -n : k === 'arrowright' ? n : 0, y: k === 'arrowup' ? -n : k === 'arrowdown' ? n : 0 };
         // Arrows move along the screen, so a mark on a turned sheet still goes straight up
-        if (item.mark) d = rotate(d, -item.sheet.rotation);
-        const o = item.mark ?? item.sheet;
-        return patchItem(sel, { x: o.x + d.x, y: o.y + d.y }, 'nudge');
+        return nudgePicks(livePicks(), { x: k === 'arrowleft' ? -n : k === 'arrowright' ? n : 0, y: k === 'arrowup' ? -n : k === 'arrowdown' ? n : 0 }, 'nudge');
+      }
+      if (k === ',' || k === '.') {
+        // Flip through the screens like a flipbook, to see the motion the in-betweens sketch
+        const list = docRef.current?.screens ?? [];
+        const next = list[list.findIndex((s) => s.id === activeRef.current) + (k === '.' ? 1 : -1)];
+        if (next) {
+          setActive(next.id);
+          setSelection(null);
+        }
+        return;
       }
       if (k === 's') return addSheet();
       if (k === 't') return addText();
       if (k === 'c') return addShape('circle');
       if (k === 'h' && sel) {
+        // The whole selection follows the primary, so a mixed one comes out all one way
         const item = itemOf(docRef.current?.screens.find((s) => s.id === activeRef.current), sel);
-        if (item) patchItem(sel, { hidden: !(item.mark ?? item.sheet).hidden });
+        if (!item) return;
+        const hidden = !(item.mark ?? item.sheet).hidden;
+        mapPicks(livePicks(), (s) => ({ ...s, hidden }), (m) => ({ ...m, hidden }));
       }
     };
     const up = (e: KeyboardEvent) => {
@@ -817,7 +1148,7 @@ export default function CutoutStudio() {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [setSelection, addShape, addSheet, addText, duplicateSelection, fit, patchItem, redo, removeSelection, restack, saveToDisk, undo, zoomAt]);
+  }, [setActive, setSelection, setPicks, livePicks, mapPicks, nudgePicks, addShape, addSheet, addText, copySelection, duplicateSelection, fit, paste, redo, removeSelection, restack, saveToDisk, undo, zoomAt]);
 
   useEffect(() => {
     if (!menu) return;
@@ -848,6 +1179,7 @@ export default function CutoutStudio() {
 
   const exportPng = async () => {
     const node = artboardRef.current;
+    const screen = shown;
     if (!node || !screen) return;
     setSelection(null);
     await document.fonts.ready;
@@ -955,16 +1287,83 @@ export default function CutoutStudio() {
       commit((d) => ({ ...d, screens: d.screens.filter((s) => s.id !== id) }));
       if (id === activeRef.current) setActive(d0.screens[i === 0 ? 1 : i - 1].id);
     },
+    onRenameScreen: (id: string, name: string) => commit((d) => ({ ...d, screens: d.screens.map((s) => (s.id === id ? { ...s, name } : s)) })),
+    /** A new in-between just below this screen, blended from the key screens either side. */
+    onInsertBetween: (id: string) => {
+      const d0 = docRef.current;
+      if (!d0) return;
+      const at = d0.screens.findIndex((s) => s.id === id) + 1;
+      const tween = makeBetween(d0.screens, at);
+      commit((d) => {
+        const list = [...d.screens];
+        list.splice(at, 0, tween);
+        return { ...d, screens: list };
+      });
+      setActive(tween.id);
+      setSelection(null);
+    },
+    /** Turns a key screen into an in-between where it stands, or back. Its sheets are left as they are. */
+    onToggleBetween: (id: string) =>
+      commit((d) => {
+        const i = d.screens.findIndex((s) => s.id === id);
+        const sc = d.screens[i];
+        const others = d.screens.filter((s) => s.id !== id);
+        const next: Screen = sc.between ? { ...sc, between: undefined } : { ...sc, between: { t: progressAt(others, i) } };
+        return { ...d, screens: d.screens.map((s) => (s.id === id ? next : s)) };
+      }),
+    onReorderScreens: (ids: string[]) =>
+      commit((d) => ({ ...d, screens: ids.map((id) => d.screens.find((s) => s.id === id)!) }), 'reorder-screens'),
+  };
+
+  /* ---------------------------------------------------------- in-betweens -- */
+
+  /** Edits the active in-between with its key screens in hand, as they are at the moment of the edit. */
+  const mapTween = useCallback(
+    (fn: (sc: Screen, n: Neighbors) => Screen, key?: string) =>
+      commit(
+        (d) => ({
+          ...d,
+          screens: d.screens.map((sc) => (sc.id === activeRef.current && sc.between ? fn(sc, neighborsOf(d.screens, sc.id)) : sc)),
+        }),
+        key,
+      ),
+    [commit],
+  );
+
+  const tweenOps = {
+    /** Brings a sheet from the key screens in (or re-sets it) as it is before, blended, or after, and selects it. */
+    bringIn: (k: number, side: Side) => {
+      let id = '';
+      mapTween((sc, n) => {
+        const r = placePair(sc, n, k, side);
+        id = r.id;
+        return r.screen;
+      });
+      if (id) setSelection({ sheet: id });
+    },
+    blendAll: () => mapTween(blendAll),
+    /** Scrubbing the frame's progress re-blends every linked sheet that follows it. */
+    setProgress: (t: number, key?: string) => mapTween((sc, n) => reblend({ ...sc, between: { t } }, n, (s) => s.link?.t == null), key),
+    /** A sheet's own timing, so it can lead or lag the frame; null follows the frame again. */
+    setTiming: (id: string, t: number | null, key?: string) =>
+      mapTween(
+        (sc, n) => reblend({ ...sc, sheets: sc.sheets.map((s) => (s.id === id && s.link ? { ...s, link: { ...s.link, t } } : s)) }, n, (s) => s.id === id),
+        key,
+      ),
+    unlink: (id: string) => mapTween((sc) => ({ ...sc, sheets: sc.sheets.map((s) => (s.id === id ? { ...s, link: undefined } : s)) })),
   };
 
   /* -------------------------------------------------------------- render -- */
 
   if (!doc || !screen) return <div className={`${styles.root} ${fontVariables}`} ref={rootRef} />;
 
-  const sel = itemOf(screen, selection);
-  const hov = hover && (hover.sheet !== selection?.sheet || hover.mark !== selection?.mark) ? itemOf(screen, hover) : null;
+  const group = picks.length > 1;
+  // Handles only make sense on one piece; a group shows an outline on each
+  const sel = group ? null : itemOf(screen, selection);
+  const outlined = group ? picks.map((p) => itemOf(screen, p)!) : [];
+  const hov = hover && !picks.some((p) => samePick(p, hover)) ? itemOf(screen, hover) : null;
   const toScreen = (p: Pt) => ({ x: view.x + p.x * view.zoom, y: view.y + p.y * view.zoom });
-  const corners = (it: Item) =>
+  const corners = (it: { frame: Frame; w: number; h: number }) =>
     [
       [-1, -1],
       [1, -1],
@@ -1077,10 +1476,13 @@ export default function CutoutStudio() {
       <LayersPanel
         screens={doc.screens}
         active={active}
-        selection={selection}
+        picks={picks}
         customShapes={custom}
         {...screenOps}
-        onSelect={setSelection}
+        tween={keys && { ...keys, pairs: pairSheets(keys), t: screen.between!.t }}
+        onBringIn={tweenOps.bringIn}
+        onBlendAll={tweenOps.blendAll}
+        onSelect={selectFromLayers}
         onReorderSheets={(ids) =>
           mapScreen((sc) => ({ ...sc, sheets: [...ids].reverse().map((id) => sc.sheets.find((s) => s.id === id)!) }), 'reorder')
         }
@@ -1103,10 +1505,11 @@ export default function CutoutStudio() {
         onPointerCancel={endGesture}
         onPointerLeave={() => setHover(null)}
         onDoubleClick={(e) => {
-          const hit = hitTest(screen, toArtboard(e.clientX, e.clientY), selectionRef.current, custom);
+          if (e.shiftKey || e.metaKey || e.ctrlKey) return;
+          const hit = hitTest(screen, toArtboard(e.clientX, e.clientY), focusOf(picksRef.current), custom);
           if (hit && !hit.mark) {
             // Double-click a sheet to reach the cutout under the pointer
-            const deeper = hitTest(screen, toArtboard(e.clientX, e.clientY), hit, custom);
+            const deeper = hitTest(screen, toArtboard(e.clientX, e.clientY), [hit.sheet], custom);
             if (deeper?.mark) setSelection(deeper);
           } else if (hit?.mark) {
             const m = screen.sheets.find((s) => s.id === hit.sheet)?.marks.find((x) => x.id === hit.mark);
@@ -1126,20 +1529,60 @@ export default function CutoutStudio() {
         }}
       >
         <div className={styles.world} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
-          <div ref={artboardRef} className={styles.artboard} data-clip={clip} style={{ width: screen.width, height: screen.height, background: screen.background }}>
-            {screen.sheets.map((s, i) => (
+          <div ref={artboardRef} className={styles.artboard} data-clip={clip} style={{ width: shown!.width, height: shown!.height, background: shown!.background }}>
+            {shown!.sheets.map((s, i) => (
               <SheetView key={s.id} sheet={s} custom={custom} layer={i} />
             ))}
           </div>
+          {ghosts &&
+            (['before', 'after'] as const).map((side) => {
+              const g = ghosts[side];
+              if (!g || !onion[side]) return null;
+              return (
+                <div key={side} className={styles.ghost} data-side={side} data-clip={clip} style={{ width: shown!.width, height: shown!.height }}>
+                  {g.sheets.map((s, i) => !s.locked && <SheetView key={s.id} sheet={s} custom={custom} layer={i} />)}
+                </div>
+              );
+            })}
         </div>
 
         <div className={`${styles.frameLabel} ${styles.mono}`} style={{ left: view.x, top: view.y, bottom: 'auto', transform: 'translateY(-100%)' }}>
-          {screen.name} · {screen.width}×{screen.height}
+          {screen.name} · {shown!.width}×{shown!.height}
+          {previewing && ` · ${ARTBOARDS[preview!].label} preview`}
         </div>
 
         <svg className={styles.overlay}>
+          {ghosts && onion.paths && (
+            <g>
+              {(['before', 'after'] as const).map((side) =>
+                ghosts[side]?.sheets
+                  .filter((s) => !s.locked && !s.hidden)
+                  .map((s) => (
+                    <polygon key={side + s.id} points={poly(corners({ frame: s, w: s.w, h: s.h }))} className={styles.ghostOutline} data-side={side} />
+                  )),
+              )}
+              {shown!.sheets.map((s) => {
+                if (!s.link || s.hidden) return null;
+                const src = sourcesOf(s, ghosts);
+                const at = toScreen(s);
+                const a = src.before && toScreen(src.before);
+                const b = src.after && toScreen(src.after);
+                return (
+                  <g key={s.id}>
+                    <polyline points={poly([a, at, b].filter((p): p is Pt => !!p))} className={styles.motionPath} />
+                    {a && <circle cx={a.x} cy={a.y} r={3.5} className={styles.motionEnd} data-side="before" />}
+                    {b && <circle cx={b.x} cy={b.y} r={3.5} className={styles.motionEnd} data-side="after" />}
+                    <circle cx={at.x} cy={at.y} r={2.5} className={styles.motionNow} />
+                  </g>
+                );
+              })}
+            </g>
+          )}
           {hov && <polygon points={poly(corners(hov))} fill="none" stroke="var(--ui-select)" strokeWidth={1} opacity={0.55} />}
           {sel?.mark && <polygon points={poly(corners({ ...sel, frame: sel.sheet, w: sel.sheet.w, h: sel.sheet.h }))} fill="none" stroke="var(--ui-select)" strokeWidth={1} strokeDasharray="3 4" opacity={0.5} />}
+          {outlined.map((it) => (
+            <polygon key={pickKey(it.sheet.id, it.mark?.id)} points={poly(corners(it))} fill="none" stroke="var(--ui-select)" strokeWidth={1.25} />
+          ))}
           {guides.map(([a, b], i) => {
             const A = toScreen(a);
             const B = toScreen(b);
@@ -1182,6 +1625,48 @@ export default function CutoutStudio() {
           })()}
         </svg>
 
+        {screen.between && keys && (
+          <div className={styles.tweenBar} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+            <button type="button" className={styles.tweenEnd} data-side="before" disabled={!keys.before} onClick={() => keys.before && screenOps.onScreen(keys.before.id)} title="Go to the key screen before (,)">
+              <ChevronLeft />
+              <span>{keys.before?.name ?? 'No key screen before'}</span>
+            </button>
+            <span className={`${styles.tweenAt} ${styles.mono}`} title="How far along this in-between is">
+              {Math.round(screen.between.t * 100)}%
+            </span>
+            <button type="button" className={styles.tweenEnd} data-side="after" disabled={!keys.after} onClick={() => keys.after && screenOps.onScreen(keys.after.id)} title="Go to the key screen after (.)">
+              <span>{keys.after?.name ?? 'No key screen after'}</span>
+              <ChevronRight />
+            </button>
+            <div className={styles.divider} />
+            {(['before', 'after'] as const).map((side) => (
+              <button
+                key={side}
+                type="button"
+                className={styles.tweenToggle}
+                data-side={side}
+                data-on={onion[side]}
+                disabled={!keys[side]}
+                aria-pressed={onion[side]}
+                onClick={() => setOnion((o) => ({ ...o, [side]: !o[side] }))}
+                title={`Ghost the ${side} screen's paper over this one`}
+              >
+                <Ghost /> {side === 'before' ? 'Before' : 'After'}
+              </button>
+            ))}
+            <button
+              type="button"
+              className={styles.tweenToggle}
+              data-on={onion.paths}
+              aria-pressed={onion.paths}
+              onClick={() => setOnion((o) => ({ ...o, paths: !o.paths }))}
+              title="Outline the key screens and show the path each linked sheet travels"
+            >
+              <Route /> Paths
+            </button>
+          </div>
+        )}
+
         {readout && (
           <div className={`${styles.readout} ${styles.mono}`} style={{ left: readout.x, top: readout.y }}>
             {readout.text}
@@ -1199,6 +1684,9 @@ export default function CutoutStudio() {
             <span className={styles.kbd}>↵</span> into sheet
           </span>
           <span>
+            <span className={styles.kbd}>⇧</span> click to add
+          </span>
+          <span>
             <span className={styles.kbd}>⌥</span> drag to copy
           </span>
           <span>
@@ -1208,6 +1696,10 @@ export default function CutoutStudio() {
           <span>
             <span className={styles.kbd}>space</span> pan
           </span>
+          <span>
+            <span className={styles.kbd}>,</span>
+            <span className={styles.kbd}>.</span> flip screens
+          </span>
         </div>
 
         {dropping && <div className={styles.dropHint}>Drop SVGs to add them as cutouts</div>}
@@ -1216,16 +1708,36 @@ export default function CutoutStudio() {
       <aside className={styles.right} data-panel>
         <Inspector
           screen={screen}
+          preview={preview}
+          onPreview={(id) => {
+            setSelection(null);
+            setPreview(id);
+          }}
           selection={selection}
+          count={picks.length}
           customShapes={custom}
           updateScreen={(patch, key) => mapScreen((s) => ({ ...s, ...patch }), key)}
-          updateSheet={(id, patch, key) => mapSheet(id, (s) => ({ ...s, ...patch }), key)}
-          updateMark={(sheetId, id, patch, key) => mapMark(sheetId, id, (m) => ({ ...m, ...patch }), key)}
+          // With several pieces picked, an edit in the inspector lands on all of the same kind
+          updateSheet={(id, patch, key) => {
+            const from = screen.sheets.find((s) => s.id === id)!;
+            mapPicks(
+              group ? picks.filter((p) => !p.mark) : [{ sheet: id }],
+              (s) => ({ ...s, ...(s.id === id ? patch : spreadPatch(patch, from, s)) }),
+              (m) => m,
+              key,
+            );
+          }}
+          updateMark={(sheetId, id, patch, key) => {
+            const from = screen.sheets.find((s) => s.id === sheetId)!.marks.find((m) => m.id === id)!;
+            const same = group ? picks.filter((p) => p.mark && itemOf(screen, p)!.mark!.type === from.type) : [{ sheet: sheetId, mark: id }];
+            mapPicks(same, (s) => s, (m) => ({ ...m, ...(m.id === id ? patch : spreadPatch(patch, from, m)) }), key);
+          }}
           addShape={(sheetId) => addShape('circle', sheetId)}
           addText={(sheetId) => addText(sheetId)}
           starred={doc.starred}
           onToggleStar={toggleStar}
           onImportSvg={() => svgInput.current?.click()}
+          tween={keys && { ...keys, ...tweenOps }}
         />
       </aside>
     </div>
@@ -1233,7 +1745,7 @@ export default function CutoutStudio() {
 }
 
 const SAVE_LABEL = {
-  saved: 'Saved to designs/cutout-studio.json',
+  saved: 'Saved',
   saving: 'Saving…',
   error: 'Couldn’t save · retry',
   browser: 'Saved in this browser',

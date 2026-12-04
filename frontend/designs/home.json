@@ -43,7 +43,7 @@
       "texture": "fine",
       "grain": 0.55,
       "grainScale": 1,
-      "thickness": 0.12,
+      "thickness": 0.15,
       "opacity": 1,
       "blur": 0.5,
       "edge": "clean",
@@ -78,8 +78,8 @@
           "tracking": 0,
           "leading": 1,
           "ink": "#1f1d1b",
-          "inkOpacity": 0,
-          "depth": 0.37
+          "inkOpacity": 0.09,
+          "depth": 0.45
         },
         {
           "id": "sw-headline",
@@ -104,9 +104,21 @@
           "leading": 1.02,
           "ink": "#1f1d1b",
           "inkOpacity": 0.9,
-          "depth": 0.5
+          "depth": 0.5,
+          "spans": [
+            {
+              "font": "avestrava",
+              "scale": 1.518,
+              "rise": -0.116,
+              "tracking": 0.01,
+              "start": 18,
+              "end": 22
+            }
+          ]
         }
-      ]
+      ],
+      "softness": 0.4,
+      "shadow": 1.77
     },
     {
       "id": "sw-slip",

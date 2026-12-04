@@ -10,6 +10,22 @@ import type { TextureId } from './textures';
 export type MarkMode = 'cut' | 'deboss' | 'print';
 export type Edge = 'clean' | 'deckle' | 'torn';
 
+/** What a run of characters inside a text mark sets differently from the mark. */
+export type SpanStyle = {
+  font?: string;
+  weight?: number;
+  italic?: boolean;
+  ink?: string;
+  /** Size as a multiple of the mark's, so it follows the mark when it's resized. Lines keep the mark's height. */
+  scale?: number;
+  /** Baseline shift as a multiple of the mark's size, up is positive. Lines keep their place. */
+  rise?: number;
+  /** Letter spacing in em of the run's own size, in place of the mark's */
+  tracking?: number;
+};
+/** A styled run of a text mark, over characters [start, end) of its text. */
+export type TextSpan = SpanStyle & { start: number; end: number };
+
 export type Mark = {
   id: string;
   name: string;
@@ -35,6 +51,8 @@ export type Mark = {
   size: number;
   tracking: number;
   leading: number;
+  /** Words styled apart from the rest; unset when the whole mark is one style */
+  spans?: TextSpan[];
   /** print + deboss */
   ink: string;
   inkOpacity: number;
@@ -82,6 +100,20 @@ export type Sheet = {
   lift?: number;
   /** How soft the shadow's edge is. 1 = default. */
   softness?: number;
+  /** On an in-between screen: the sheets in the key screens either side this one was blended from. */
+  link?: SheetLink;
+};
+
+/**
+ * Where an in-between sheet comes from: a sheet in the key screen before
+ * and/or after it, and how far along it is. Ids are kept fresh on every
+ * blend; if one goes missing the sheet is found again by name.
+ */
+export type SheetLink = {
+  before: string | null;
+  after: string | null;
+  /** 0 = as before, 1 = as after. null follows the screen's own progress. */
+  t: number | null;
 };
 
 export type Screen = {
@@ -91,7 +123,31 @@ export type Screen = {
   height: number;
   background: string;
   sheets: Sheet[];
+  /**
+   * Set on an in-between: a sketch of a moment in the motion from the
+   * nearest key screen above it in the list to the nearest one below.
+   * t is how far along, 0–1.
+   */
+  between?: { t: number };
+  /** How the screen lays out again on other devices. Missing keys fall back to REFLOW. */
+  reflow?: Partial<Reflow>;
 };
+
+export type Reflow = {
+  /**
+   * When the device turns the other way from the design: keep the layout as
+   * drawn, rearrange its groups side by side (or stacked) keeping each one's
+   * shape, or also turn every collage on its side. Auto rearranges and turns
+   * only layered collages, leaving stacks and rows of paper as drawn.
+   */
+  turn: 'auto' | 'keep' | 'arrange' | 'turn';
+  /** Multiplies how large the work is set on other devices. */
+  size: number;
+  /** Let lines of type on the ground break again to fit the device. */
+  rewrap: boolean;
+};
+
+export const REFLOW: Reflow = { turn: 'auto', size: 1, rewrap: true };
 
 /** An imported SVG: its joined path data plus the viewBox it was drawn in. */
 export type CustomShape = { id: string; label: string; d: string; vw: number; vh: number; ox: number; oy: number };
@@ -153,6 +209,8 @@ export const ARTBOARDS = {
   square: { label: 'Square 1:1', width: 1080, height: 1080 },
   desktop: { label: 'Desktop 16:10', width: 1440, height: 900 },
 } as const;
+
+export type ArtboardId = keyof typeof ARTBOARDS;
 
 /* ------------------------------------------------------------------------- */
 

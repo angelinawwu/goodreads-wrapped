@@ -53,7 +53,7 @@ const LABEL: Record<Status, string> = {
   error: caps ? 'HMM, TRY THAT AGAIN' : 'Hmm, try that again',
 };
 
-const measure = (text: string, size: number) => markSize({ ...HEAD, text, size });
+const measure = (text: string, size: number) => markSize({ ...HEAD, text, spans: undefined, size });
 
 /** The biggest headline that fits the box, and how its lines break. */
 function fitHeadline(width: number, height: number, narrow: boolean) {
@@ -99,8 +99,8 @@ function compose(W: number, H: number, label: string) {
   };
   const fitted: Record<string, Partial<Mark>> = {
     'sw-frame': { x: 0, y: 0, w: frameW, h: frameH },
-    'sw-headline': { text: lines.join('\n'), size, x: 0, y: -total / 2 + blockH / 2 },
-    'sw-label': { text: label, size: labelSize },
+    'sw-headline': { text: lines.join('\n'), spans: undefined, size, x: 0, y: -total / 2 + blockH / 2 },
+    'sw-label': { text: label, spans: undefined, size: labelSize },
   };
 
   const sheets: Sheet[] = TEMPLATE.sheets.map((s) => {

@@ -1,6 +1,7 @@
-import type { CustomShape, Mark, Screen, Selection, Sheet } from './model';
+import type { CustomShape, Mark, Screen, Selection, Sheet, SpanStyle } from './model';
 import { shapeAt, type ShapeDef, type Tone } from './shapes';
 import { fontCss } from './fonts';
+import { lineRuns, type Run } from './spans';
 
 export type Pt = { x: number; y: number };
 
@@ -41,6 +42,7 @@ export function setFontRoot(el: Element | null) {
   fontRoot = el;
   families.clear();
   measured.clear();
+  drops.clear();
 }
 
 function family(fontId: string) {
@@ -54,21 +56,56 @@ function family(fontId: string) {
   return hit || 'serif';
 }
 
-export function textLines(m: Mark) {
-  return m.text.split('\n');
+const fontString = (m: Mark, s: SpanStyle) =>
+  `${(s.italic ?? m.italic) ? 'italic ' : ''}${s.weight ?? m.weight} ${m.size * (s.scale ?? 1)}px ${family(s.font ?? m.font)}`;
+
+const drops = new Map<string, number>();
+
+/**
+ * SVG text here is set on its central baseline, so a run in a bigger size or
+ * another face would center on the line instead of sitting on it. This is
+ * how far down to move a run so its alphabetic baseline meets the mark's.
+ */
+export function baselineShift(m: Mark, s: SpanStyle): number {
+  if (typeof document === 'undefined') return 0;
+  const key = [fontString(m, {}), fontString(m, s)].join('|');
+  const hit = drops.get(key);
+  if (hit !== undefined) return hit;
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  const ctx = measureCtx!;
+  const drop = (font: string) => {
+    ctx.font = font;
+    const mt = ctx.measureText('x');
+    return (mt.fontBoundingBoxAscent - mt.fontBoundingBoxDescent) / 2;
+  };
+  const shift = drop(fontString(m, {})) - drop(fontString(m, s));
+  drops.set(key, shift);
+  return shift;
 }
 
 export function markSize(m: Mark): { w: number; h: number } {
   if (m.type === 'shape') return { w: m.w, h: m.h };
   if (typeof document === 'undefined') return { w: m.size * m.text.length * 0.6, h: m.size };
-  const key = [m.text, m.font, m.weight, m.italic, m.size, m.tracking, m.leading].join('|');
+  const key = [m.text, m.font, m.weight, m.italic, m.size, m.tracking, m.leading, JSON.stringify(m.spans ?? null)].join('|');
   const hit = measured.get(key);
   if (hit) return hit;
   measureCtx ??= document.createElement('canvas').getContext('2d');
   const ctx = measureCtx!;
-  ctx.font = `${m.italic ? 'italic ' : ''}${m.weight} ${m.size}px ${family(m.font)}`;
-  const lines = textLines(m);
-  const w = Math.max(...lines.map((l) => ctx.measureText(l).width + m.tracking * m.size * Math.max(0, l.length - 1)), m.size * 0.3);
+  const lines = lineRuns(m);
+  const lineW = (runs: Run[]) => {
+    let w = 0;
+    let last = 0;
+    for (const r of runs) {
+      const size = m.size * (r.style.scale ?? 1);
+      ctx.font = fontString(m, r.style);
+      // Tracking is in em, so it grows with each run's size; the last letter's trails off
+      const track = (r.style.tracking ?? m.tracking) * size;
+      w += ctx.measureText(r.text).width + track * r.text.length;
+      if (r.text) last = track;
+    }
+    return w - last;
+  };
+  const w = Math.max(...lines.map(lineW), m.size * 0.3);
   const size = { w, h: lines.length * m.size * m.leading };
   measured.set(key, size);
   return size;
@@ -415,15 +452,15 @@ function inSheet(s: Sheet, p: Pt, custom: CustomShape[]) {
 
 /**
  * Topmost thing under the pointer. A click inside a cut hole falls through
- * to the paper beneath, unless that sheet is already selected, in which case
- * it picks the cutout itself so it can be moved.
+ * to the paper beneath, unless that sheet is focused (listed in `focus`), in
+ * which case it picks the cutout itself so it can be moved.
  */
-export function hitTest(screen: Screen, p: Pt, selection: Selection, custom: CustomShape[]): Selection {
+export function hitTest(screen: Screen, p: Pt, focus: string[], custom: CustomShape[]): Selection {
   for (let i = screen.sheets.length - 1; i >= 0; i--) {
     const s = screen.sheets[i];
     if (s.hidden) continue;
     const local = toLocal(p, s);
-    const focused = selection?.sheet === s.id;
+    const focused = focus.includes(s.id);
     // Marks on the focused sheet are grabbable even where they hang off the paper
     if (focused) {
       for (let j = s.marks.length - 1; j >= 0; j--) {
