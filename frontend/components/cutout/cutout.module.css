@@ -14,6 +14,9 @@
   --ui-faint: #5f5a52;
   --ui-accent: #e07b4f;
   --ui-select: #6aa7ff;
+  /* In-betweens: where something was, and where it's going */
+  --tw-before: #c79bf0;
+  --tw-after: #7fd4a8;
   --ui-ease: cubic-bezier(0.23, 1, 0.32, 1);
 
   position: fixed;
@@ -1490,4 +1493,278 @@ div + div > .libGroupHead {
 .groupNote b {
   color: var(--ui-fg);
   font-weight: 500;
+}
+
+/* ---------------------------------------------------------- in-betweens -- */
+
+.screenRow[data-between='true'] {
+  height: 26px;
+  padding-left: 14px;
+  color: var(--ui-muted);
+}
+
+.screenRow[data-between='true'][data-active='true'] {
+  color: var(--ui-fg);
+}
+
+.betweenMark {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  color: var(--ui-faint);
+  flex: none;
+}
+
+.betweenMark svg {
+  width: 9px;
+  height: 9px;
+  fill: currentColor;
+}
+
+.screenRow[data-active='true'] .betweenMark {
+  color: var(--ui-muted);
+}
+
+.tweenSources {
+  max-height: 40%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-bottom: 8px;
+}
+
+.tweenKeys {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  margin-bottom: 6px;
+  color: var(--ui-faint);
+  font-size: 11px;
+}
+
+.tweenKeys > span[data-side] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tweenKeys > [data-side='before'] {
+  color: var(--tw-before);
+}
+
+.tweenKeys > [data-side='after'] {
+  color: var(--tw-after);
+}
+
+.tweenNone {
+  padding: 6px 2px;
+  color: var(--ui-faint);
+}
+
+.pairChips {
+  display: flex;
+  gap: 2px;
+  padding-left: 4px;
+  flex: none;
+}
+
+.pairChips > span {
+  width: 8px;
+  height: 16px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.pairChips > span[data-missing='true'] {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--ui-line-strong);
+}
+
+.pairAction {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ui-faint);
+  cursor: pointer;
+  flex: none;
+}
+
+.pairAction svg {
+  width: 13px;
+  height: 13px;
+}
+
+.pairAction[data-on='true'] {
+  background: var(--ui-raised);
+  color: var(--ui-fg);
+}
+
+.pairAction:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pairAction:hover:not(:disabled) {
+    background: var(--ui-hover);
+    color: var(--ui-fg);
+    transition:
+      background-color 200ms ease,
+      color 200ms ease;
+  }
+}
+
+.hint {
+  color: var(--ui-faint);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* Onion skin: a key screen's paper, laid over the artboard and never exported */
+.ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0.32;
+  pointer-events: none;
+}
+
+.ghost[data-clip='true'] {
+  overflow: hidden;
+}
+
+.ghostOutline {
+  fill: none;
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  opacity: 0.7;
+}
+
+.ghostOutline[data-side='before'] {
+  stroke: var(--tw-before);
+}
+
+.ghostOutline[data-side='after'] {
+  stroke: var(--tw-after);
+}
+
+.motionPath {
+  fill: none;
+  stroke: rgba(255, 244, 228, 0.55);
+  stroke-width: 1.25;
+  stroke-dasharray: 2 3;
+}
+
+.motionEnd {
+  stroke: rgba(0, 0, 0, 0.5);
+  stroke-width: 1;
+}
+
+.motionEnd[data-side='before'] {
+  fill: var(--tw-before);
+}
+
+.motionEnd[data-side='after'] {
+  fill: var(--tw-after);
+}
+
+.motionNow {
+  fill: #fff;
+  stroke: rgba(0, 0, 0, 0.5);
+  stroke-width: 1;
+}
+
+.tweenBar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 24px);
+  padding: 3px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 9px;
+  background: var(--ui-panel);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  translate: -50% 0;
+  white-space: nowrap;
+}
+
+.tweenEnd,
+.tweenToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ui-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tweenEnd span {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tweenEnd svg,
+.tweenToggle svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.tweenEnd[data-side='before'] svg {
+  color: var(--tw-before);
+}
+
+.tweenEnd[data-side='after'] svg {
+  color: var(--tw-after);
+}
+
+.tweenEnd:disabled,
+.tweenToggle:disabled {
+  color: var(--ui-faint);
+  cursor: default;
+}
+
+.tweenAt {
+  padding: 0 4px;
+  color: var(--ui-fg);
+}
+
+.tweenToggle[data-on='true'] {
+  background: var(--ui-raised);
+  color: var(--ui-fg);
+}
+
+.tweenToggle[data-on='true'][data-side='before'] svg {
+  color: var(--tw-before);
+}
+
+.tweenToggle[data-on='true'][data-side='after'] svg {
+  color: var(--tw-after);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tweenEnd:hover:not(:disabled),
+  .tweenToggle:hover:not(:disabled) {
+    background: var(--ui-hover);
+    color: var(--ui-fg);
+    transition:
+      background-color 200ms ease,
+      color 200ms ease;
+  }
 }

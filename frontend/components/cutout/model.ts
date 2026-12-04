@@ -82,6 +82,20 @@ export type Sheet = {
   lift?: number;
   /** How soft the shadow's edge is. 1 = default. */
   softness?: number;
+  /** On an in-between screen: the sheets in the key screens either side this one was blended from. */
+  link?: SheetLink;
+};
+
+/**
+ * Where an in-between sheet comes from: a sheet in the key screen before
+ * and/or after it, and how far along it is. Ids are kept fresh on every
+ * blend; if one goes missing the sheet is found again by name.
+ */
+export type SheetLink = {
+  before: string | null;
+  after: string | null;
+  /** 0 = as before, 1 = as after. null follows the screen's own progress. */
+  t: number | null;
 };
 
 export type Screen = {
@@ -91,6 +105,12 @@ export type Screen = {
   height: number;
   background: string;
   sheets: Sheet[];
+  /**
+   * Set on an in-between: a sketch of a moment in the motion from the
+   * nearest key screen above it in the list to the nearest one below.
+   * t is how far along, 0–1.
+   */
+  between?: { t: number };
 };
 
 /** An imported SVG: its joined path data plus the viewBox it was drawn in. */

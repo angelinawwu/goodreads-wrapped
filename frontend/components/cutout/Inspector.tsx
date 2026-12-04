@@ -6,6 +6,7 @@ import { findShape } from './shapes';
 import { ShapeLibrary } from './ShapeLibrary';
 import { FONTS } from './fonts';
 import { ColorField, InkColor, TextStyleList, NumberField, PaperColor, Section, Segmented, Slider, TexturePicker } from './Controls';
+import type { Neighbors } from './tween';
 import styles from './cutout.module.css';
 
 type Props = {
@@ -25,6 +26,15 @@ type Props = {
   starred: string[];
   onToggleStar: (id: string) => void;
   onImportSvg: () => void;
+  /** Set when the screen is an in-between: its key screens, and the edits that blend from them. */
+  tween: Tween | null;
+};
+
+type Tween = Neighbors & {
+  setProgress: (t: number, key?: string) => void;
+  setTiming: (id: string, t: number | null, key?: string) => void;
+  unlink: (id: string) => void;
+  blendAll: () => void;
 };
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -49,7 +59,31 @@ export function Inspector(props: Props) {
   );
 }
 
-function ScreenInspector({ screen, updateScreen, preview, onPreview }: Props) {
+/** Where an in-between sits on the way from one key screen to the next. Scrubbing it re-blends the sheets that follow it. */
+function ProgressSection({ screen, tween }: { screen: Screen; tween: Tween }) {
+  return (
+    <Section
+      title="In-between"
+      action={
+        <button type="button" className={styles.textButton} onClick={tween.blendAll} title="Bring in every sheet from the key screens, and re-blend the ones already here">
+          Blend all
+        </button>
+      }
+    >
+      <div className={styles.stack}>
+        <div className={styles.tweenKeys}>
+          <span data-side="before">{tween.before?.name ?? 'No key before'}</span>
+          <span>→</span>
+          <span data-side="after">{tween.after?.name ?? 'No key after'}</span>
+        </div>
+        <Slider label="Progress" value={screen.between!.t} min={0} max={1} format={pct} onChange={(t) => tween.setProgress(t, 'tween-t')} />
+        <div className={styles.hint}>Scrubbing re-blends every sheet that follows the frame, replacing hand edits to them.</div>
+      </div>
+    </Section>
+  );
+}
+
+function ScreenInspector({ screen, updateScreen, preview, onPreview, tween }: Props) {
   // The screen is designed once, at its own size; the other devices are previews of how it adapts
   const design = (Object.keys(ARTBOARDS) as ArtboardId[]).find((id) => ARTBOARDS[id].width === screen.width && ARTBOARDS[id].height === screen.height);
   return (
@@ -84,6 +118,7 @@ function ScreenInspector({ screen, updateScreen, preview, onPreview }: Props) {
           </select>
         </div>
       </Section>
+      {screen.between && tween && <ProgressSection screen={screen} tween={tween} />}
       <Section title="Table">
         <ColorField value={screen.background} onChange={(background) => updateScreen({ background }, 'screen-bg')} />
       </Section>
@@ -96,10 +131,51 @@ function ScreenInspector({ screen, updateScreen, preview, onPreview }: Props) {
   );
 }
 
-function SheetInspector({ sheet: s, customShapes, updateSheet, addShape, addText, starred, onToggleStar, onImportSvg }: Props & { sheet: Sheet }) {
+/** A linked sheet's timing: it can follow the frame, or lead, lag, or hold at either end. */
+function TimingSection({ sheet: s, screen, tween }: { sheet: Sheet; screen: Screen; tween: Tween }) {
+  const link = s.link!;
+  const frame = screen.between?.t ?? 0.5;
+  const own = link.t !== null;
+  const ends = [link.before && tween.before?.name, link.after && tween.after?.name].filter(Boolean).join(' → ');
+  return (
+    <Section
+      title="Timing"
+      action={
+        <span className={styles.row} style={{ flex: 'none', gap: 10 }}>
+          {own && (
+            <button type="button" className={styles.textButton} onClick={() => tween.setTiming(s.id, null)} title={`Go back to the frame's ${pct(frame)}`}>
+              Follow frame
+            </button>
+          )}
+          <button type="button" className={styles.textButton} onClick={() => tween.unlink(s.id)} title="Keep this sheet as it is and stop blending it">
+            Unlink
+          </button>
+        </span>
+      }
+    >
+      <div className={styles.stack}>
+        <Slider
+          label="Timing"
+          value={link.t ?? frame}
+          min={0}
+          max={1}
+          format={(v) => (link.t === null ? `${pct(v)} · frame` : v === 0 ? 'holds before' : v === 1 ? 'holds after' : pct(v))}
+          onChange={(t) => tween.setTiming(s.id, t, `${s.id}-timing`)}
+        />
+        <div className={styles.hint}>
+          Blended from {ends || 'a sheet that’s gone'}. Set its own timing to lead or lag the frame.
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+function SheetInspector(props: Props & { sheet: Sheet }) {
+  const { sheet: s, customShapes, updateSheet, addShape, addText, starred, onToggleStar, onImportSvg, screen, tween } = props;
   const set = (patch: Partial<Sheet>, field: string) => updateSheet(s.id, patch, `${s.id}-${field}`);
   return (
     <>
+      {s.link && screen.between && tween && <TimingSection sheet={s} screen={screen} tween={tween} />}
       <Section title="Sheet">
         <div className={styles.stack}>
           <div className={styles.row}>

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
-import { FileJson, FolderOpen, Maximize, Redo2, Scissors, Shapes, Square, Type, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileJson, FolderOpen, Ghost, Maximize, Redo2, Route, Scissors, Shapes, Square, Type, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   cloneMark,
   cloneSheet,
@@ -30,6 +30,7 @@ import { ShapeLibrary } from './ShapeLibrary';
 import { frostMask, frostRadius, hitTest, markSize, markWorldFrame, rotate, setFontRoot, toLocal, toParent, type Frame, type Pt } from './geometry';
 import { SheetView } from './SheetView';
 import { adaptScreen } from './adapt';
+import { blendAll, makeBetween, neighborsOf, pairSheets, placePair, progressAt, reblend, sourcesOf, type Neighbors, type Side } from './tween';
 import { LayersPanel, type SelectMode } from './LayersPanel';
 import { Inspector } from './Inspector';
 import { Segmented, TextStyleList } from './Controls';
@@ -329,6 +330,17 @@ export default function CutoutStudio() {
   }, [screen, preview]);
   // Laid out for another device, the canvas is a read-only preview
   const previewing = shown !== screen;
+
+  // An in-between's key screens, as stored and as laid out for the device being previewed
+  const screens = doc?.screens;
+  const keys = useMemo<Neighbors | null>(() => (screens && screen?.between ? neighborsOf(screens, screen.id) : null), [screens, screen]);
+  const ghosts = useMemo<Neighbors | null>(() => {
+    const a = preview && ARTBOARDS[preview];
+    const fitTo = (sc?: Screen) => (sc && a ? adaptScreen(sc, a.width, a.height) : sc);
+    return keys && { before: fitTo(keys.before), after: fitTo(keys.after) };
+  }, [keys, preview]);
+  // Onion skin: the key screens' paper ghosted over the canvas, and outlines with each linked sheet's path. A view setting, never saved.
+  const [onion, setOnion] = useState({ before: false, after: false, paths: true });
   const customShapes = doc?.customShapes;
   const custom = useMemo(() => customShapes ?? [], [customShapes]);
 
@@ -1057,6 +1069,16 @@ export default function CutoutStudio() {
         // Arrows move along the screen, so a mark on a turned sheet still goes straight up
         return nudgePicks(livePicks(), { x: k === 'arrowleft' ? -n : k === 'arrowright' ? n : 0, y: k === 'arrowup' ? -n : k === 'arrowdown' ? n : 0 }, 'nudge');
       }
+      if (k === ',' || k === '.') {
+        // Flip through the screens like a flipbook, to see the motion the in-betweens sketch
+        const list = docRef.current?.screens ?? [];
+        const next = list[list.findIndex((s) => s.id === activeRef.current) + (k === '.' ? 1 : -1)];
+        if (next) {
+          setActive(next.id);
+          setSelection(null);
+        }
+        return;
+      }
       if (k === 's') return addSheet();
       if (k === 't') return addText();
       if (k === 'c') return addShape('circle');
@@ -1080,7 +1102,7 @@ export default function CutoutStudio() {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [setSelection, setPicks, livePicks, mapPicks, nudgePicks, addShape, addSheet, addText, copySelection, duplicateSelection, fit, paste, redo, removeSelection, restack, saveToDisk, undo, zoomAt]);
+  }, [setActive, setSelection, setPicks, livePicks, mapPicks, nudgePicks, addShape, addSheet, addText, copySelection, duplicateSelection, fit, paste, redo, removeSelection, restack, saveToDisk, undo, zoomAt]);
 
   useEffect(() => {
     if (!menu) return;
@@ -1220,8 +1242,69 @@ export default function CutoutStudio() {
       if (id === activeRef.current) setActive(d0.screens[i === 0 ? 1 : i - 1].id);
     },
     onRenameScreen: (id: string, name: string) => commit((d) => ({ ...d, screens: d.screens.map((s) => (s.id === id ? { ...s, name } : s)) })),
+    /** A new in-between just below this screen, blended from the key screens either side. */
+    onInsertBetween: (id: string) => {
+      const d0 = docRef.current;
+      if (!d0) return;
+      const at = d0.screens.findIndex((s) => s.id === id) + 1;
+      const tween = makeBetween(d0.screens, at);
+      commit((d) => {
+        const list = [...d.screens];
+        list.splice(at, 0, tween);
+        return { ...d, screens: list };
+      });
+      setActive(tween.id);
+      setSelection(null);
+    },
+    /** Turns a key screen into an in-between where it stands, or back. Its sheets are left as they are. */
+    onToggleBetween: (id: string) =>
+      commit((d) => {
+        const i = d.screens.findIndex((s) => s.id === id);
+        const sc = d.screens[i];
+        const others = d.screens.filter((s) => s.id !== id);
+        const next: Screen = sc.between ? { ...sc, between: undefined } : { ...sc, between: { t: progressAt(others, i) } };
+        return { ...d, screens: d.screens.map((s) => (s.id === id ? next : s)) };
+      }),
     onReorderScreens: (ids: string[]) =>
       commit((d) => ({ ...d, screens: ids.map((id) => d.screens.find((s) => s.id === id)!) }), 'reorder-screens'),
+  };
+
+  /* ---------------------------------------------------------- in-betweens -- */
+
+  /** Edits the active in-between with its key screens in hand, as they are at the moment of the edit. */
+  const mapTween = useCallback(
+    (fn: (sc: Screen, n: Neighbors) => Screen, key?: string) =>
+      commit(
+        (d) => ({
+          ...d,
+          screens: d.screens.map((sc) => (sc.id === activeRef.current && sc.between ? fn(sc, neighborsOf(d.screens, sc.id)) : sc)),
+        }),
+        key,
+      ),
+    [commit],
+  );
+
+  const tweenOps = {
+    /** Brings a sheet from the key screens in (or re-sets it) as it is before, blended, or after, and selects it. */
+    bringIn: (k: number, side: Side) => {
+      let id = '';
+      mapTween((sc, n) => {
+        const r = placePair(sc, n, k, side);
+        id = r.id;
+        return r.screen;
+      });
+      if (id) setSelection({ sheet: id });
+    },
+    blendAll: () => mapTween(blendAll),
+    /** Scrubbing the frame's progress re-blends every linked sheet that follows it. */
+    setProgress: (t: number, key?: string) => mapTween((sc, n) => reblend({ ...sc, between: { t } }, n, (s) => s.link?.t == null), key),
+    /** A sheet's own timing, so it can lead or lag the frame; null follows the frame again. */
+    setTiming: (id: string, t: number | null, key?: string) =>
+      mapTween(
+        (sc, n) => reblend({ ...sc, sheets: sc.sheets.map((s) => (s.id === id && s.link ? { ...s, link: { ...s.link, t } } : s)) }, n, (s) => s.id === id),
+        key,
+      ),
+    unlink: (id: string) => mapTween((sc) => ({ ...sc, sheets: sc.sheets.map((s) => (s.id === id ? { ...s, link: undefined } : s)) })),
   };
 
   /* -------------------------------------------------------------- render -- */
@@ -1234,7 +1317,7 @@ export default function CutoutStudio() {
   const outlined = group ? picks.map((p) => itemOf(screen, p)!) : [];
   const hov = hover && !picks.some((p) => samePick(p, hover)) ? itemOf(screen, hover) : null;
   const toScreen = (p: Pt) => ({ x: view.x + p.x * view.zoom, y: view.y + p.y * view.zoom });
-  const corners = (it: Item) =>
+  const corners = (it: { frame: Frame; w: number; h: number }) =>
     [
       [-1, -1],
       [1, -1],
@@ -1350,6 +1433,9 @@ export default function CutoutStudio() {
         picks={picks}
         customShapes={custom}
         {...screenOps}
+        tween={keys && { ...keys, pairs: pairSheets(keys), t: screen.between!.t }}
+        onBringIn={tweenOps.bringIn}
+        onBlendAll={tweenOps.blendAll}
         onSelect={selectFromLayers}
         onReorderSheets={(ids) =>
           mapScreen((sc) => ({ ...sc, sheets: [...ids].reverse().map((id) => sc.sheets.find((s) => s.id === id)!) }), 'reorder')
@@ -1402,6 +1488,16 @@ export default function CutoutStudio() {
               <SheetView key={s.id} sheet={s} custom={custom} layer={i} />
             ))}
           </div>
+          {ghosts &&
+            (['before', 'after'] as const).map((side) => {
+              const g = ghosts[side];
+              if (!g || !onion[side]) return null;
+              return (
+                <div key={side} className={styles.ghost} data-side={side} data-clip={clip} style={{ width: shown!.width, height: shown!.height }}>
+                  {g.sheets.map((s, i) => !s.locked && <SheetView key={s.id} sheet={s} custom={custom} layer={i} />)}
+                </div>
+              );
+            })}
         </div>
 
         <div className={`${styles.frameLabel} ${styles.mono}`} style={{ left: view.x, top: view.y, bottom: 'auto', transform: 'translateY(-100%)' }}>
@@ -1410,6 +1506,32 @@ export default function CutoutStudio() {
         </div>
 
         <svg className={styles.overlay}>
+          {ghosts && onion.paths && (
+            <g>
+              {(['before', 'after'] as const).map((side) =>
+                ghosts[side]?.sheets
+                  .filter((s) => !s.locked && !s.hidden)
+                  .map((s) => (
+                    <polygon key={side + s.id} points={poly(corners({ frame: s, w: s.w, h: s.h }))} className={styles.ghostOutline} data-side={side} />
+                  )),
+              )}
+              {shown!.sheets.map((s) => {
+                if (!s.link || s.hidden) return null;
+                const src = sourcesOf(s, ghosts);
+                const at = toScreen(s);
+                const a = src.before && toScreen(src.before);
+                const b = src.after && toScreen(src.after);
+                return (
+                  <g key={s.id}>
+                    <polyline points={poly([a, at, b].filter((p): p is Pt => !!p))} className={styles.motionPath} />
+                    {a && <circle cx={a.x} cy={a.y} r={3.5} className={styles.motionEnd} data-side="before" />}
+                    {b && <circle cx={b.x} cy={b.y} r={3.5} className={styles.motionEnd} data-side="after" />}
+                    <circle cx={at.x} cy={at.y} r={2.5} className={styles.motionNow} />
+                  </g>
+                );
+              })}
+            </g>
+          )}
           {hov && <polygon points={poly(corners(hov))} fill="none" stroke="var(--ui-select)" strokeWidth={1} opacity={0.55} />}
           {sel?.mark && <polygon points={poly(corners({ ...sel, frame: sel.sheet, w: sel.sheet.w, h: sel.sheet.h }))} fill="none" stroke="var(--ui-select)" strokeWidth={1} strokeDasharray="3 4" opacity={0.5} />}
           {outlined.map((it) => (
@@ -1457,6 +1579,48 @@ export default function CutoutStudio() {
           })()}
         </svg>
 
+        {screen.between && keys && (
+          <div className={styles.tweenBar} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+            <button type="button" className={styles.tweenEnd} data-side="before" disabled={!keys.before} onClick={() => keys.before && screenOps.onScreen(keys.before.id)} title="Go to the key screen before (,)">
+              <ChevronLeft />
+              <span>{keys.before?.name ?? 'No key screen before'}</span>
+            </button>
+            <span className={`${styles.tweenAt} ${styles.mono}`} title="How far along this in-between is">
+              {Math.round(screen.between.t * 100)}%
+            </span>
+            <button type="button" className={styles.tweenEnd} data-side="after" disabled={!keys.after} onClick={() => keys.after && screenOps.onScreen(keys.after.id)} title="Go to the key screen after (.)">
+              <span>{keys.after?.name ?? 'No key screen after'}</span>
+              <ChevronRight />
+            </button>
+            <div className={styles.divider} />
+            {(['before', 'after'] as const).map((side) => (
+              <button
+                key={side}
+                type="button"
+                className={styles.tweenToggle}
+                data-side={side}
+                data-on={onion[side]}
+                disabled={!keys[side]}
+                aria-pressed={onion[side]}
+                onClick={() => setOnion((o) => ({ ...o, [side]: !o[side] }))}
+                title={`Ghost the ${side} screen's paper over this one`}
+              >
+                <Ghost /> {side === 'before' ? 'Before' : 'After'}
+              </button>
+            ))}
+            <button
+              type="button"
+              className={styles.tweenToggle}
+              data-on={onion.paths}
+              aria-pressed={onion.paths}
+              onClick={() => setOnion((o) => ({ ...o, paths: !o.paths }))}
+              title="Outline the key screens and show the path each linked sheet travels"
+            >
+              <Route /> Paths
+            </button>
+          </div>
+        )}
+
         {readout && (
           <div className={`${styles.readout} ${styles.mono}`} style={{ left: readout.x, top: readout.y }}>
             {readout.text}
@@ -1485,6 +1649,10 @@ export default function CutoutStudio() {
           </span>
           <span>
             <span className={styles.kbd}>space</span> pan
+          </span>
+          <span>
+            <span className={styles.kbd}>,</span>
+            <span className={styles.kbd}>.</span> flip screens
           </span>
         </div>
 
@@ -1523,6 +1691,7 @@ export default function CutoutStudio() {
           starred={doc.starred}
           onToggleStar={toggleStar}
           onImportSvg={() => svgInput.current?.click()}
+          tween={keys && { ...keys, ...tweenOps }}
         />
       </aside>
     </div>
