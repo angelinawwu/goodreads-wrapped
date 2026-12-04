@@ -3,7 +3,7 @@
 import { memo, useMemo, type SVGProps } from 'react';
 import type { CustomShape, Mark, Sheet } from './model';
 import { fontCss } from './fonts';
-import { frostMask, frostRadius, markShape, markSize, rotate, shapeTransform, sheetOutline, type Outline } from './geometry';
+import { baselineShift, frostMask, frostRadius, markShape, markSize, rotate, shapeTransform, sheetOutline, type Outline } from './geometry';
 import { lineRuns } from './spans';
 import { TEXTURE_TILE, textureUrl } from './textures';
 import styles from './cutout.module.css';
@@ -66,19 +66,26 @@ export function MarkGlyph({ mark, custom, cx, cy, inked, ...paint }: { mark: Mar
           <tspan key={i} x={(mark.tracking * mark.size) / 2} y={-h / 2 + lineH * (i + 0.5)}>
             {!mark.spans?.length
               ? line[0].text || ' '
-              : line.map((run, j) => (
-                  <tspan
-                    key={j}
-                    fill={inked && run.style.ink ? run.style.ink : undefined}
-                    style={{
-                      fontFamily: run.style.font && fontCss(run.style.font),
-                      fontWeight: run.style.weight,
-                      fontStyle: run.style.italic === undefined ? undefined : run.style.italic ? 'italic' : 'normal',
-                    }}
-                  >
-                    {run.text}
-                  </tspan>
-                ))}
+              : line.map((run, j) => {
+                  // dy carries on to the next run, so each one moves by the change from the last
+                  const shift = baselineShift(mark, run.style);
+                  const dy = shift - (j ? baselineShift(mark, line[j - 1].style) : 0);
+                  return (
+                    <tspan
+                      key={j}
+                      dy={dy ? dy : undefined}
+                      fill={inked && run.style.ink ? run.style.ink : undefined}
+                      style={{
+                        fontFamily: run.style.font && fontCss(run.style.font),
+                        fontWeight: run.style.weight,
+                        fontStyle: run.style.italic === undefined ? undefined : run.style.italic ? 'italic' : 'normal',
+                        fontSize: run.style.scale && mark.size * run.style.scale,
+                      }}
+                    >
+                      {run.text}
+                    </tspan>
+                  );
+                })}
           </tspan>
         ))}
     </text>

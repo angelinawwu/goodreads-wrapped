@@ -11,7 +11,14 @@ export type MarkMode = 'cut' | 'deboss' | 'print';
 export type Edge = 'clean' | 'deckle' | 'torn';
 
 /** What a run of characters inside a text mark sets differently from the mark. */
-export type SpanStyle = { font?: string; weight?: number; italic?: boolean; ink?: string };
+export type SpanStyle = {
+  font?: string;
+  weight?: number;
+  italic?: boolean;
+  ink?: string;
+  /** Size as a multiple of the mark's, so it follows the mark when it's resized. Lines keep the mark's height. */
+  scale?: number;
+};
 /** A styled run of a text mark, over characters [start, end) of its text. */
 export type TextSpan = SpanStyle & { start: number; end: number };
 
