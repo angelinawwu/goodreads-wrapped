@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { homeJson } from '@/lib/home-design.mjs';
 
 /**
  * Persists Cutout Studio documents into the repo (designs/cutout-studio.json)
@@ -11,13 +12,16 @@ export const dynamic = 'force-dynamic';
 const FILE = path.join(process.cwd(), 'designs', 'cutout-studio.json');
 // The home page's template, edited as the "Home" screen (id "home") and mirrored out on save
 const HOME = path.join(process.cwd(), 'designs', 'home.json');
+const LIBRARY = path.join(process.cwd(), 'public', 'cutout', 'library.json');
 const writable = process.env.NODE_ENV === 'development';
 
 export async function GET() {
   try {
     const doc = JSON.parse(await readFile(FILE, 'utf8'));
     if (!doc.screens.some((s: { id: string }) => s.id === 'home')) {
+      // Library shapes are only carried for the site; the Studio loads the whole library itself
       const { customShapes = [], ...home } = JSON.parse(await readFile(HOME, 'utf8'));
+      delete home.libraryShapes;
       doc.screens.push(home);
       const known = new Set((doc.customShapes ?? []).map((c: { id: string }) => c.id));
       doc.customShapes = [...(doc.customShapes ?? []), ...customShapes.filter((c: { id: string }) => !known.has(c.id))];
@@ -46,11 +50,9 @@ async function save(req: Request) {
   await rename(tmp, FILE);
   const home = doc.screens.find((s: { id: string }) => s.id === 'home');
   if (home) {
-    // Imported SVG shapes live on the document; carry the ones Home cuts so the site can draw them too
-    type Shaped = { outline: string | null; marks: { shape: string }[] };
-    const ids = new Set((home.sheets as Shaped[]).flatMap((s) => [s.outline, ...s.marks.map((m) => m.shape)]));
-    const customShapes = ((doc.customShapes ?? []) as { id: string }[]).filter((c) => ids.has(c.id));
-    await writeFile(HOME, JSON.stringify(customShapes.length ? { ...home, customShapes } : home, null, 2) + '\n');
+    // Carry the shapes Home cuts (imported SVGs and library frames) so the site can draw them without the whole library
+    const library = JSON.parse(await readFile(LIBRARY, 'utf8').catch(() => '[]'));
+    await writeFile(HOME, homeJson(home, doc.customShapes ?? [], library));
   }
   return Response.json({ ok: true, savedAt: doc.savedAt, file: path.relative(process.cwd(), FILE) });
 }

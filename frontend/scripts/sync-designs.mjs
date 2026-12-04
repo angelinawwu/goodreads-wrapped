@@ -16,17 +16,19 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { homeJson } from '../lib/home-design.mjs';
 
 const FRONTEND = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STUDIO = path.join(FRONTEND, 'designs', 'cutout-studio.json');
 const HOME = path.join(FRONTEND, 'designs', 'home.json');
+const LIBRARY = path.join(FRONTEND, 'public', 'cutout', 'library.json');
 const MESSAGE = 'Save the latest Cutout Studio designs';
 // Set on the commit this script makes, so the post-commit hook doesn't run it again
 const GUARD = 'CUTOUT_SYNC_RUNNING';
 
 const log = (msg) => console.log(`[sync-designs] ${msg}`);
 
-/** Writes the Studio's Home screen to home.json, formatted the way /api/cutout writes it. */
+/** Writes the Studio's Home screen, and the shapes it cuts, to home.json (the same file /api/cutout writes). */
 function mirrorHome() {
   let doc;
   try {
@@ -37,7 +39,13 @@ function mirrorHome() {
   }
   const home = Array.isArray(doc?.screens) && doc.screens.find((s) => s?.id === 'home');
   if (!home) return;
-  const text = JSON.stringify(home, null, 2) + '\n';
+  let library = [];
+  try {
+    library = JSON.parse(readFileSync(LIBRARY, 'utf8'));
+  } catch (err) {
+    log(`couldn't read the shape library, so Home's frames are left out (${err.message})`);
+  }
+  const text = homeJson(home, doc.customShapes ?? [], library);
   const current = existsSync(HOME) ? readFileSync(HOME, 'utf8') : '';
   if (text === current) return;
   writeFileSync(HOME, text);
