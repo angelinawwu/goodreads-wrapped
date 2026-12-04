@@ -372,7 +372,7 @@ export default function CutoutStudio() {
   const [preview, setPreview] = useState<ArtboardId | null>(null);
   const shown = useMemo(() => {
     const a = preview && ARTBOARDS[preview];
-    return screen && a ? adaptScreen(screen, a.width, a.height) : screen;
+    return screen && a ? adaptScreen(screen, a.width, a.height, a.viewport) : screen;
   }, [screen, preview]);
   // Laid out for another device, the canvas is a read-only preview
   const previewing = shown !== screen;
@@ -382,7 +382,7 @@ export default function CutoutStudio() {
   const keys = useMemo<Neighbors | null>(() => (screens && screen?.between ? neighborsOf(screens, screen.id) : null), [screens, screen]);
   const ghosts = useMemo<Neighbors | null>(() => {
     const a = preview && ARTBOARDS[preview];
-    const fitTo = (sc?: Screen) => (sc && a ? adaptScreen(sc, a.width, a.height) : sc);
+    const fitTo = (sc?: Screen) => (sc && a ? adaptScreen(sc, a.width, a.height, a.viewport) : sc);
     return keys && { before: fitTo(keys.before), after: fitTo(keys.after) };
   }, [keys, preview]);
   // Onion skin: the key screens' paper ghosted over the canvas, and outlines with each linked sheet's path. A view setting, never saved.

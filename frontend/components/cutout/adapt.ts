@@ -36,6 +36,9 @@ import { REFLOW, type Mark, type Reflow, type Screen, type Sheet } from './model
  *    broken into balanced lines again (more on a narrow device, fewer on a
  *    short one) and the layout rerun, for as long as that pays off and the
  *    lines still hold a couple of words each.
+ * 7. Loose paper apart from the main group (a slip, a card) grows on its own until
+ *    its smallest type reads at LEGIBLE CSS px on the device's real screen,
+ *    within SIDE_FILL of it, pushing what follows along to keep the gaps.
  *
  * The screen's reflow settings (see REFLOW) can hold the layout as designed,
  * scale the result, or keep the design's own line breaks.
@@ -62,6 +65,10 @@ const TURN_GAIN = 1.12;
 const FILL = 0.88;
 /** The least of the device's area it should cover, however sparse the design. */
 const PRESENCE_MIN = 0.12;
+/** The smallest type, in CSS px on the device's own screen, a secondary group should be set in. */
+const LEGIBLE = 15;
+/** How much of the device a secondary group may take up when it grows to be legible. */
+const SIDE_FILL = 0.72;
 /** Type is broken again only while its lines average at least this many words (7 words → 4 lines). */
 const WORDS_PER_LINE = 1.5;
 
@@ -118,12 +125,14 @@ type Piece = {
   type?: number;
   /** Plain paper that can turn on its side when the layout turns */
   turnable: boolean;
+  /** The smallest type on it, if any */
+  small?: number;
 };
 
 type Cluster = { members: number[]; box: Box; sheets: number };
 
 /** Where a piece lands, in arrangement space (design px, centered), and how it turned. */
-type Spot = { c: Pt; turned: boolean };
+type Spot = { c: Pt; turned: boolean; s: number };
 
 function pieces(screen: Screen, ground: boolean[], buried: boolean[], wraps: Wraps): Piece[] {
   const out: Piece[] = [];
@@ -132,7 +141,8 @@ function pieces(screen: Screen, ground: boolean[], buried: boolean[], wraps: Wra
     if (!ground[i]) {
       const hasText = s.marks.some((m) => m.type === 'text' && !m.hidden);
       const turnable = !hasText && !s.outline && Math.abs(s.w / s.h - 1) > 0.15;
-      out.push({ sheet: i, c: { x: s.x, y: s.y }, w: s.w, h: s.h, rotation: s.rotation, box: rectBox(s, s.w, s.h, s.rotation), turnable });
+      const sizes = s.marks.filter((m) => m.type === 'text' && !m.hidden && m.text.trim()).map((m) => m.size);
+      out.push({ sheet: i, c: { x: s.x, y: s.y }, w: s.w, h: s.h, rotation: s.rotation, box: rectBox(s, s.w, s.h, s.rotation), turnable, small: sizes.length ? Math.min(...sizes) : undefined });
       return;
     }
     s.marks.forEach((m, j) => {
@@ -140,7 +150,7 @@ function pieces(screen: Screen, ground: boolean[], buried: boolean[], wraps: Wra
       const c = toParent({ x: m.x, y: m.y }, s);
       const { w, h } = markSize(retext(m, wraps.get(keyOf(i, j)) ?? m.text));
       const rotation = s.rotation + m.rotation;
-      out.push({ sheet: i, mark: j, c, w, h, rotation, box: rectBox(c, w, h, rotation), type: m.type === 'text' ? m.size : undefined, turnable: false });
+      out.push({ sheet: i, mark: j, c, w, h, rotation, box: rectBox(c, w, h, rotation), type: m.type === 'text' ? m.size : undefined, turnable: false, small: m.type === 'text' ? m.size : undefined });
     });
   });
   return out;
@@ -191,27 +201,28 @@ function pinnedCorner(c: Cluster, W: number, H: number): Pt | null {
  * Arranges the clusters, as designed or turned. Returns each piece's spot
  * relative to the arrangement's center, and the arrangement's size.
  */
-function arrange(ps: Piece[], clusters: Cluster[], designed: Box[], turn: false | Exclude<Reflow['turn'], 'keep'>, short: number) {
+function arrange(ps: Piece[], clusters: Cluster[], designed: Box[], turn: false | Exclude<Reflow['turn'], 'keep'>, short: number, boost: number[] = []) {
   const whole = clusters.map((c) => c.box).reduce(union);
   const mid = center(whole);
   const spots = new Map<number, Spot>();
-  const placed: { offset: Pt; local: Box; members: { i: number; o: Pt; turned: boolean }[] }[] = [];
+  const placed: { offset: Pt; local: Box; members: { i: number; o: Pt; turned: boolean; s: number }[] }[] = [];
 
-  for (const c of clusters) {
+  for (const [ci, c] of clusters.entries()) {
+    const b = boost[ci] ?? 1;
     const cc = center(c.box);
     // A collage turns as a whole; a lone sheet, a block of type or a plain row of paper just moves
     const mirror = c.sheets >= 2 && (turn === 'turn' || (turn === 'auto' && layered(ps, c)));
     let local: Box | null = null;
     const members = c.members.map((i) => {
       const p = ps[i];
-      const d = { x: p.c.x - cc.x, y: p.c.y - cc.y };
+      const d = { x: (p.c.x - cc.x) * b, y: (p.c.y - cc.y) * b };
       const o = mirror ? { x: d.y, y: d.x } : d;
       const turned = mirror && p.turnable;
       const box = p.mark === undefined
-        ? rectBox(o, turned ? p.h : p.w, turned ? p.w : p.h, mirror ? -p.rotation : p.rotation)
-        : shift(p.box, { x: o.x - d.x - cc.x, y: o.y - d.y - cc.y });
+        ? rectBox(o, (turned ? p.h : p.w) * b, (turned ? p.w : p.h) * b, mirror ? -p.rotation : p.rotation)
+        : { x0: o.x + (p.box.x0 - p.c.x) * b, y0: o.y + (p.box.y0 - p.c.y) * b, x1: o.x + (p.box.x1 - p.c.x) * b, y1: o.y + (p.box.y1 - p.c.y) * b };
       local = local ? union(local, box) : box;
-      return { i, o, turned: mirror };
+      return { i, o, turned: mirror, s: b };
     });
     placed.push({ offset: { x: cc.x - mid.x, y: cc.y - mid.y }, local: local!, members });
   }
@@ -253,7 +264,7 @@ function arrange(ps: Piece[], clusters: Cluster[], designed: Box[], turn: false 
   const box = placed.map((p) => shift(p.local, p.offset)).reduce(union);
   const c = center(box);
   for (const p of placed) {
-    for (const m of p.members) spots.set(m.i, { c: { x: p.offset.x + m.o.x - c.x, y: p.offset.y + m.o.y - c.y }, turned: m.turned });
+    for (const m of p.members) spots.set(m.i, { c: { x: p.offset.x + m.o.x - c.x, y: p.offset.y + m.o.y - c.y }, turned: m.turned, s: m.s });
   }
   // Where the work sat on the design artboard, so a layout kept as designed can keep its lean
   return { spots, w: width(box), h: height(box), drift: { x: mid.x + c.x, y: mid.y + c.y } };
@@ -290,8 +301,11 @@ function balance(m: Mark, n: number): string {
   return lines.join('\n');
 }
 
-/** The screen as it would lay out on a W × H device. The design size returns it unchanged. */
-export function adaptScreen(screen: Screen, W: number, H: number): Screen {
+/**
+ * The screen as it would lay out on a W × H device whose real screen is
+ * `viewport` CSS px wide. The design size returns it unchanged.
+ */
+export function adaptScreen(screen: Screen, W: number, H: number, viewport = W): Screen {
   const { width: W0, height: H0 } = screen;
   if (W === W0 && H === H0) return screen;
   const opts: Reflow = { ...REFLOW, ...screen.reflow };
@@ -344,10 +358,26 @@ export function adaptScreen(screen: Screen, W: number, H: number): Screen {
       const asDesigned = arrange(ps, flow, designed, false, short0);
       const turned = flips && opts.turn !== 'keep' ? arrange(ps, flow, designed, opts.turn, short0) : null;
       const useTurn = !!turned && scaleFor(turned) > scaleFor(asDesigned) * TURN_GAIN;
-      const pick = useTurn ? turned! : asDesigned;
+      let pick = useTurn ? turned! : asDesigned;
       const f = fits(pick);
       limit = f.w < Math.min(f.h, f.area) * 0.9 ? 'w' : f.h < Math.min(f.w, f.area) * 0.9 ? 'h' : null;
       k = scaleFor(pick) * opts.size;
+
+      // The main group sets the scale; any other group too small to read grows on its own
+      const legible = (LEGIBLE * W) / viewport;
+      const main = flow.reduce((a, c) => (width(c.box) * height(c.box) > width(a.box) * height(a.box) ? c : a));
+      const boost = flow.map((c) => {
+        const small = Math.min(...c.members.map((i) => ps[i].small ?? Infinity));
+        // Only loose paper, like a slip or a card; type on the ground keeps its place in the design's scale
+        if (c === main || c.sheets < c.members.length || !Number.isFinite(small)) return 1;
+        const room = Math.min((SIDE_FILL * W) / (width(c.box) * k), (SIDE_FILL * H) / (height(c.box) * k));
+        return Math.max(1, Math.min(legible / (small * k), room));
+      });
+      if (boost.some((b) => b > 1)) {
+        const grown = arrange(ps, flow, designed, useTurn && opts.turn !== 'keep' ? opts.turn : false, short0, boost);
+        // Only while there's room: the main group never shrinks to make way
+        if (Math.min((FILL * W) / grown.w, (FILL * H) / grown.h) >= k) pick = grown;
+      }
 
       // As designed, keep the work's lean off-center, as far as the device allows
       const room = { x: Math.max(0, (W - pick.w * k) / 2), y: Math.max(0, (H - pick.h * k) / 2) };
@@ -356,7 +386,7 @@ export function adaptScreen(screen: Screen, W: number, H: number): Screen {
         y: Math.max(-room.y, Math.min(room.y, (pick.drift.y - H0 / 2) * k)),
       };
       if (useTurn) lean.x = lean.y = 0;
-      pick.spots.forEach((s, i) => at.set(i, { c: { x: W / 2 + lean.x + s.c.x * k, y: H / 2 + lean.y + s.c.y * k }, turned: s.turned }));
+      pick.spots.forEach((s, i) => at.set(i, { c: { x: W / 2 + lean.x + s.c.x * k, y: H / 2 + lean.y + s.c.y * k }, turned: s.turned, s: s.s }));
     }
 
     for (const [c, corner] of pins) {
@@ -364,7 +394,7 @@ export function adaptScreen(screen: Screen, W: number, H: number): Screen {
       const to = { x: corner.x ? W : 0, y: corner.y ? H : 0 };
       for (const i of c.members) {
         const p = ps[i];
-        at.set(i, { c: { x: to.x + (p.c.x - corner.x) * k, y: to.y + (p.c.y - corner.y) * k }, turned: false });
+        at.set(i, { c: { x: to.x + (p.c.x - corner.x) * k, y: to.y + (p.c.y - corner.y) * k }, turned: false, s: 1 });
       }
     }
     const pinned = new Set([...pins.keys()].flatMap((c) => c.members));
@@ -416,7 +446,7 @@ export function adaptScreen(screen: Screen, W: number, H: number): Screen {
     if (!ground[i]) {
       const spot = spotOf(i);
       const c = spot?.c ?? fallback(s);
-      const kk = spot ? k : fit;
+      const kk = spot ? k * spot.s : fit;
       const turn = !!spot?.turned && ps.find((p) => p.sheet === i && p.mark === undefined)!.turnable;
       return {
         ...s,
@@ -456,7 +486,7 @@ export function adaptScreen(screen: Screen, W: number, H: number): Screen {
         }
         const spot = spotOf(i, j);
         const p = toLocal(spot?.c ?? fallback(toParent({ x: m.x, y: m.y }, s)), frame);
-        return { ...retext(scaleMark(m, spot ? k : fit), wraps.get(keyOf(i, j)) ?? m.text), x: p.x, y: p.y };
+        return { ...retext(scaleMark(m, spot ? k * spot.s : fit), wraps.get(keyOf(i, j)) ?? m.text), x: p.x, y: p.y };
       }),
     };
   });
