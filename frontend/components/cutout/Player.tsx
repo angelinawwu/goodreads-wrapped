@@ -7,6 +7,7 @@ import { fontVariables } from './fonts';
 import { setFontRoot } from './geometry';
 import { loadLibrary } from './shapes';
 import { adaptScreen } from './adapt';
+import { withOutside } from './outside';
 import { isDoc, normalizeDoc, type Doc, type Screen, type Sheet } from './model';
 import { carry, IDLE_PERIOD, motionOf, offset, opposite, REST, shift, slidesOf, takesOf, type Slide } from './motion';
 import styles from './player.module.css';
@@ -99,9 +100,11 @@ export default function Player() {
         .catch(() => null),
       loadLibrary(),
       document.fonts.ready,
-    ]).then(([d]) => {
+    ]).then(async ([d]) => {
       setFontRoot(rootRef.current);
-      if (isDoc(d)) setDoc(normalizeDoc(d));
+      // A still of an outside system's screen (Bindery, Herbarium, Commonplace), for the Figma rebuild
+      const q = new URLSearchParams(window.location.search);
+      if (isDoc(d)) setDoc(q.has('still') && q.has('outside') ? await withOutside(normalizeDoc(d)) : normalizeDoc(d));
       setReady(true);
     });
   }, []);
