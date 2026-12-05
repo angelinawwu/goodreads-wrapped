@@ -6,6 +6,7 @@ import { SheetView } from './SheetView';
 import { fontVariables } from './fonts';
 import { setFontRoot } from './geometry';
 import { loadLibrary } from './shapes';
+import { adaptScreen } from './adapt';
 import { isDoc, normalizeDoc, type Doc, type Screen, type Sheet } from './model';
 import { carry, IDLE_PERIOD, motionOf, offset, opposite, REST, shift, slidesOf, takesOf, type Slide } from './motion';
 import styles from './player.module.css';
@@ -15,7 +16,11 @@ import styles from './player.module.css';
  * sliding on and off the table between them and idling while they show.
  *
  *   /cutout/play                     the story, with a panel to pick takes
- *   /cutout/play?screen=<id>&still   one screen at rest, nothing else (for checks and stills)
+ *   /cutout/play?screen=<id>&still   one screen at rest, filling the window (for checks and stills)
+ *
+ * Every screen is laid out again for the frame it plays in (see adapt.ts),
+ * so the story can be watched as it would sit on a small phone, a tall one,
+ * a tablet or a laptop, or filling the window.
  */
 
 /** Sheets travel the whole table, so they get a little longer than UI motion; no bounce, paper doesn't spring back */
@@ -25,6 +30,41 @@ const LEAVE = { type: 'spring', visualDuration: 0.7, bounce: 0 } as const;
 const LEAD = 0.06;
 const STAGGER = 0.06;
 const PICKS = 'cutout-play-picks';
+const DEVICE = 'cutout-play-device';
+
+/** Frames to watch the story in, in CSS px. Fill takes whatever room the window has. */
+const DEVICES = {
+  fill: { label: 'Fill', w: 0, h: 0 },
+  small: { label: 'Small phone', w: 375, h: 667 },
+  phone: { label: 'Phone', w: 390, h: 844 },
+  tablet: { label: 'Tablet', w: 820, h: 1180 },
+  laptop: { label: 'Laptop', w: 1440, h: 900 },
+} as const;
+type DeviceId = keyof typeof DEVICES;
+
+/**
+ * The table a frame of w × h CSS px gets, in design px: a portrait frame is
+ * 1080 across, the width the screens are drawn at; a landscape one is 1080 tall.
+ */
+function tableFor(w: number, h: number) {
+  return w <= h ? { W: 1080, H: Math.round((1080 * h) / w) } : { W: Math.round((1080 * w) / h), H: 1080 };
+}
+
+/** Measures an element's content box. */
+function useBox<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => setBox({ w: el.clientWidth, h: el.clientHeight });
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, box] as const;
+}
 const SLIDE_SECONDS = 7;
 
 type Step = { screen: Screen; from: Screen | null; dir: 1 | -1; n: number };
@@ -65,8 +105,8 @@ export default function Player() {
   if (still && only) {
     const sc = doc.screens.find((s) => s.id === only || s.name === only);
     return (
-      <main ref={rootRef} className={`${styles.root} ${styles.still} ${fontVariables}`}>
-        {sc && <Stage step={{ screen: sc, from: null, dir: 1, n: 0 }} doc={doc} still />}
+      <main ref={rootRef} className={`${styles.root} ${styles.stillRoot} ${fontVariables}`}>
+        {sc && <Frame step={{ screen: sc, from: null, dir: 1, n: 0 }} doc={doc} still />}
       </main>
     );
   }
@@ -118,6 +158,16 @@ function Story({ doc, slides, start }: { doc: Doc; slides: Slide[]; start: strin
   const [step, setStep] = useState<Step | null>(null);
   const [auto, setAuto] = useState(false);
   const [panel, setPanel] = useState(true);
+  const [device, setDevice] = useState<DeviceId>('phone');
+  useEffect(() => {
+    const saved = localStorage.getItem(DEVICE);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the device comes from storage, only readable after mount
+    if (saved && saved in DEVICES) setDevice(saved as DeviceId);
+  }, []);
+  const chooseDevice = (d: DeviceId) => {
+    setDevice(d);
+    localStorage.setItem(DEVICE, d);
+  };
 
   const screenAt = useCallback(
     (i: number) => {
@@ -177,16 +227,15 @@ function Story({ doc, slides, start }: { doc: Doc; slides: Slide[]; start: strin
 
   return (
     <div className={styles.layout}>
-      <div className={styles.phone}>
+      <Frame step={step} doc={doc} device={device}>
         <div className={styles.threads}>
           {slides.map((s, i) => (
             <span key={s.slide} data-done={i < at} data-on={i === at} style={{ '--dur': `${SLIDE_SECONDS}s` } as CSSProperties} data-auto={auto} />
           ))}
         </div>
-        {step && <Stage key="stage" step={step} doc={doc} />}
         <button type="button" className={styles.back} aria-label="Previous slide" onClick={() => go(-1)} />
         <button type="button" className={styles.next} aria-label="Next slide" onClick={() => go(1)} />
-      </div>
+      </Frame>
       {panel && (
         <aside className={styles.panel}>
           <header>
@@ -206,6 +255,14 @@ function Story({ doc, slides, start }: { doc: Doc; slides: Slide[]; start: strin
               →
             </button>
             <a href="/cutout">Studio</a>
+          </div>
+          <div className={styles.directions}>
+            <span>Watch on</span>
+            {(Object.keys(DEVICES) as DeviceId[]).map((d) => (
+              <button key={d} type="button" data-on={device === d} onClick={() => chooseDevice(d)}>
+                {DEVICES[d].label}
+              </button>
+            ))}
           </div>
           {takes.length > 1 && (
             <div className={styles.directions}>
@@ -245,7 +302,7 @@ function Story({ doc, slides, start }: { doc: Doc; slides: Slide[]; start: strin
             ))}
           </ol>
           <p className={styles.hint}>
-            Tap the right of the phone or → for next, ← for back, P to play, H to hide this. Picks are kept in this browser.
+            Tap the right of the frame or → for next, ← for back, P to play, H to hide this. Picks are kept in this browser.
           </p>
         </aside>
       )}
@@ -253,24 +310,38 @@ function Story({ doc, slides, start }: { doc: Doc; slides: Slide[]; start: strin
   );
 }
 
-/** One screen on the table, with the one before it on its way out. */
-function Stage({ step, doc, still }: { step: Step; doc: Doc; still?: boolean }) {
-  const { screen, from, dir } = step;
-  const W = screen.width;
-  const H = screen.height;
-  const boxRef = useRef<HTMLDivElement>(null);
-  const [zoom, setZoom] = useState(0);
-  const [gone, setGone] = useState<number>(-1);
+/**
+ * The frame the story plays in: a device's shape fitted into the room there
+ * is, or all of it. A device frame is drawn at the device's own CSS size and
+ * zoomed down to fit, so type sits at the size it would on the device.
+ */
+function Frame({ step, doc, device = 'fill', still, children }: { step: Step | null; doc: Doc; device?: DeviceId; still?: boolean; children?: React.ReactNode }) {
+  const [areaRef, area] = useBox<HTMLDivElement>();
+  const d = DEVICES[device];
+  const fill = device === 'fill' || still;
+  const w = fill ? area.w : d.w;
+  const h = fill ? area.h : d.h;
+  const fit = fill ? 1 : Math.min(area.w / d.w, area.h / d.h, 1);
+  return (
+    <div ref={areaRef} className={styles.area}>
+      {w > 0 && h > 0 && (
+        <div className={`${styles.phone} ${still ? styles.still : ''}`} data-fill={fill} style={{ width: w * fit, height: h * fit }}>
+          {step && <Stage step={step} doc={doc} still={still} w={w * fit} h={h * fit} viewport={w} />}
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
 
-  useLayoutEffect(() => {
-    const el = boxRef.current?.parentElement;
-    if (!el) return;
-    const fit = () => setZoom(Math.min(el.clientWidth / W, el.clientHeight / H));
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [W, H]);
+/** One screen on the table, laid out for it, with the one before it on its way out. */
+function Stage({ step, doc, still, w, h, viewport }: { step: Step; doc: Doc; still?: boolean; w: number; h: number; viewport: number }) {
+  const { dir } = step;
+  const { W, H } = tableFor(w, h);
+  const zoom = w / W;
+  const screen = useMemo(() => adaptScreen(step.screen, W, H, viewport), [step.screen, W, H, viewport]);
+  const from = useMemo(() => (step.from ? adaptScreen(step.from, W, H, viewport) : null), [step.from, W, H, viewport]);
+  const [gone, setGone] = useState<number>(-1);
 
   // Clear the screen that left once it's off the table
   useEffect(() => {
@@ -309,7 +380,7 @@ function Stage({ step, doc, still }: { step: Step; doc: Doc; still?: boolean }) 
 
   return (
     <MotionConfig reducedMotion="user">
-      <div ref={boxRef} className={styles.table} style={{ width: W, height: H, zoom, background: screen.background }}>
+      <div className={styles.table} style={{ width: W, height: H, zoom, background: screen.background }}>
         {incoming
           .filter(under)
           .map((x) => (
@@ -342,7 +413,7 @@ function Piece({ sheet: s, layer, custom, initial, delay, still }: { sheet: Shee
   const amount = s.motion?.amount ?? 0.5;
   const period = s.motion?.period ?? IDLE_PERIOD[idle];
   // A different phase per sheet, so neighbors never loop in step
-  const phase = useMemo(() => -((s.id.charCodeAt(1) * 7 + s.id.charCodeAt(2) * 13) % 97) / 97, [s.id]);
+  const phase = useMemo(() => -([...s.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7) % 97) / 97, [s.id]);
   const origin = `${s.x}px ${s.y}px`;
   return (
     <motion.div className={styles.piece} style={{ transformOrigin: origin }} initial={{ transform: initial }} animate={{ transform: REST }} transition={{ ...ARRIVE, delay }}>
