@@ -23,12 +23,26 @@ import styles from './player.module.css';
  * a tablet or a laptop, or filling the window.
  */
 
-/** Sheets travel the whole table, so they get a little longer than UI motion; no bounce, paper doesn't spring back */
-const ARRIVE = { type: 'spring', visualDuration: 0.85, bounce: 0 } as const;
-const LEAVE = { type: 'spring', visualDuration: 0.7, bounce: 0 } as const;
+/**
+ * Sheets travel the whole table, so they get a little longer than UI motion.
+ * These are curves, not springs: a spring with no bounce starts from rest,
+ * which left the first four frames after a tap almost still (0-6% of the way)
+ * and let the new page trail the old one, baring a strip of table between them.
+ * Both curves start fast; the new page follows the old one a few percent
+ * behind all the way across, and the layers above it trail by STAGGER, so the
+ * paper settles from the ground up.
+ */
+const ARRIVE = { duration: 0.85, ease: [0.165, 0.84, 0.44, 1] } as const; // ease-out-quart
+const LEAVE = { duration: 0.7, ease: [0.215, 0.61, 0.355, 1] } as const; // ease-out-cubic
+/** A sheet carried from one screen to the next moves within the table, so it eases in and out */
+const CARRY = { duration: 0.8, ease: [0.645, 0.045, 0.355, 1] } as const; // ease-in-out-cubic
 /** Leaving sheets get this head start before the next screen's begin to arrive */
-const LEAD = 0.06;
+const LEAD = 0.04;
+/** Each layer trails the one under it by this much, until the whole stack has spread over SPREAD */
 const STAGGER = 0.06;
+const SPREAD = 0.3;
+/** Seconds between neighbouring layers for a stack of n: a dense collage settles as quickly as a sparse one */
+const layerGap = (n: number) => Math.min(STAGGER, SPREAD / Math.max(1, n - 1));
 const PICKS = 'cutout-play-picks';
 const DEVICE = 'cutout-play-device';
 
@@ -353,6 +367,7 @@ function Stage({ step, doc, still, w, h, viewport }: { step: Step; doc: Doc; sti
   const leaving = from && gone !== step.n && from.id !== screen.id ? from : null;
   const carried = (s: Sheet) => motionOf(s, screen).enter === 'stay' && !!from?.sheets.find((x) => x.name === s.name && !x.hidden);
 
+  const inStep = layerGap(screen.sheets.length);
   const incoming = screen.sheets.map((s, i) => {
     const m = motionOf(s, screen);
     const prev = from?.sheets.find((x) => x.name === s.name && !x.hidden);
@@ -361,8 +376,8 @@ function Stage({ step, doc, still, w, h, viewport }: { step: Step; doc: Doc; sti
       if (m.enter === 'stay') initial = prev ? carry(prev, s) : REST;
       else initial = shift(offset(s, dir === 1 ? m.enter : m.exit === 'stay' ? opposite(m.enter) : m.exit, W, H));
     }
-    const delay = m.enter === 'stay' ? (m.delay ?? 0) : LEAD + (m.delay ?? 0) + i * STAGGER;
-    return { s, i, initial, delay, stays: m.enter === 'stay' };
+    const delay = m.enter === 'stay' ? (m.delay ?? 0) : LEAD + (m.delay ?? 0) + i * inStep;
+    return { s, i, initial, delay, stays: m.enter === 'stay', moves: m.enter === 'stay' && initial !== REST };
   });
   // Sheets that stay put at the bottom of the stack lie under the screen that's leaving; everything from the first sheet that travels up goes over it
   const travels = incoming.findIndex((x) => !x.stays);
@@ -375,7 +390,7 @@ function Stage({ step, doc, still, w, h, viewport }: { step: Step; doc: Doc; sti
       if (screen.sheets.some((x) => x.name === s.name && carried(x))) return [];
       const way = dir === 1 ? (m.exit === 'stay' ? null : m.exit) : m.enter === 'stay' ? null : m.enter;
       if (!way) return [];
-      return [{ s, i, to: shift(offset(s, way, W, H)), delay: (m.delay ?? 0) * 0.5 + (leaving.sheets.length - 1 - i) * STAGGER * 0.6 }];
+      return [{ s, i, to: shift(offset(s, way, W, H)), delay: (m.delay ?? 0) * 0.5 + (leaving.sheets.length - 1 - i) * layerGap(leaving.sheets.length) * 0.6 }];
     }) ?? [];
 
   return (
@@ -384,7 +399,7 @@ function Stage({ step, doc, still, w, h, viewport }: { step: Step; doc: Doc; sti
         {incoming
           .filter(under)
           .map((x) => (
-            <Piece key={`${step.n}-${x.s.id}`} sheet={x.s} layer={x.i} custom={custom} initial={x.initial} delay={x.delay} still={still} />
+            <Piece key={`${step.n}-${x.s.id}`} sheet={x.s} layer={x.i} custom={custom} initial={x.initial} delay={x.delay} carried={x.moves} still={still} />
           ))}
         {outgoing.map((x) => (
           <motion.div
@@ -401,14 +416,14 @@ function Stage({ step, doc, still, w, h, viewport }: { step: Step; doc: Doc; sti
         {incoming
           .filter((x) => !under(x))
           .map((x) => (
-            <Piece key={`${step.n}-${x.s.id}`} sheet={x.s} layer={x.i} custom={custom} initial={x.initial} delay={x.delay} still={still} />
+            <Piece key={`${step.n}-${x.s.id}`} sheet={x.s} layer={x.i} custom={custom} initial={x.initial} delay={x.delay} carried={x.moves} still={still} />
           ))}
       </div>
     </MotionConfig>
   );
 }
 
-function Piece({ sheet: s, layer, custom, initial, delay, still }: { sheet: Sheet; layer: number; custom: Doc['customShapes']; initial: string; delay: number; still?: boolean }) {
+function Piece({ sheet: s, layer, custom, initial, delay, carried, still }: { sheet: Sheet; layer: number; custom: Doc['customShapes']; initial: string; delay: number; carried?: boolean; still?: boolean }) {
   const idle = s.motion?.idle ?? 'none';
   const amount = s.motion?.amount ?? 0.5;
   const period = s.motion?.period ?? IDLE_PERIOD[idle];
@@ -416,7 +431,7 @@ function Piece({ sheet: s, layer, custom, initial, delay, still }: { sheet: Shee
   const phase = useMemo(() => -([...s.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7) % 97) / 97, [s.id]);
   const origin = `${s.x}px ${s.y}px`;
   return (
-    <motion.div className={styles.piece} style={{ transformOrigin: origin }} initial={{ transform: initial }} animate={{ transform: REST }} transition={{ ...ARRIVE, delay }}>
+    <motion.div className={styles.piece} style={{ transformOrigin: origin }} initial={{ transform: initial }} animate={{ transform: REST }} transition={{ ...(carried ? CARRY : ARRIVE), delay }}>
       <div
         className={styles.idle}
         data-idle={still ? 'none' : idle}
