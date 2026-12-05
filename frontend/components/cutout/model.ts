@@ -1,4 +1,5 @@
 import type { TextureId } from './textures';
+import type { Clipping } from './systems';
 
 /**
  * A screen is a stack of paper sheets. Each sheet carries marks: shapes or
@@ -198,6 +199,8 @@ export type Doc = {
   customShapes: CustomShape[];
   /** Shape ids starred in the library; a preference, so undo leaves it alone */
   starred: string[];
+  /** Pieces clipped from the design systems in the library, waiting to be pasted into a screen. Undo leaves them alone too. */
+  clippings?: Clipping[];
   /** When this copy was written; on load the newer of disk and browser wins */
   savedAt?: number;
 };
@@ -475,6 +478,7 @@ export function normalizeDoc(d: Doc): Doc {
     ...d,
     customShapes: d.customShapes ?? [],
     starred: d.starred ?? [],
+    clippings: d.clippings ?? [],
     screens: d.screens.map((sc) => ({
       ...sc,
       sheets: sc.sheets.map((s) => ({

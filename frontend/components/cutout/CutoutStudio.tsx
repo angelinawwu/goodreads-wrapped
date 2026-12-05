@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
-import { ChevronLeft, ChevronRight, FileJson, FolderOpen, Ghost, Maximize, Play, Redo2, Route, Scissors, Shapes, Square, Type, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileJson, FolderOpen, Ghost, LibraryBig, Maximize, Play, Redo2, Route, Scissors, Shapes, Square, Type, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   cloneMark,
   cloneSheet,
@@ -33,11 +33,15 @@ import { adaptScreen } from './adapt';
 import { blendAll, makeBetween, neighborsOf, pairSheets, placePair, progressAt, reblend, sourcesOf, type Neighbors, type Side } from './tween';
 import { LayersPanel, type SelectMode } from './LayersPanel';
 import { Inspector } from './Inspector';
+import { Library } from './Library';
+import type { Clipping, Take } from './systems';
 import { Segmented, TextStyleList } from './Controls';
 import { FONTS, fontVariables } from './fonts';
 import styles from './cutout.module.css';
 
 const STORAGE_KEY = 'cutout-studio:v1';
+// Where a browser copy goes when the file on disk wins over it, so nothing is ever thrown away
+const STASH_KEY = 'cutout-studio:v1:stash';
 const SHAPE_AS_KEY = 'cutout-studio:shape-as';
 const HANDLES: [number, number][] = [
   [-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0],
@@ -168,45 +172,73 @@ export default function CutoutStudio() {
 
   // Edits land in the browser almost immediately, and in designs/cutout-studio.json
   // (via /api/cutout) whenever the dev server is running, so they can be committed.
-  const [disk, setDisk] = useState<{ writable: boolean; saved: Doc | null; error: boolean }>({ writable: false, saved: null, error: false });
-  const diskRef = useRef({ writable: false, body: '' });
+  // conflict: the file changed on disk (a pull, a merge, another tab) since this tab read it, so saving waits for a choice
+  const [disk, setDisk] = useState<{ writable: boolean; saved: Doc | null; error: boolean; conflict: boolean }>({ writable: false, saved: null, error: false, conflict: false });
+  // base: the file's savedAt as this tab last read or wrote it. Saves name it, and the server refuses one whose base is out of date.
+  const diskRef = useRef({ writable: false, body: '', base: 0 });
+
+  /** Reads the file. base is its savedAt on disk, which every later save must name. */
+  const readFile = useCallback(async () => {
+    try {
+      const res = await fetch('/api/cutout', { cache: 'no-store' });
+      const writable = res.headers.get('x-writable') === 'true';
+      const base = Number(res.headers.get('x-base')) || 0;
+      return { writable, base, file: res.ok ? ((await res.json()) as unknown) : null };
+    } catch {
+      return { writable: false, base: 0, file: null };
+    }
+  }, []);
+
+  /** Shows a document as the starting point: clears undo, since history from another copy doesn't apply to it. */
+  const adopt = useCallback(
+    (d: Doc, disk: { writable: boolean; base: number; fromFile: boolean }) => {
+      docRef.current = d;
+      diskRef.current = { writable: disk.writable, base: disk.base, body: disk.fromFile ? bodyOf(d, d.active) : '' };
+      hist.current = { past: [], future: [], key: undefined, time: 0 };
+      syncHistory();
+      setDoc(d);
+      setActive(d.screens.some((s) => s.id === d.active) ? d.active : d.screens[0].id);
+      setDisk({ writable: disk.writable, saved: disk.fromFile ? d : null, error: false, conflict: false });
+    },
+    [setActive],
+  );
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      let local: unknown = null;
+      let local: (Doc & { base?: number }) | null = null;
       try {
-        local = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+        if (isDoc(parsed)) local = parsed;
       } catch {}
-      let file: unknown = null;
-      let writable = false;
       const library = loadLibrary();
-      try {
-        const res = await fetch('/api/cutout', { cache: 'no-store' });
-        writable = res.headers.get('x-writable') === 'true';
-        if (res.ok) file = await res.json();
-      } catch {}
+      const { writable, base, file } = await readFile();
       await library;
       if (cancelled) return;
-      const newest = [file, local].filter(isDoc).sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0))[0];
-      const d = normalizeDoc(newest ?? sampleDoc());
-      const fromFile = isDoc(file) && newest === file;
-      docRef.current = d;
-      diskRef.current = { writable, body: fromFile ? bodyOf(d, d.active) : '' };
-      setDoc(d);
-      setActive(d.screens.some((s) => s.id === d.active) ? d.active : d.screens[0].id);
-      setDisk({ writable, saved: fromFile ? d : null, error: false });
+      // The browser copy only wins with edits the file never got, made on top of the very file that's there now.
+      // A file that changed underneath it (a pull or merge) always wins, and the browser copy is stashed, not lost.
+      const fileDoc = isDoc(file) ? file : null;
+      const localAhead = !!local && (!fileDoc || (local.base === base && (local.savedAt ?? 0) > (fileDoc.savedAt ?? 0)));
+      if (fileDoc && local && !localAhead && bodyOf(local, local.active) !== bodyOf(fileDoc, fileDoc.active)) {
+        try {
+          localStorage.setItem(STASH_KEY, JSON.stringify(local));
+        } catch {}
+      }
+      const chosen = localAhead ? local : fileDoc;
+      const { base: _drop, ...clean } = (chosen ?? sampleDoc()) as Doc & { base?: number };
+      void _drop;
+      adopt(normalizeDoc(clean), { writable, base, fromFile: !localAhead && !!fileDoc });
     })();
     return () => {
       cancelled = true;
     };
-  }, [setActive]);
+  }, [adopt, readFile]);
 
   /** The browser copy. Synchronous, so it's the one save that always lands, even as the tab closes. */
   const saveToBrowser = useCallback(() => {
     const d = docRef.current;
     if (!d) return '';
-    const payload = JSON.stringify({ ...d, active: activeRef.current, savedAt: Date.now() });
+    const payload = JSON.stringify({ ...d, active: activeRef.current, savedAt: Date.now(), base: diskRef.current.base });
     try {
       localStorage.setItem(STORAGE_KEY, payload);
     } catch {}
@@ -216,6 +248,7 @@ export default function CutoutStudio() {
   // One disk write at a time, so an older copy can never land after a newer one.
   // A save asked for mid-write runs once that write is done; a failed one tries again shortly.
   const inFlight = useRef<Promise<void> | null>(null);
+  const conflictRef = useRef(false);
   const queued = useRef(false);
   const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -227,17 +260,25 @@ export default function CutoutStudio() {
     const once = async () => {
       const d = docRef.current;
       const ref = diskRef.current;
-      if (!d || !ref.writable) return;
+      if (!d || !ref.writable || conflictRef.current) return;
       const body = bodyOf(d, activeRef.current);
       if (body !== ref.body) {
         try {
+          const savedAt = Date.now();
           const res = await fetch('/api/cutout', {
             method: 'PUT',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ ...d, active: activeRef.current, savedAt: Date.now() }),
+            body: JSON.stringify({ ...d, active: activeRef.current, savedAt, base: ref.base }),
           });
+          if (res.status === 409) {
+            // Someone else's copy is on disk now. Keep editing here, but don't write until a copy is picked.
+            conflictRef.current = true;
+            setDisk((s) => ({ ...s, conflict: true }));
+            return;
+          }
           if (!res.ok) throw new Error(String(res.status));
           ref.body = body;
+          ref.base = savedAt;
         } catch {
           setDisk((s) => ({ ...s, error: true }));
           clearTimeout(retry.current);
@@ -284,7 +325,7 @@ export default function CutoutStudio() {
       const payload = saveToBrowser();
       const d = docRef.current;
       const ref = diskRef.current;
-      if (!d || !payload || !ref.writable || bodyOf(d, activeRef.current) === ref.body) return;
+      if (!d || !payload || !ref.writable || conflictRef.current || bodyOf(d, activeRef.current) === ref.body) return;
       const blob = new Blob([payload], { type: 'application/json' });
       if (blob.size < 60_000) navigator.sendBeacon('/api/cutout', blob);
     };
@@ -295,6 +336,36 @@ export default function CutoutStudio() {
       window.removeEventListener('pagehide', closing);
     };
   }, [saveToBrowser, saveToDisk]);
+
+  /** The file on disk changed: take it, stashing this tab's copy in the browser so it can still be recovered. */
+  const takeFile = useCallback(async () => {
+    const mine = docRef.current;
+    if (mine) {
+      try {
+        localStorage.setItem(STASH_KEY, JSON.stringify({ ...mine, active: activeRef.current, savedAt: Date.now() }));
+      } catch {}
+    }
+    const { writable, base, file } = await readFile();
+    if (!isDoc(file)) return;
+    conflictRef.current = false;
+    adopt(normalizeDoc(file), { writable, base, fromFile: true });
+  }, [adopt, readFile]);
+
+  /** The file on disk changed, but this tab's copy is the one to keep: write it over the file. */
+  const keepMine = useCallback(async () => {
+    const d = docRef.current;
+    if (!d) return;
+    const savedAt = Date.now();
+    const res = await fetch('/api/cutout', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...d, active: activeRef.current, savedAt, force: true }),
+    }).catch(() => null);
+    if (!res?.ok) return setDisk((s) => ({ ...s, error: true }));
+    conflictRef.current = false;
+    diskRef.current = { ...diskRef.current, body: bodyOf(d, activeRef.current), base: savedAt };
+    setDisk((s) => ({ ...s, saved: d, error: false, conflict: false }));
+  }, []);
 
   /**
    * Every edit goes through here. Edits sharing a key (one drag, one slider
@@ -326,8 +397,8 @@ export default function CutoutStudio() {
     if (!prev || !docRef.current) return;
     h.future.push(docRef.current);
     h.key = undefined;
-    // Stars are a preference, not an edit: carry the current ones through
-    docRef.current = { ...prev, starred: docRef.current.starred };
+    // Stars and clippings are a preference, not an edit: carry the current ones through
+    docRef.current = { ...prev, starred: docRef.current.starred, clippings: docRef.current.clippings };
     setDoc(docRef.current);
     syncHistory();
   }, []);
@@ -338,7 +409,7 @@ export default function CutoutStudio() {
     if (!next || !docRef.current) return;
     h.past.push(docRef.current);
     h.key = undefined;
-    docRef.current = { ...next, starred: docRef.current.starred };
+    docRef.current = { ...next, starred: docRef.current.starred, clippings: docRef.current.clippings };
     setDoc(docRef.current);
     syncHistory();
   }, []);
@@ -349,6 +420,23 @@ export default function CutoutStudio() {
     const next = { ...d, starred: d.starred.includes(id) ? d.starred.filter((x) => x !== id) : [...d.starred, id] };
     docRef.current = next;
     setDoc(next);
+  }, []);
+
+  /** Clippings live outside undo, like stars: keeping or dropping a piece isn't an edit to any screen. */
+  const setClippings = useCallback((fn: (list: Clipping[]) => Clipping[]) => {
+    const d = docRef.current;
+    if (!d) return;
+    const next = { ...d, clippings: fn(d.clippings ?? []) };
+    docRef.current = next;
+    setDoc(next);
+  }, []);
+
+  // The library covers the canvas; while it's open, the editor's shortcuts stand down
+  const [libraryOpen, setLibraryOpenState] = useState(false);
+  const libraryRef = useRef(false);
+  const setLibraryOpen = useCallback((open: boolean) => {
+    libraryRef.current = open;
+    setLibraryOpenState(open);
   }, []);
 
   const mapScreen = useCallback(
@@ -1024,7 +1112,7 @@ export default function CutoutStudio() {
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return;
+      if (isTyping(e.target) || libraryRef.current) return;
       const mod = e.metaKey || e.ctrlKey;
       const sel = selectionRef.current;
       const k = e.key.toLowerCase();
@@ -1126,6 +1214,7 @@ export default function CutoutStudio() {
         return;
       }
       if (k === 's') return addSheet();
+      if (k === 'l') return setLibraryOpen(true);
       if (k === 't') return addText();
       if (k === 'c') return addShape('circle');
       if (k === 'h' && sel) {
@@ -1148,7 +1237,7 @@ export default function CutoutStudio() {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [setActive, setSelection, setPicks, livePicks, mapPicks, nudgePicks, addShape, addSheet, addText, copySelection, duplicateSelection, fit, paste, redo, removeSelection, restack, saveToDisk, undo, zoomAt]);
+  }, [setActive, setSelection, setPicks, livePicks, mapPicks, nudgePicks, addShape, addSheet, addText, copySelection, duplicateSelection, fit, paste, redo, removeSelection, restack, saveToDisk, setLibraryOpen, undo, zoomAt]);
 
   useEffect(() => {
     if (!menu) return;
@@ -1383,8 +1472,10 @@ export default function CutoutStudio() {
           <span>studio</span>
         </div>
         <SaveStatus
-          state={!disk.writable ? 'browser' : disk.error ? 'error' : disk.saved === doc ? 'saved' : 'saving'}
+          state={!disk.writable ? 'browser' : disk.conflict ? 'conflict' : disk.error ? 'error' : disk.saved === doc ? 'saved' : 'saving'}
           onSave={saveToDisk}
+          onTakeFile={takeFile}
+          onKeepMine={keepMine}
         />
         <button type="button" className={styles.tool} onClick={() => addSheet()} title="New sheet (S)">
           <Square /> Sheet
@@ -1438,6 +1529,16 @@ export default function CutoutStudio() {
             </div>
           )}
         </div>
+        <button
+          type="button"
+          className={styles.tool}
+          data-active={libraryOpen}
+          onClick={() => setLibraryOpen(!libraryOpen)}
+          title="Compare the design systems and clip their pieces (L)"
+        >
+          <LibraryBig /> Library
+          {(doc.clippings?.length ?? 0) > 0 && <span className={`${styles.toolCount} ${styles.mono}`}>{doc.clippings!.length}</span>}
+        </button>
         <div className={styles.divider} />
         <button type="button" className={`${styles.tool} ${styles.iconOnly}`} onClick={undo} disabled={!canStep.undo} title="Undo (⌘Z)" aria-label="Undo">
           <Undo2 />
@@ -1743,6 +1844,58 @@ export default function CutoutStudio() {
           tween={keys && { ...keys, ...tweenOps }}
         />
       </aside>
+      {libraryOpen && (
+        <Library
+          screens={doc.screens}
+          custom={custom}
+          clippings={doc.clippings ?? []}
+          activeId={active}
+          onClip={(c) => setClippings((l) => [...l, c])}
+          onUnclip={(id) => setClippings((l) => l.filter((c) => c.id !== id))}
+          onPaste={(c: Clipping, targetId: string | null) => {
+            const d0 = docRef.current;
+            if (!d0) return;
+            let into = d0.screens.find((s) => s.id === targetId);
+            let fresh: Screen | undefined;
+            if (!into) {
+              const n = d0.screens.filter((s) => s.name.startsWith('New design')).length + 1;
+              fresh = makeScreen({ name: `New design ${n}`, width: c.width, height: c.height });
+              into = fresh;
+            }
+            // Pieces go back where they sat on their own screen, scaled to this one's size
+            const kx = into.width / c.width;
+            const ky = into.height / c.height;
+            const pieces = c.sheets.map((s): Sheet => ({ ...cloneSheet(s), name: s.name, x: s.x * kx, y: s.y * ky, locked: s.locked }));
+            const id = into.id;
+            commit((d) => {
+              const screens = fresh ? [...d.screens, fresh] : d.screens;
+              return { ...d, screens: screens.map((sc) => (sc.id === id ? { ...sc, sheets: [...sc.sheets, ...pieces] } : sc)) };
+            });
+            setActive(id);
+            setPicks(pieces.map((p) => ({ sheet: p.id })));
+            return id;
+          }}
+          onAdopt={(t: Take) => {
+            const src = t.screen;
+            const copy: Screen = {
+              ...structuredClone(src),
+              id: uid('p'),
+              name: t.system === 'Mine' ? `${src.name} copy` : `${t.beat || 'Screen'} · ${t.system} · ${t.title} copy`,
+              story: t.beat ? { slide: t.beat, take: 'Mine' } : undefined,
+              sheets: src.sheets.map((s) => ({ ...cloneSheet(s), name: s.name, x: s.x, y: s.y, locked: s.locked })),
+            };
+            commit((d) => ({ ...d, screens: [...d.screens, copy] }));
+            setActive(copy.id);
+            setSelection(null);
+          }}
+          onOpen={(id) => {
+            setActive(id);
+            setSelection(null);
+            setLibraryOpen(false);
+          }}
+          onClose={() => setLibraryOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -1752,9 +1905,26 @@ const SAVE_LABEL = {
   saving: 'Saving…',
   error: 'Couldn’t save · retry',
   browser: 'Saved in this browser',
+  conflict: 'File changed on disk',
 } as const;
 
-function SaveStatus({ state, onSave }: { state: keyof typeof SAVE_LABEL; onSave: () => void }) {
+function SaveStatus({ state, onSave, onTakeFile, onKeepMine }: { state: keyof typeof SAVE_LABEL; onSave: () => void; onTakeFile: () => void; onKeepMine: () => void }) {
+  if (state === 'conflict') {
+    return (
+      <div className={styles.conflict} role="alert" title="The designs file changed since this tab opened it, from a pull, a merge or another tab. Saving is paused.">
+        <span className={`${styles.saveStatus} ${styles.mono}`} data-state="conflict">
+          <span className={styles.saveDot} />
+          {SAVE_LABEL.conflict}
+        </span>
+        <button type="button" className={styles.conflictButton} data-primary onClick={onTakeFile} title="Load the file. This tab's copy is stashed in the browser.">
+          Load file
+        </button>
+        <button type="button" className={styles.conflictButton} onClick={onKeepMine} title="Write this tab's copy over the file">
+          Keep this tab
+        </button>
+      </div>
+    );
+  }
   return (
     <button
       type="button"

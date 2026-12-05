@@ -1776,3 +1776,63 @@ div + div > .libGroupHead {
       color 200ms ease;
   }
 }
+
+/* The designs file changed under the open tab: saving waits for a choice */
+.saveStatus[data-state='conflict'] {
+  color: #e9b65a;
+  cursor: default;
+}
+
+.saveStatus[data-state='conflict'] .saveDot {
+  background: #e9b65a;
+}
+
+.conflict {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 8px;
+}
+
+.conflict .saveStatus {
+  margin-right: 2px;
+}
+
+.conflictButton {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 6px;
+  background: none;
+  color: var(--ui-fg);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 200ms ease, transform 160ms var(--ui-ease);
+}
+
+.conflictButton[data-primary] {
+  border-color: transparent;
+  background: var(--ui-raised);
+}
+
+.conflictButton:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .conflictButton:hover {
+    background: var(--ui-hover);
+  }
+}
+
+/* How many clippings wait in the library */
+.toolCount {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--ui-raised);
+  color: var(--ui-muted);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+}
