@@ -102,6 +102,31 @@ export type Sheet = {
   softness?: number;
   /** On an in-between screen: the sheets in the key screens either side this one was blended from. */
   link?: SheetLink;
+  /** How the sheet arrives, idles and leaves when the story plays. Unset follows the screen's transition. */
+  motion?: Motion;
+};
+
+/** A side of the screen a sheet slides in from or out to. */
+export type Way = 'left' | 'right' | 'top' | 'bottom';
+
+/** The small loop a sheet keeps up while its screen is showing. */
+export type Idle = 'none' | 'sway' | 'float' | 'breathe' | 'drift' | 'flutter' | 'turn';
+
+/**
+ * A sheet's part in the story's motion. Sheets travel: they slide in from a
+ * side and out to another, never fade. 'stay' carries a sheet over from the
+ * screen before (matched by name), gliding from where it was to where it is.
+ */
+export type Motion = {
+  enter?: Way | 'stay';
+  exit?: Way | 'stay';
+  /** Extra wait before it moves, in seconds, on top of the stack's own stagger */
+  delay?: number;
+  idle?: Idle;
+  /** How far the idle loop goes, 0–1 */
+  amount?: number;
+  /** Seconds for one loop of the idle */
+  period?: number;
 };
 
 /**
@@ -131,7 +156,16 @@ export type Screen = {
   between?: { t: number };
   /** How the screen lays out again on other devices. Missing keys fall back to REFLOW. */
   reflow?: Partial<Reflow>;
+  /** Where sheets without their own motion come in from and go out to when the story plays. */
+  transition?: { enter: Way; exit: Way };
+  /**
+   * Its place in the story: which slide it is, and which take of that slide.
+   * Takes of one slide are alternatives; the player shows the picked one.
+   */
+  story?: { slide: string; take: string; picked?: boolean };
 };
+
+export const TRANSITION: { enter: Way; exit: Way } = { enter: 'bottom', exit: 'top' };
 
 export type Reflow = {
   /**

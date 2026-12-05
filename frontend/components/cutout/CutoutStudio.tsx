@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
-import { ChevronLeft, ChevronRight, FileJson, FolderOpen, Ghost, Maximize, Redo2, Route, Scissors, Shapes, Square, Type, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileJson, FolderOpen, Ghost, Maximize, Play, Redo2, Route, Scissors, Shapes, Square, Type, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   cloneMark,
   cloneSheet,
@@ -1466,6 +1466,9 @@ export default function CutoutStudio() {
         <button type="button" className={`${styles.tool} ${styles.iconOnly}`} onClick={exportJson} title="Save .json" aria-label="Save JSON">
           <FileJson />
         </button>
+        <a className={`${styles.tool} ${styles.iconOnly}`} href={`/cutout/play${screen ? `?screen=${screen.id}` : ''}`} target="_blank" rel="noreferrer" title="Play the story from this screen" aria-label="Play the story">
+          <Play />
+        </a>
         <button type="button" className={styles.tool} data-variant="primary" onClick={exportPng}>
           Export PNG
         </button>
