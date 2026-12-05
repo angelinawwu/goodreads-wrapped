@@ -18,7 +18,9 @@ import styles from './player.module.css';
  *   /cutout/play?screen=<id>&still   one screen at rest, nothing else (for checks and stills)
  */
 
-const SPRING = { type: 'spring', stiffness: 120, damping: 24, mass: 1 } as const;
+/** Sheets travel the whole table, so they get a little longer than UI motion; no bounce, paper doesn't spring back */
+const ARRIVE = { type: 'spring', visualDuration: 0.85, bounce: 0 } as const;
+const LEAVE = { type: 'spring', visualDuration: 0.7, bounce: 0 } as const;
 /** Leaving sheets get this head start before the next screen's begin to arrive */
 const LEAD = 0.06;
 const STAGGER = 0.06;
@@ -75,21 +77,29 @@ export default function Player() {
   );
 }
 
-function usePicks(slides: Slide[]) {
+/** Which take plays on each slide: saved picks first; a screen to start on is picked for its slide, and its take leads the slides with no pick saved. */
+function usePicks(slides: Slide[], start: string | null) {
   const [picks, setPicks] = useState<Record<string, string>>({});
   useEffect(() => {
     let saved: Record<string, string> = {};
     try {
       saved = JSON.parse(localStorage.getItem(PICKS) ?? '{}');
     } catch {}
+    const first = start ? slides.flatMap((s) => s.takes).find((t) => t.id === start || t.name === start) : undefined;
+    const lead = first?.story?.take;
     const next: Record<string, string> = {};
     for (const s of slides) {
-      const keep = s.takes.find((t) => t.id === saved[s.slide]) ?? s.takes.find((t) => t.story?.picked) ?? s.takes[0];
+      const keep =
+        s.takes.find((t) => t === first) ??
+        s.takes.find((t) => t.id === saved[s.slide]) ??
+        (lead ? s.takes.find((t) => t.story?.take === lead) : undefined) ??
+        s.takes.find((t) => t.story?.picked) ??
+        s.takes[0];
       next[s.slide] = keep.id;
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- picks come from storage, only readable after mount
     setPicks(next);
-  }, [slides]);
+  }, [slides, start]);
   const pick = useCallback((slide: string, id: string) => {
     setPicks((p) => {
       const next = { ...p, [slide]: id };
@@ -101,9 +111,9 @@ function usePicks(slides: Slide[]) {
 }
 
 function Story({ doc, slides, start }: { doc: Doc; slides: Slide[]; start: string | null }) {
-  const [picks, pick, setPicks] = usePicks(slides);
+  const [picks, pick, setPicks] = usePicks(slides, start);
   const takes = useMemo(() => takesOf(slides), [slides]);
-  const startAt = Math.max(0, start ? slides.findIndex((s) => s.takes.some((t) => t.id === start)) : 0);
+  const startAt = Math.max(0, start ? slides.findIndex((s) => s.takes.some((t) => t.id === start || t.name === start)) : 0);
   const [at, setAt] = useState(startAt);
   const [step, setStep] = useState<Step | null>(null);
   const [auto, setAuto] = useState(false);
@@ -120,11 +130,11 @@ function Story({ doc, slides, start }: { doc: Doc; slides: Slide[]; start: strin
 
   // Show the first screen once picks are known, and follow a change of take in place
   useEffect(() => {
-    const sc = screenAt(at);
+    const sc = Object.keys(picks).length ? screenAt(at) : null;
     if (!sc) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a new pick swaps the screen on show
     setStep((prev) => (prev?.screen.id === sc.id ? prev : { screen: sc, from: prev?.screen ?? null, dir: 1, n: (prev?.n ?? 0) + 1 }));
-  }, [at, screenAt]);
+  }, [at, screenAt, picks]);
 
   const go = useCallback(
     (d: 1 | -1) => {
@@ -264,7 +274,7 @@ function Stage({ step, doc, still }: { step: Step; doc: Doc; still?: boolean }) 
 
   // Clear the screen that left once it's off the table
   useEffect(() => {
-    const t = setTimeout(() => setGone(step.n), 1800);
+    const t = setTimeout(() => setGone(step.n), 2400);
     return () => clearTimeout(t);
   }, [step.n]);
 
@@ -312,7 +322,7 @@ function Stage({ step, doc, still }: { step: Step; doc: Doc; still?: boolean }) 
             style={{ transformOrigin: `${x.s.x}px ${x.s.y}px` }}
             initial={{ transform: REST }}
             animate={{ transform: x.to }}
-            transition={{ ...SPRING, delay: x.delay }}
+            transition={{ ...LEAVE, delay: x.delay }}
           >
             <SheetView sheet={x.s} custom={custom} layer={x.i} />
           </motion.div>
@@ -335,7 +345,7 @@ function Piece({ sheet: s, layer, custom, initial, delay, still }: { sheet: Shee
   const phase = useMemo(() => -((s.id.charCodeAt(1) * 7 + s.id.charCodeAt(2) * 13) % 97) / 97, [s.id]);
   const origin = `${s.x}px ${s.y}px`;
   return (
-    <motion.div className={styles.piece} style={{ transformOrigin: origin }} initial={{ transform: initial }} animate={{ transform: REST }} transition={{ ...SPRING, delay }}>
+    <motion.div className={styles.piece} style={{ transformOrigin: origin }} initial={{ transform: initial }} animate={{ transform: REST }} transition={{ ...ARRIVE, delay }}>
       <div
         className={styles.idle}
         data-idle={still ? 'none' : idle}
