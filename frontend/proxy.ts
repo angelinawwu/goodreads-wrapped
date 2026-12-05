@@ -11,5 +11,5 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/cutout', '/studio', '/make', '/wrapped', '/api/cutout'],
+  matcher: ['/cutout', '/cutout/play', '/concepts/:path*', '/studio', '/make', '/wrapped', '/api/cutout'],
 };
