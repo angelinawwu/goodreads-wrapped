@@ -7,6 +7,7 @@ import { ArrowDown, ArrowLeftToLine, ArrowRightToLine, ArrowUp, Blend, ChevronRi
 import type { CustomShape, Mark, Screen, Selection, Sheet } from './model';
 import { findShape } from './shapes';
 import { ShapeIcon } from './Controls';
+import { startEdgeScroll } from './edge-scroll';
 import { linkedTo, type Pair, type Side } from './tween';
 import styles from './cutout.module.css';
 
@@ -222,7 +223,10 @@ function ScreenRow({ screen: s, props }: { screen: Screen; props: Props }) {
           setMenu({ x: e.clientX, y: up ? e.clientY - 252 : e.clientY, origin: up ? 'bottom left' : 'top left' });
         }}
       >
-        <span className={styles.grip} onPointerDown={(e) => controls.start(e)} onClick={(e) => e.stopPropagation()}>
+        <span className={styles.grip} onPointerDown={(e) => {
+            controls.start(e);
+            startEdgeScroll(e);
+          }} onClick={(e) => e.stopPropagation()}>
           <GripVertical />
         </span>
         {s.between ? (
@@ -275,7 +279,10 @@ function MarkRow({ sheet, mark, props }: { sheet: Sheet; mark: Mark; props: Prop
         data-dim={mark.hidden}
         onPointerDown={(e) => props.onSelect({ sheet: sheet.id, mark: mark.id }, modeOf(e))}
       >
-        <span className={styles.grip} onPointerDown={(e) => controls.start(e)}>
+        <span className={styles.grip} onPointerDown={(e) => {
+            controls.start(e);
+            startEdgeScroll(e);
+          }}>
           <GripVertical />
         </span>
         <span className={styles.markIcon}>{mark.type === 'text' ? <Type /> : <ShapeIcon shape={findShape(mark.shape, props.customShapes)} />}</span>
@@ -303,7 +310,10 @@ function SheetRow({ sheet, open, onToggle, props }: { sheet: Sheet; open: boolea
   return (
     <Reorder.Item value={sheet.id} dragListener={false} dragControls={controls} className={styles.layerItem} transition={ROW_SPRING}>
       <div className={styles.layerRow} data-selected={selected} data-dim={sheet.hidden} onPointerDown={(e) => props.onSelect({ sheet: sheet.id }, modeOf(e))}>
-        <span className={styles.grip} onPointerDown={(e) => controls.start(e)}>
+        <span className={styles.grip} onPointerDown={(e) => {
+            controls.start(e);
+            startEdgeScroll(e);
+          }}>
           <GripVertical />
         </span>
         <button

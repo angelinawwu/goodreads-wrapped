@@ -157,6 +157,8 @@
 .left {
   border-right: 1px solid var(--ui-line);
   overflow-y: auto;
+  /* Keeps the width steady while a drag sets overflow hidden */
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
@@ -253,6 +255,7 @@
   /* Cap the list so layers stay in view; it scrolls on its own past that */
   max-height: min(320px, 40vh);
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
