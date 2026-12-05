@@ -265,6 +265,15 @@ function ReflowSection({ screen, updateScreen, previewing }: Pick<Props, 'screen
             { value: 'fixed', label: 'As set', title: 'Keep the line breaks you typed' },
           ]}
         />
+        <div className={styles.label}>Paper at an edge</div>
+        <Segmented<'hang' | 'join'>
+          value={r.hang ? 'hang' : 'join'}
+          onChange={(v) => set({ hang: v === 'hang' }, 'reflow-hang')}
+          options={[
+            { value: 'join', label: 'Joins in', title: 'Paper touching one edge moves in with the rest of the work' },
+            { value: 'hang', label: 'Hangs', title: 'Ribbons, bookmarks and tabs stay hung from the edge they touch' },
+          ]}
+        />
         <div className={styles.hint}>
           {previewing ? 'Changes here reshape this preview and every other device.' : 'Pick another device above to preview. The design size is never reflowed.'}
         </div>
