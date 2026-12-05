@@ -17,5 +17,8 @@ module.exports = {
     Sage: '#a9b38a', Celadon: '#8dba72', Lichen: '#8c8c54', Chartreuse: '#a3a948', 'Script olive': '#757541', Moss: '#5b6330', Fern: '#6a6723', 'Olive drab': '#5d5a1f', Loam: '#5a5626', Loden: '#3f4a24', Forest: '#2b311b',
     Bookcloth: '#5e9e7a', Teal: '#2f5d5a', Spruce: '#2f4a3a', Slate: '#1e272f',
     Navy: '#2b3a63', Denim: '#22304d', Midnight: '#1d2433',
+    // Bindery leathers and Commonplace papers (components/commonplace/kit.ts names them lace, kraft, loden, rust, ochre, gilt)
+    Calf: '#4b3324', Saddle: '#5a3e2b', Morocco: '#5f4130',
+    Lace: '#ece3cf', 'Pasted kraft': '#b08a55', 'Old gold': '#9a7a3a', 'Gold leaf': '#c9a75e', Madder: '#a9502d', 'Cloth loden': '#3a4122',
   },
 };
