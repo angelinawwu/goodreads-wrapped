@@ -1,0 +1,300 @@
+.root {
+  --ui-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #141210;
+  color: #e9e1d0;
+  font-family: var(--font-mono-plex), ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.note {
+  padding: 24px;
+}
+
+.layout {
+  display: flex;
+  height: 100%;
+  gap: 28px;
+  padding: 24px;
+  justify-content: center;
+}
+
+/* The room the frame sits in; the frame is sized in JS to the device, fitted here */
+.area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* A device's screen; the table inside is drawn in design px and zoomed to fit */
+.phone {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  border-radius: 22px;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 30px 80px rgba(0, 0, 0, 0.5);
+  background: #1f1d1b;
+}
+
+.phone[data-fill='true'] {
+  border-radius: 0;
+  box-shadow: none;
+}
+.still {
+  background: transparent;
+}
+
+.table {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: hidden;
+}
+
+.piece,
+.idle {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* Idle loops: small, slow, always around the sheet's own center. --a is 0–1. */
+.idle[data-idle='sway'] {
+  animation: sway var(--p) cubic-bezier(0.445, 0.05, 0.55, 0.95) infinite alternate;
+}
+.idle[data-idle='float'] {
+  animation: float var(--p) cubic-bezier(0.445, 0.05, 0.55, 0.95) infinite alternate;
+}
+.idle[data-idle='breathe'] {
+  animation: breathe var(--p) cubic-bezier(0.445, 0.05, 0.55, 0.95) infinite alternate;
+}
+.idle[data-idle='drift'] {
+  animation: drift var(--p) cubic-bezier(0.445, 0.05, 0.55, 0.95) infinite alternate;
+}
+.idle[data-idle='flutter'] {
+  animation: flutter var(--p) cubic-bezier(0.445, 0.05, 0.55, 0.95) infinite;
+}
+.idle[data-idle='turn'] {
+  animation: turn var(--p) linear infinite;
+}
+
+@keyframes sway {
+  from {
+    transform: rotate(calc(var(--a) * -2.4deg));
+  }
+  to {
+    transform: rotate(calc(var(--a) * 2.4deg));
+  }
+}
+@keyframes float {
+  from {
+    transform: translateY(calc(var(--a) * 14px)) rotate(calc(var(--a) * -0.6deg));
+  }
+  to {
+    transform: translateY(calc(var(--a) * -14px)) rotate(calc(var(--a) * 0.6deg));
+  }
+}
+@keyframes breathe {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(calc(1 + var(--a) * 0.035));
+  }
+}
+@keyframes drift {
+  from {
+    transform: translateX(calc(var(--a) * -26px));
+  }
+  to {
+    transform: translateX(calc(var(--a) * 26px));
+  }
+}
+@keyframes flutter {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
+  20% {
+    transform: rotate(calc(var(--a) * 1.6deg)) translateY(calc(var(--a) * -3px));
+  }
+  45% {
+    transform: rotate(calc(var(--a) * -1.1deg)) translateY(calc(var(--a) * 2px));
+  }
+  70% {
+    transform: rotate(calc(var(--a) * 0.7deg)) translateY(0);
+  }
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .idle {
+    animation: none !important;
+  }
+}
+
+/* Progress: one thread per slide, like the stitching along a signature */
+.threads {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+}
+.threads span {
+  position: relative;
+  flex: 1;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(244, 239, 228, 0.22);
+  overflow: hidden;
+}
+.threads span::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(244, 239, 228, 0.85);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.threads span[data-done='true']::after {
+  transform: scaleX(1);
+}
+.threads span[data-on='true']::after {
+  transform: scaleX(0.5);
+}
+.threads span[data-on='true'][data-auto='true']::after {
+  animation: thread var(--dur) linear forwards;
+}
+@keyframes thread {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.back,
+.next {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.back {
+  left: 0;
+  width: 30%;
+}
+.next {
+  right: 0;
+  width: 70%;
+}
+
+.panel {
+  width: 280px;
+  flex: none;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.panel header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.panel button,
+.panel a {
+  font: inherit;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  padding: 5px 9px;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 200ms ease;
+}
+.panel button[data-on='true'] {
+  background: #e9e1d0;
+  color: #1f1d1b;
+}
+@media (hover: hover) and (pointer: fine) {
+  .panel button:hover,
+  .panel a:hover {
+    background: rgba(255, 255, 255, 0.12);
+  }
+  .panel button[data-on='true']:hover {
+    background: #e9e1d0;
+  }
+}
+.controls,
+.directions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.directions span {
+  width: 100%;
+  opacity: 0.6;
+}
+.slides {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.slides li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  opacity: 0.62;
+}
+.slides li[data-on='true'] {
+  opacity: 1;
+}
+.panel .slideName {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+}
+.takes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.panel .takes button {
+  padding: 2px 7px;
+  font-size: 11px;
+}
+.hint {
+  opacity: 0.5;
+  line-height: 1.5;
+}
+
+.stillRoot {
+  display: flex;
+}

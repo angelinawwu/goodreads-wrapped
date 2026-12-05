@@ -2,13 +2,14 @@
 
 import { useState } from 'react';
 import { Scissors, Stamp, Type, Shapes } from 'lucide-react';
-import { ARTBOARDS, EDGE_PRESETS, REFLOW, type ArtboardId, type Reflow, INKS, TEXT_STYLES, textStyleOf, type CustomShape, type Edge, type Mark, type MarkMode, type SpanStyle, type Screen, type Selection, type Sheet } from './model';
+import { ARTBOARDS, EDGE_PRESETS, REFLOW, TRANSITION, type Idle, type Motion, type Way, type ArtboardId, type Reflow, INKS, TEXT_STYLES, textStyleOf, type CustomShape, type Edge, type Mark, type MarkMode, type SpanStyle, type Screen, type Selection, type Sheet } from './model';
 import { findShape } from './shapes';
 import { ShapeLibrary } from './ShapeLibrary';
 import { FONTS } from './fonts';
 import { rangeStyle, respan, styleRange } from './spans';
 import { ColorField, InkColor, TextStyleList, NumberField, PaperColor, Section, Segmented, Slider, TexturePicker } from './Controls';
 import type { Neighbors } from './tween';
+import { IDLE_PERIOD, IDLES } from './motion';
 import styles from './cutout.module.css';
 
 type Props = {
@@ -121,6 +122,7 @@ function ScreenInspector({ screen, updateScreen, preview, onPreview, tween }: Pr
         </div>
       </Section>
       {screen.between && tween && <ProgressSection screen={screen} tween={tween} />}
+      <StorySection screen={screen} updateScreen={updateScreen} />
       <ReflowSection screen={screen} updateScreen={updateScreen} previewing={!!preview} />
       <Section title="Table">
         <ColorField value={screen.background} onChange={(background) => updateScreen({ background }, 'screen-bg')} />
@@ -131,6 +133,107 @@ function ScreenInspector({ screen, updateScreen, preview, onPreview, tween }: Pr
         Cutouts live on sheets: select one, then add a <b>shape</b> or <b>text</b>.
       </div>
     </>
+  );
+}
+
+const WAYS: { value: Way; label: string }[] = [
+  { value: 'left', label: 'Left' },
+  { value: 'right', label: 'Right' },
+  { value: 'top', label: 'Top' },
+  { value: 'bottom', label: 'Bottom' },
+];
+
+function WaySelect({ value, onChange, label, stay, auto }: { value: string; onChange: (v: string) => void; label: string; stay?: boolean; auto?: string }) {
+  return (
+    <label className={styles.row} style={{ alignItems: 'center' }}>
+      <span className={styles.label}>{label}</span>
+      <select className={styles.select} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+        {auto && <option value="auto">{auto}</option>}
+        {WAYS.map((w) => (
+          <option key={w.value} value={w.value}>
+            {w.label}
+          </option>
+        ))}
+        {stay && <option value="stay">Stay (carry over by name)</option>}
+      </select>
+    </label>
+  );
+}
+
+/** The screen's place in the story (/cutout/play) and the way its sheets travel by default. */
+function StorySection({ screen, updateScreen }: Pick<Props, 'screen' | 'updateScreen'>) {
+  const t = screen.transition ?? TRANSITION;
+  const story = screen.story;
+  return (
+    <Section
+      title="Story"
+      action={
+        <a className={styles.textButton} href={`/cutout/play?screen=${screen.id}`} target="_blank" rel="noreferrer" title="Play the story from this screen">
+          Play
+        </a>
+      }
+    >
+      <div className={styles.stack}>
+        <div className={styles.row}>
+          <input
+            className={styles.input}
+            value={story?.slide ?? ''}
+            placeholder="Slide"
+            aria-label="Slide this screen is a take of"
+            title="Screens with the same slide are takes of it; the player shows one"
+            onChange={(e) => updateScreen({ story: e.target.value ? { take: '', ...story, slide: e.target.value } : undefined }, 'story-slide')}
+          />
+          <input
+            className={styles.input}
+            value={story?.take ?? ''}
+            placeholder="Take"
+            aria-label="Take"
+            title="Name of this take, e.g. a direction; the player can play every slide in one take"
+            disabled={!story}
+            onChange={(e) => story && updateScreen({ story: { ...story, take: e.target.value } }, 'story-take')}
+          />
+        </div>
+        <WaySelect label="In from" value={t.enter} onChange={(v) => updateScreen({ transition: { ...t, enter: v as Way } }, 'tr-in')} />
+        <WaySelect label="Out to" value={t.exit} onChange={(v) => updateScreen({ transition: { ...t, exit: v as Way } }, 'tr-out')} />
+      </div>
+    </Section>
+  );
+}
+
+/** How a sheet travels in and out when the story plays, and what it does while it's showing. */
+function MotionSection({ sheet: s, screen, set }: { sheet: Sheet; screen: Screen; set: (patch: Partial<Sheet>, field: string) => void }) {
+  const m: Motion = s.motion ?? {};
+  const t = screen.transition ?? TRANSITION;
+  const put = (patch: Partial<Motion>, field: string) => {
+    const next: Motion = { ...m, ...patch };
+    (Object.keys(next) as (keyof Motion)[]).forEach((k) => next[k] === undefined && delete next[k]);
+    set({ motion: Object.keys(next).length ? next : undefined }, `motion-${field}`);
+  };
+  const idle = m.idle ?? 'none';
+  return (
+    <Section title="Motion">
+      <div className={styles.stack}>
+        <WaySelect label="In from" value={m.enter ?? 'auto'} auto={`Screen (${t.enter})`} stay onChange={(v) => put({ enter: v === 'auto' ? undefined : (v as Motion['enter']) }, 'in')} />
+        <WaySelect label="Out to" value={m.exit ?? 'auto'} auto={`Screen (${t.exit})`} stay onChange={(v) => put({ exit: v === 'auto' ? undefined : (v as Motion['exit']) }, 'out')} />
+        <Slider label="Delay" value={m.delay ?? 0} min={0} max={1.5} step={0.02} format={(v) => `${v.toFixed(2)}s`} onChange={(delay) => put({ delay: delay || undefined }, 'delay')} />
+        <label className={styles.row} style={{ alignItems: 'center' }}>
+          <span className={styles.label}>Idle</span>
+          <select className={styles.select} value={idle} onChange={(e) => put({ idle: e.target.value === 'none' ? undefined : (e.target.value as Idle) }, 'idle')} aria-label="Idle loop">
+            {IDLES.map((i) => (
+              <option key={i.value} value={i.value} title={i.title}>
+                {i.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {idle !== 'none' && (
+          <>
+            <Slider label="Amount" value={m.amount ?? 0.5} min={0.05} max={1} format={pct} onChange={(amount) => put({ amount }, 'amount')} />
+            <Slider label="Loop" value={m.period ?? IDLE_PERIOD[idle]} min={1} max={idle === 'turn' ? 180 : 20} step={0.1} format={(v) => `${v.toFixed(1)}s`} onChange={(period) => put({ period }, 'period')} />
+          </>
+        )}
+      </div>
+    </Section>
   );
 }
 
@@ -160,6 +263,15 @@ function ReflowSection({ screen, updateScreen, previewing }: Pick<Props, 'screen
           options={[
             { value: 'auto', label: 'Rebreak', title: 'Break headlines into more lines on narrow devices, fewer on short ones' },
             { value: 'fixed', label: 'As set', title: 'Keep the line breaks you typed' },
+          ]}
+        />
+        <div className={styles.label}>Paper at an edge</div>
+        <Segmented<'hang' | 'join'>
+          value={r.hang ? 'hang' : 'join'}
+          onChange={(v) => set({ hang: v === 'hang' }, 'reflow-hang')}
+          options={[
+            { value: 'join', label: 'Joins in', title: 'Paper touching one edge moves in with the rest of the work' },
+            { value: 'hang', label: 'Hangs', title: 'Ribbons, bookmarks and tabs stay hung from the edge they touch' },
           ]}
         />
         <div className={styles.hint}>
@@ -286,6 +398,8 @@ function SheetInspector(props: Props & { sheet: Sheet }) {
           <Slider label="Softness" value={s.softness ?? 1} min={0.2} max={3} step={0.05} format={(v) => `${v.toFixed(2)}×`} onChange={(softness) => set({ softness }, 'soft')} />
         </div>
       </Section>
+
+      <MotionSection sheet={s} screen={screen} set={set} />
 
       <Section
         title="Die cut"

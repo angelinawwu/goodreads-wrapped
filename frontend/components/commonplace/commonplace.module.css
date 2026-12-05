@@ -1,0 +1,102 @@
+.root {
+  min-height: 100dvh;
+  background: #171310;
+  color: #efe5cf;
+  font-family: var(--font-serif), serif;
+}
+
+.head {
+  max-width: 720px;
+  padding: 56px 40px 24px;
+}
+
+.kicker {
+  font-family: var(--font-mono-plex), monospace;
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #c9a75e;
+  margin: 0 0 12px;
+}
+
+.title {
+  font-family: var(--font-avestrava), serif;
+  font-weight: 400;
+  font-size: 72px;
+  line-height: 1;
+  margin: 0 0 16px;
+}
+
+.lede {
+  font-style: italic;
+  font-size: 19px;
+  line-height: 1.45;
+  color: rgba(239, 229, 207, 0.72);
+  margin: 0;
+}
+
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+  padding: 24px 40px 64px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.caption {
+  font-family: var(--font-mono-plex), monospace;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(239, 229, 207, 0.6);
+  transition: color 200ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card:hover .caption {
+    color: #efe5cf;
+  }
+}
+
+.frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04), 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.board {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
+}
+
+.piece {
+  position: absolute;
+  inset: 0;
+  will-change: transform, opacity;
+}
+
+.fit {
+  display: grid;
+  place-items: center;
+  height: 100dvh;
+}
+
+.fit .frame {
+  border-radius: 0;
+  box-shadow: none;
+}

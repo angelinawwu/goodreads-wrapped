@@ -16,7 +16,10 @@ import { REFLOW, type Mark, type Reflow, type Screen, type Sheet } from './model
  *    them is small for their size, so a number keeps its label and caption.
  *    Type joins paper only where it actually lies over it: a big number
  *    set near a stack of cards still moves on its own.
- * 3. Small clusters tucked into a corner stay pinned to that corner.
+ * 3. Small clusters tucked into a corner stay pinned to that corner. With
+ *    the screen's hang setting on, a cluster that hangs off one edge
+ *    (bookmarks from the top, a stack running off the bottom) stays hung
+ *    from that edge, and the rest of the work is laid out beside it.
  * 4. The rest is arranged two ways, and the one that lets the work grow
  *    largest wins:
  *    - as designed, the clusters keeping their places around the middle;
@@ -58,6 +61,8 @@ const LEADING_GAP = 2.5;
 /** A cluster smaller than this share of the artboard, close to two edges, is pinned. */
 const PIN_AREA = 0.12;
 const PIN_EDGE = 0.06;
+/** A cluster hung from an edge reaches at most this share of the way across the artboard from it. */
+const HANG_REACH = 0.45;
 /** Two sheets overlapping by this share of the smaller one are layered, not just neighbours. */
 const LAYERED = 0.25;
 /** How much bigger the turned layout must make the work to be worth turning it. */
@@ -189,13 +194,22 @@ function layered(ps: Piece[], c: Cluster): boolean {
   );
 }
 
-/** The corner a small cluster is tucked into, if any. */
-function pinnedCorner(c: Cluster, W: number, H: number): Pt | null {
-  if ((width(c.box) * height(c.box)) / (W * H) > PIN_AREA) return null;
+/** Where a cluster is pinned: a corner, or one edge (the other axis null, so it keeps its place along that edge). */
+type Pin = { x: number | null; y: number | null };
+
+/** The corner a small cluster is tucked into, or the one edge it hangs from, if any. */
+function pinOf(c: Cluster, W: number, H: number, hang: boolean): Pin | null {
   const e = PIN_EDGE * Math.min(W, H);
   const x = c.box.x0 <= e ? 0 : c.box.x1 >= W - e ? W : null;
   const y = c.box.y0 <= e ? 0 : c.box.y1 >= H - e ? H : null;
-  return x === null || y === null ? null : { x, y };
+  if ((width(c.box) * height(c.box)) / (W * H) <= PIN_AREA && x !== null && y !== null) return { x, y };
+  if (!hang) return null;
+  // Hung from one edge: touches it, keeps well clear of the opposite one
+  const hangsY = y !== null && height(c.box) <= HANG_REACH * H && !(c.box.y0 <= e && c.box.y1 >= H - e);
+  const hangsX = x !== null && width(c.box) <= HANG_REACH * W && !(c.box.x0 <= e && c.box.x1 >= W - e);
+  if (hangsY && !hangsX) return { x: null, y };
+  if (hangsX && !hangsY) return { x, y: null };
+  return null;
 }
 
 /**
@@ -328,8 +342,8 @@ export function adaptScreen(screen: Screen, W: number, H: number, viewport = W):
       margin.y = Math.max(margin.y, Math.min(c.y - m.h / 2, H0 - c.y - m.h / 2));
     }
   });
-  const roomW = W - 2 * margin.x * fit;
-  const roomH = H - 2 * margin.y * fit;
+  const roomW0 = W - 2 * margin.x * fit;
+  const roomH0 = H - 2 * margin.y * fit;
 
   /** One full layout pass for a given set of line breaks. */
   const plan = (wraps: Wraps) => {
@@ -338,14 +352,29 @@ export function adaptScreen(screen: Screen, W: number, H: number, viewport = W):
     const base = wraps.size ? pieces(screen, ground, buried, new Map()) : ps;
     // Who belongs with whom is read from the design, never from type that was broken again
     const all = cluster(base, short0).map((c) => ({ ...c, box: c.members.map((i) => ps[i].box).reduce(union) }));
-    const pins = new Map<Cluster, Pt>();
+    const pins = new Map<Cluster, Pin>();
     for (const c of all) {
-      const corner = pinnedCorner(c, W0, H0);
-      if (corner) pins.set(c, corner);
+      const pin = pinOf(c, W0, H0, opts.hang);
+      if (pin) pins.set(c, pin);
     }
     // Something has to stay in the middle
     if (pins.size === all.length) pins.clear();
     const flow = all.filter((c) => !pins.has(c));
+    // How far in from each edge what hangs from it reaches, in design px; on the device it's that times the scale
+    const hung0 = { t: 0, b: 0, l: 0, r: 0 };
+    for (const [c, pin] of pins) {
+      if (pin.x !== null && pin.y !== null) continue;
+      if (pin.y === 0) hung0.t = Math.max(hung0.t, c.box.y1);
+      if (pin.y === H0) hung0.b = Math.max(hung0.b, H0 - c.box.y0);
+      if (pin.x === 0) hung0.l = Math.max(hung0.l, c.box.x1);
+      if (pin.x === W0) hung0.r = Math.max(hung0.r, W0 - c.box.x0);
+    }
+    const hangs = Object.values(hung0).some((v) => v > 0);
+    // Set once the scale is known
+    let hung = { t: 0, b: 0, l: 0, r: 0 };
+    let roomW = roomW0;
+    let roomH = roomH0;
+    let mid = { x: W / 2, y: H / 2 };
 
     // Where each piece goes on the device, and at what scale
     const at = new Map<number, Spot>();
@@ -356,13 +385,15 @@ export function adaptScreen(screen: Screen, W: number, H: number, viewport = W):
     if (flow.length) {
       // Presence is read from the design as drawn, never from type that was broken again
       const designed = flow.map((c) => c.members.map((i) => base[i].box).reduce(union));
-      const whole = designed.reduce(union);
+      // What hangs from an edge counts toward how much of the screen the work covers
+      const whole = [...designed, ...(hangs ? [...pins.keys()].map((c) => c.box) : [])].reduce(union);
       const clipped = { x0: Math.max(0, whole.x0), y0: Math.max(0, whole.y0), x1: Math.min(W0, whole.x1), y1: Math.min(H0, whole.y1) };
       const share = Math.max(PRESENCE_MIN, (width(clipped) * height(clipped)) / (W0 * H0));
       const grow = Math.max(W / W0, H / H0);
+      // What hangs from an edge grows with the work, so the room it leaves shrinks as the work grows
       const fits = (a: { w: number; h: number }) => ({
-        w: (FILL * roomW) / a.w,
-        h: (FILL * roomH) / a.h,
+        w: (FILL * roomW0) / (a.w + FILL * (hung0.l + hung0.r)),
+        h: (FILL * roomH0) / (a.h + FILL * (hung0.t + hung0.b)),
         area: Math.min(grow, Math.sqrt((share * W * H) / (a.w * a.h))),
       });
       const scaleFor = (a: { w: number; h: number }) => {
@@ -377,6 +408,10 @@ export function adaptScreen(screen: Screen, W: number, H: number, viewport = W):
       const f = fits(pick);
       limit = f.w < Math.min(f.h, f.area) * 0.9 ? 'w' : f.h < Math.min(f.w, f.area) * 0.9 ? 'h' : null;
       k = scaleFor(pick) * opts.size;
+      hung = { t: hung0.t * k, b: hung0.b * k, l: hung0.l * k, r: hung0.r * k };
+      roomW = roomW0 - hung.l - hung.r;
+      roomH = roomH0 - hung.t - hung.b;
+      mid = { x: (W + hung.l - hung.r) / 2, y: (H + hung.t - hung.b) / 2 };
 
       // The main group sets the scale; any other group too small to read grows on its own
       const legible = (LEGIBLE * W) / viewport;
@@ -395,21 +430,21 @@ export function adaptScreen(screen: Screen, W: number, H: number, viewport = W):
       }
 
       // As designed, keep the work's lean off-center, as far as the device allows
-      const room = { x: Math.max(0, (W - pick.w * k) / 2), y: Math.max(0, (H - pick.h * k) / 2) };
+      const room = { x: Math.max(0, (W - hung.l - hung.r - pick.w * k) / 2), y: Math.max(0, (H - hung.t - hung.b - pick.h * k) / 2) };
       const lean = {
         x: Math.max(-room.x, Math.min(room.x, (pick.drift.x - W0 / 2) * k)),
         y: Math.max(-room.y, Math.min(room.y, (pick.drift.y - H0 / 2) * k)),
       };
       if (useTurn) lean.x = lean.y = 0;
-      pick.spots.forEach((s, i) => at.set(i, { c: { x: W / 2 + lean.x + s.c.x * k, y: H / 2 + lean.y + s.c.y * k }, turned: s.turned, s: s.s }));
+      pick.spots.forEach((s, i) => at.set(i, { c: { x: mid.x + lean.x + s.c.x * k, y: mid.y + lean.y + s.c.y * k }, turned: s.turned, s: s.s }));
     }
 
-    for (const [c, corner] of pins) {
-      // The same corner on the device
-      const to = { x: corner.x ? W : 0, y: corner.y ? H : 0 };
+    for (const [c, pin] of pins) {
+      // The same corner, or the same edge, on the device; along a hung edge it keeps its place about the middle
+      const place = (v: number, at: number | null, size0: number, size: number) => (at === null ? size / 2 + (v - size0 / 2) * k : (at ? size : 0) + (v - at) * k);
       for (const i of c.members) {
         const p = ps[i];
-        at.set(i, { c: { x: to.x + (p.c.x - corner.x) * k, y: to.y + (p.c.y - corner.y) * k }, turned: false, s: 1 });
+        at.set(i, { c: { x: place(p.c.x, pin.x, W0, W), y: place(p.c.y, pin.y, H0, H) }, turned: false, s: 1 });
       }
     }
     const pinned = new Set([...pins.keys()].flatMap((c) => c.members));
