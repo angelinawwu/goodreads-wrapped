@@ -21,11 +21,20 @@
   justify-content: center;
 }
 
-/* A 9:16 phone; the table inside is drawn in design px and zoomed to fit */
+/* The room the frame sits in; the frame is sized in JS to the device, fitted here */
+.area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* A device's screen; the table inside is drawn in design px and zoomed to fit */
 .phone {
   position: relative;
-  height: 100%;
-  aspect-ratio: 9 / 16;
+  flex: none;
   overflow: hidden;
   border-radius: 22px;
   box-shadow:
@@ -34,11 +43,12 @@
   background: #1f1d1b;
 }
 
+.phone[data-fill='true'] {
+  border-radius: 0;
+  box-shadow: none;
+}
 .still {
   background: transparent;
-}
-.still .table {
-  position: absolute;
 }
 
 .table {
@@ -283,4 +293,8 @@
 .hint {
   opacity: 0.5;
   line-height: 1.5;
+}
+
+.stillRoot {
+  display: flex;
 }

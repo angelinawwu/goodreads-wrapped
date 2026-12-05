@@ -179,9 +179,14 @@ export type Reflow = {
   size: number;
   /** Let lines of type on the ground break again to fit the device. */
   rewrap: boolean;
+  /**
+   * Let paper that touches one edge (a ribbon, a bookmark, a tab) stay hung
+   * from that edge on every device, instead of joining the group in the middle.
+   */
+  hang: boolean;
 };
 
-export const REFLOW: Reflow = { turn: 'auto', size: 1, rewrap: true };
+export const REFLOW: Reflow = { turn: 'auto', size: 1, rewrap: true, hang: false };
 
 /** An imported SVG: its joined path data plus the viewBox it was drawn in. */
 export type CustomShape = { id: string; label: string; d: string; vw: number; vh: number; ox: number; oy: number };
