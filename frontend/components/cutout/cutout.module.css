@@ -156,6 +156,13 @@
 
 .left {
   border-right: 1px solid var(--ui-line);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.left > * {
+  flex-shrink: 0;
 }
 
 .right {
@@ -243,6 +250,11 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  /* Cap the list so layers stay in view; it scrolls on its own past that */
+  max-height: min(320px, 40vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .screenRow {
@@ -363,11 +375,7 @@
 /* --------------------------------------------------------------- layers -- */
 
 .layers {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
+  flex: none;
   padding: 6px 6px 24px;
 }
 
