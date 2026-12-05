@@ -16,6 +16,10 @@ How Cutout Studio screens get rebuilt in Figma, how the Figma design system maps
 | --- | --- |
 | y 400 | The user's own screens (the end of the Studio's layer list), then **Story view** (the player chrome and the Hook · Nouveau phone slide). |
 | y 2600 / 4720 / 6840 | The 72 Goodreads Wrapped takes. Rows are Nouveau / Cloth / Folio; there are 24 slide columns. |
+| y 8960 | **Commonplace**, the 9 pages drawn in code (`components/commonplace/screens.ts`), each under its beat's column. Persona has no column, so it sits in a 25th. |
+| y 11080 / 13200 | **Herbarium** and **Bindery**, the retired drafts in `designs/archive.json`, 24 columns each. |
+
+Columns are beats in story order, 1200 apart starting at x 40, so every system's take of a beat lines up vertically. The Library's "Mine" system is the user's own screens on the y 400 row.
 
 Each screen is a frame named exactly as in the Studio.
 
@@ -52,6 +56,8 @@ Two more rules:
 
 The names and hexes live in [`palette.js`](../frontend/scripts/figma/tools/palette.js). Add a colour there, not by hand in Figma, so the next rebuild keeps it.
 
+`gen-system.js` prints `unnamed #hex` for any colour the specs use that `palette.js` doesn't name: name it there first. `sys-rt.js` only binds variables that exist, it doesn't create them. So after adding colours, create the missing `paper/*` variables (and `ink/*` aliases of them) in the `Cutout` collection, copying the scopes of `paper/Vellum` and `ink/Charcoal`. Run `gen-system.js` over every spec, including the document's (`node spec.js <all doc ids> ../spec/doc.json`), so the tone tints stay the same averages the existing Edge styles were made from.
+
 ### Effect styles
 
 Thickness buckets are 0, 10, 20, 30, 40, 50, 65 and 85, in hundredths of `sheet.thickness`. The tone is the paper's luminance: Light ≥ 0.5, Mid ≥ 0.2, Dark below that.
@@ -84,6 +90,7 @@ You also need:
 1. **Export the spec.** Run `node spec.js <id,id,…> ../spec/x.json`.
    - Add `adapt=W,H,viewport` to lay screens out for a device, as the player does.
    - Screen ids come from `frontend/designs/cutout-studio.json`.
+   - **Systems outside the document** (Herbarium and Bindery from `designs/archive.json`, Commonplace from code): pass `outside` as the fourth argument, e.g. `node spec.js gw-hook-her,cp-cover ../spec/x.json outside`. Commonplace ids are `cp-` + the screen name slugged (`cp-cover`, `cp-books-read`, …), and their frames are named `<Page> · Commonplace`. `shoot.js` always adds `&outside`, so the player's still view finds them too. Both go through `components/cutout/outside.ts`.
 2. **Shoot the Studio.** Run `node shoot.js <id>[:w:h] …`. This writes `shots/studio-<id>.png`, the reference for every comparison.
 3. **Build the tree.** Run `node build.js ../spec/x.json <id> ../out`. It writes:
    - `<id>-tree.json`: nodes, fills and effects.
@@ -92,6 +99,8 @@ You also need:
 4. **Get upload URLs.** Call `upload_assets` with count = number of SVGs + number of calls. `batch.sh` prints the number it needs.
 5. **Upload and emit.** Run `./go.sh <id> <x> <y> <uuid…>`. It uploads the SVGs, emits the `use_figma` calls (`<id>-call*.js`, split at ~40 KB) and uploads each call as a loader SVG. It prints `LOADER <file> <nodeId>`.
    - For many screens: `./batch.sh <uuidfile> id:x:y …`, or `./gwq.sh` over a queue file.
+   - `upload_assets` hands out at most 60 URLs per call, so a screen with more SVGs than that never fits a batch. Use `./big.sh <uuidfile> id:x:y …` for those: it uploads a screen's SVGs across as many batches as it takes (its map persists between runs) and emits the loaders once all are in.
+   - `run-loader.js` can run several loaders in one `use_figma` call: loop over the ids and `await` each in order. Four or five small screens per call is fine.
 6. **Run the loaders.** Paste [`run-loader.js`](../frontend/scripts/figma/tools/run-loader.js) into `use_figma` with each loader's node id, in order (call0 creates the screen frame).
 7. **Apply the design system.**
    - Run `node gen-system.js ../spec/*.json` (this writes `sys/system.json`), then `node sys-call.js ../sys/apply.js <screenFrameId…>`.
