@@ -1824,3 +1824,15 @@ div + div > .libGroupHead {
     background: var(--ui-hover);
   }
 }
+
+/* How many clippings wait in the library */
+.toolCount {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--ui-raised);
+  color: var(--ui-muted);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+}

@@ -1,0 +1,912 @@
+/*
+ * The library: every design system's takes, side by side, and a tray of
+ * clipped pieces to paste into new screens. Sits over the canvas inside the
+ * Studio's root, so it shares the Studio's tokens (--ui-*). The work stays
+ * the only color on screen: system swatches are the one exception, and they
+ * are each system's own ground paper.
+ */
+
+.library {
+  /* Type steps, from the Studio's 12px base */
+  --lib-title: 26px;
+  --lib-sub: 13px;
+  --lib-small: 11px;
+  --lib-radius: 8px;
+  --lib-gap: 20px;
+
+  /* Over everything below the top bar; out of the Studio's grid so nothing reflows under it */
+  position: absolute;
+  inset: 48px 0 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr) 296px;
+  min-height: 0;
+  /* No entrance: it opens from a shortcut as often as a click, and should feel instant */
+  background: var(--ui-bg);
+}
+
+.count {
+  color: var(--ui-faint);
+  font-family: var(--font-mono-plex), ui-monospace, monospace;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(255, 244, 228, 0.18);
+}
+
+.dot[data-large] {
+  width: 12px;
+  height: 12px;
+  margin-right: 10px;
+  vertical-align: 2px;
+}
+
+.empty {
+  margin: 48px auto;
+  max-width: 36ch;
+  color: var(--ui-muted);
+  font-size: var(--lib-sub);
+  text-align: center;
+}
+
+/* ----------------------------------------------------------------- rail -- */
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 10px 24px;
+  border-right: 1px solid var(--ui-line);
+  background: var(--ui-panel);
+  scrollbar-width: thin;
+}
+
+.railHead {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
+  margin-bottom: 18px;
+  border-radius: var(--lib-radius);
+  background: var(--ui-bg);
+}
+
+.modeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ui-muted);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+.modeButton[data-active='true'] {
+  background: var(--ui-raised);
+  color: var(--ui-fg);
+}
+
+.railTitle {
+  margin: 0 6px 6px;
+  color: var(--ui-faint);
+  font-size: var(--lib-small);
+  font-weight: 500;
+}
+
+.systemList,
+.beatList {
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.systemRow {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  transition: background-color 200ms ease;
+}
+
+.systemRow[data-current] {
+  background: var(--ui-raised);
+}
+
+.eye {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 30px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+/* A swatch of the system's ground paper doubles as its on/off switch */
+.chip {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 244, 228, 0.16),
+    0 1px 2px rgba(0, 0, 0, 0.4);
+  transition: opacity 200ms ease, transform 160ms var(--ui-ease);
+}
+
+.systemRow[data-off] .chip {
+  opacity: 0.25;
+}
+
+.eye:active .chip {
+  transform: scale(0.88);
+}
+
+.systemName,
+.beatRow {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px 0 2px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ui-fg);
+  font: inherit;
+  line-height: 30px;
+  text-align: left;
+  cursor: pointer;
+  transition: color 200ms ease, background-color 200ms ease;
+}
+
+.systemName span:first-child,
+.beatRow span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.systemRow[data-off] .systemName {
+  color: var(--ui-faint);
+}
+
+.beatRow {
+  width: 100%;
+  height: 26px;
+  padding-left: 8px;
+  color: var(--ui-muted);
+  line-height: 26px;
+}
+
+.beatRow[data-current] {
+  background: var(--ui-raised);
+  color: var(--ui-fg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .modeButton:hover,
+  .systemName:hover,
+  .beatRow:hover {
+    color: var(--ui-fg);
+  }
+
+  .beatRow:hover {
+    background: var(--ui-hover);
+  }
+}
+
+/* ---------------------------------------------------------------- stage -- */
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.stageHead {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 22px 28px 0;
+}
+
+.stageTitle {
+  margin: 0;
+  color: var(--ui-fg);
+  font: 400 var(--lib-title) / 1.1 var(--font-serif), serif;
+  letter-spacing: -0.012em;
+  font-variation-settings: normal;
+  text-wrap: balance;
+}
+
+.stageSub {
+  max-width: 68ch;
+  margin: 6px 0 0;
+  color: var(--ui-muted);
+  font-size: var(--lib-sub);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.sourceNote {
+  color: var(--ui-faint);
+}
+
+.stepper {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.stepLabel {
+  min-width: 64px;
+  color: var(--ui-muted);
+  font-family: var(--font-mono-plex), ui-monospace, monospace;
+  font-size: var(--lib-small);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.iconButton {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ui-muted);
+  cursor: pointer;
+  transition: background-color 200ms ease, color 200ms ease, transform 160ms var(--ui-ease);
+}
+
+.iconButton:active {
+  transform: scale(0.94);
+}
+
+.textButton,
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ui-muted);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 200ms ease, color 200ms ease, transform 160ms var(--ui-ease);
+}
+
+.textButton:active {
+  transform: scale(0.97);
+}
+
+.linkButton {
+  height: auto;
+  padding: 0;
+  color: var(--ui-select);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .iconButton:hover,
+  .textButton:hover {
+    background: var(--ui-raised);
+    color: var(--ui-fg);
+  }
+
+  .linkButton:hover {
+    color: var(--ui-fg);
+  }
+}
+
+/* -------------------------------------------------------------- compare -- */
+
+.compare,
+.inspect {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.row {
+  display: flex;
+  flex: 1;
+  align-items: safe center;
+  justify-content: safe center;
+  min-height: 0;
+  padding: 20px 28px 24px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.rowInner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--lib-gap);
+}
+
+.take {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.board {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.5),
+    0 14px 36px rgba(0, 0, 0, 0.4);
+  transition: transform 200ms var(--ui-ease), box-shadow 200ms ease;
+}
+
+.boardInner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.take:focus-visible {
+  outline: none;
+}
+
+.take:focus-visible .board {
+  box-shadow:
+    0 0 0 2px var(--ui-select),
+    0 14px 36px rgba(0, 0, 0, 0.4);
+}
+
+.take:active .board {
+  transform: scale(0.985);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .take:hover .board {
+    box-shadow:
+      0 0 0 1px rgba(255, 244, 228, 0.28),
+      0 18px 44px rgba(0, 0, 0, 0.5);
+  }
+}
+
+.takeCaption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.takeSystem {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ui-fg);
+}
+
+.takeTitle {
+  overflow: hidden;
+  color: var(--ui-muted);
+  font-size: var(--lib-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------- system -- */
+
+.system {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.kit {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin: 20px 28px 0;
+  overflow: hidden;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--lib-radius);
+  background: var(--ui-line);
+}
+
+.kitBlock {
+  min-width: 0;
+  padding: 12px 14px 14px;
+  background: var(--ui-panel);
+}
+
+.kitBlock[data-wide] {
+  grid-column: 1 / -1;
+}
+
+.kitTitle {
+  margin: 0 0 10px;
+  color: var(--ui-faint);
+  font-size: var(--lib-small);
+  font-weight: 500;
+}
+
+.kitText {
+  margin: 0;
+  color: var(--ui-muted);
+  line-height: 1.6;
+}
+
+.none {
+  color: var(--ui-faint);
+}
+
+/* The system's papers as one strip, each as wide as the share of the work it covers */
+.paperStrip {
+  display: flex;
+  gap: 2px;
+  height: 56px;
+}
+
+.paper {
+  position: relative;
+  min-width: 18px;
+  border: 0;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(255, 244, 228, 0.08);
+  cursor: copy;
+}
+
+.hex {
+  position: absolute;
+  left: 6px;
+  bottom: 5px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(20, 19, 18, 0.72);
+  color: var(--ui-fg);
+  font-family: var(--font-mono-plex), ui-monospace, monospace;
+  font-size: 10px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+
+.paper[data-copied] .hex,
+.ink[data-copied] .hex {
+  opacity: 1;
+}
+
+.inkRow,
+.fontRow,
+.shapeRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ink {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(255, 244, 228, 0.18);
+  cursor: copy;
+}
+
+.ink .hex {
+  left: 50%;
+  bottom: auto;
+  top: calc(100% + 4px);
+  translate: -50% 0;
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .paper:hover .hex,
+  .ink:hover .hex {
+    opacity: 1;
+  }
+}
+
+.font {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 56px;
+}
+
+.font span:first-child {
+  font-size: 26px;
+  line-height: 1;
+  font-variation-settings: normal;
+}
+
+.fontName {
+  color: var(--ui-faint);
+  font-size: 10.5px;
+}
+
+.shape {
+  width: 30px;
+  height: 30px;
+  fill: var(--ui-muted);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(114px, 1fr));
+  gap: 24px 16px;
+  padding: 24px 28px 40px;
+}
+
+.grid .take {
+  align-items: flex-start;
+}
+
+/* -------------------------------------------------------------- inspect -- */
+
+.inspectHead {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.inspectHead .textButton {
+  margin: 2px 0 0 -10px;
+}
+
+.inspectBody {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 24px;
+  min-height: 0;
+  padding: 20px 28px 24px;
+}
+
+.inspectCanvas {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* One per piece, over the drawing. Outlines stay 1.5px on screen whatever the scale (--k) */
+.hit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  outline: calc(1.5px / var(--k)) solid transparent;
+  outline-offset: calc(-1.5px / var(--k));
+  cursor: pointer;
+  transition: outline-color 120ms ease, background-color 120ms ease;
+}
+
+.hit[data-hover] {
+  outline-color: rgba(106, 167, 255, 0.7);
+}
+
+.hit[data-picked] {
+  outline-color: var(--ui-select);
+  background: rgba(106, 167, 255, 0.12);
+}
+
+.pieceCol {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--lib-radius);
+  background: var(--ui-panel);
+}
+
+.pieceHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 12px 8px;
+  color: var(--ui-muted);
+  font-size: var(--lib-small);
+}
+
+.pieceList {
+  flex: 1;
+  margin: 0;
+  padding: 0 6px;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.piece {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ui-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.piece[data-hover] {
+  background: var(--ui-hover);
+}
+
+.piece[data-picked] {
+  background: rgba(106, 167, 255, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(106, 167, 255, 0.5);
+}
+
+.pieces {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--ui-bg);
+}
+
+.pieceName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pieceMeta {
+  color: var(--ui-faint);
+  font-size: 10.5px;
+}
+
+.pieceActions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-top: 1px solid var(--ui-line);
+}
+
+.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--ui-fg);
+  color: var(--ui-bg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 200ms ease, transform 160ms var(--ui-ease);
+}
+
+.primary:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.primary:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.secondaryRow {
+  display: flex;
+  justify-content: space-between;
+}
+
+.secondaryRow .textButton {
+  padding: 0 8px;
+}
+
+/* ----------------------------------------------------------------- tray -- */
+
+.tray {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--ui-line);
+  background: var(--ui-panel);
+}
+
+.trayHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 8px 6px 16px;
+}
+
+.trayTitle {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font: 400 17px/1.2 var(--font-serif), serif;
+  font-variation-settings: normal;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ui-muted);
+  cursor: pointer;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .close:hover {
+    background: var(--ui-raised);
+    color: var(--ui-fg);
+  }
+}
+
+.trayEmpty {
+  margin: 8px 16px;
+  color: var(--ui-muted);
+  font-size: var(--lib-sub);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.clipList {
+  flex: 1;
+  margin: 0;
+  padding: 4px 8px 12px;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.clip {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  border-radius: var(--lib-radius);
+  transition: background-color 200ms ease;
+  /* A new clipping drops into the tray */
+  animation: clipIn 220ms var(--ui-ease);
+}
+
+@keyframes clipIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.clip[data-flash] {
+  background: var(--ui-raised);
+}
+
+.clipText {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.clipName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clipFrom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  color: var(--ui-faint);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.clipActions {
+  display: flex;
+  flex-direction: column;
+}
+
+.flash {
+  color: #8fb26a;
+  font-size: var(--lib-small);
+}
+
+.trayFoot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px 16px;
+  border-top: 1px solid var(--ui-line);
+}
+
+.targetLabel {
+  color: var(--ui-faint);
+  font-size: var(--lib-small);
+}
+
+.select {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 6px;
+  background: var(--ui-raised);
+  color: var(--ui-fg);
+  font: inherit;
+}
+
+.trayFoot .textButton {
+  align-self: flex-start;
+  margin-left: -10px;
+}
+
+/* --------------------------------------------------------------- motion -- */
+
+@media (prefers-reduced-motion: reduce) {
+  .clip {
+    animation-name: fadeOnly;
+  }
+
+  .take:active .board,
+  .primary:not(:disabled):active,
+  .textButton:active,
+  .iconButton:active,
+  .eye:active .chip {
+    transform: none;
+  }
+}
+
+@keyframes fadeOnly {
+  from {
+    opacity: 0;
+  }
+}

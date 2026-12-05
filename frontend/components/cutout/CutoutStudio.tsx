@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
-import { ChevronLeft, ChevronRight, FileJson, FolderOpen, Ghost, Maximize, Play, Redo2, Route, Scissors, Shapes, Square, Type, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileJson, FolderOpen, Ghost, LibraryBig, Maximize, Play, Redo2, Route, Scissors, Shapes, Square, Type, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   cloneMark,
   cloneSheet,
@@ -33,6 +33,8 @@ import { adaptScreen } from './adapt';
 import { blendAll, makeBetween, neighborsOf, pairSheets, placePair, progressAt, reblend, sourcesOf, type Neighbors, type Side } from './tween';
 import { LayersPanel, type SelectMode } from './LayersPanel';
 import { Inspector } from './Inspector';
+import { Library } from './Library';
+import type { Clipping, Take } from './systems';
 import { Segmented, TextStyleList } from './Controls';
 import { FONTS, fontVariables } from './fonts';
 import styles from './cutout.module.css';
@@ -395,8 +397,8 @@ export default function CutoutStudio() {
     if (!prev || !docRef.current) return;
     h.future.push(docRef.current);
     h.key = undefined;
-    // Stars are a preference, not an edit: carry the current ones through
-    docRef.current = { ...prev, starred: docRef.current.starred };
+    // Stars and clippings are a preference, not an edit: carry the current ones through
+    docRef.current = { ...prev, starred: docRef.current.starred, clippings: docRef.current.clippings };
     setDoc(docRef.current);
     syncHistory();
   }, []);
@@ -407,7 +409,7 @@ export default function CutoutStudio() {
     if (!next || !docRef.current) return;
     h.past.push(docRef.current);
     h.key = undefined;
-    docRef.current = { ...next, starred: docRef.current.starred };
+    docRef.current = { ...next, starred: docRef.current.starred, clippings: docRef.current.clippings };
     setDoc(docRef.current);
     syncHistory();
   }, []);
@@ -418,6 +420,23 @@ export default function CutoutStudio() {
     const next = { ...d, starred: d.starred.includes(id) ? d.starred.filter((x) => x !== id) : [...d.starred, id] };
     docRef.current = next;
     setDoc(next);
+  }, []);
+
+  /** Clippings live outside undo, like stars: keeping or dropping a piece isn't an edit to any screen. */
+  const setClippings = useCallback((fn: (list: Clipping[]) => Clipping[]) => {
+    const d = docRef.current;
+    if (!d) return;
+    const next = { ...d, clippings: fn(d.clippings ?? []) };
+    docRef.current = next;
+    setDoc(next);
+  }, []);
+
+  // The library covers the canvas; while it's open, the editor's shortcuts stand down
+  const [libraryOpen, setLibraryOpenState] = useState(false);
+  const libraryRef = useRef(false);
+  const setLibraryOpen = useCallback((open: boolean) => {
+    libraryRef.current = open;
+    setLibraryOpenState(open);
   }, []);
 
   const mapScreen = useCallback(
@@ -1093,7 +1112,7 @@ export default function CutoutStudio() {
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return;
+      if (isTyping(e.target) || libraryRef.current) return;
       const mod = e.metaKey || e.ctrlKey;
       const sel = selectionRef.current;
       const k = e.key.toLowerCase();
@@ -1195,6 +1214,7 @@ export default function CutoutStudio() {
         return;
       }
       if (k === 's') return addSheet();
+      if (k === 'l') return setLibraryOpen(true);
       if (k === 't') return addText();
       if (k === 'c') return addShape('circle');
       if (k === 'h' && sel) {
@@ -1217,7 +1237,7 @@ export default function CutoutStudio() {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [setActive, setSelection, setPicks, livePicks, mapPicks, nudgePicks, addShape, addSheet, addText, copySelection, duplicateSelection, fit, paste, redo, removeSelection, restack, saveToDisk, undo, zoomAt]);
+  }, [setActive, setSelection, setPicks, livePicks, mapPicks, nudgePicks, addShape, addSheet, addText, copySelection, duplicateSelection, fit, paste, redo, removeSelection, restack, saveToDisk, setLibraryOpen, undo, zoomAt]);
 
   useEffect(() => {
     if (!menu) return;
@@ -1509,6 +1529,16 @@ export default function CutoutStudio() {
             </div>
           )}
         </div>
+        <button
+          type="button"
+          className={styles.tool}
+          data-active={libraryOpen}
+          onClick={() => setLibraryOpen(!libraryOpen)}
+          title="Compare the design systems and clip their pieces (L)"
+        >
+          <LibraryBig /> Library
+          {(doc.clippings?.length ?? 0) > 0 && <span className={`${styles.toolCount} ${styles.mono}`}>{doc.clippings!.length}</span>}
+        </button>
         <div className={styles.divider} />
         <button type="button" className={`${styles.tool} ${styles.iconOnly}`} onClick={undo} disabled={!canStep.undo} title="Undo (⌘Z)" aria-label="Undo">
           <Undo2 />
@@ -1814,6 +1844,58 @@ export default function CutoutStudio() {
           tween={keys && { ...keys, ...tweenOps }}
         />
       </aside>
+      {libraryOpen && (
+        <Library
+          screens={doc.screens}
+          custom={custom}
+          clippings={doc.clippings ?? []}
+          activeId={active}
+          onClip={(c) => setClippings((l) => [...l, c])}
+          onUnclip={(id) => setClippings((l) => l.filter((c) => c.id !== id))}
+          onPaste={(c: Clipping, targetId: string | null) => {
+            const d0 = docRef.current;
+            if (!d0) return;
+            let into = d0.screens.find((s) => s.id === targetId);
+            let fresh: Screen | undefined;
+            if (!into) {
+              const n = d0.screens.filter((s) => s.name.startsWith('New design')).length + 1;
+              fresh = makeScreen({ name: `New design ${n}`, width: c.width, height: c.height });
+              into = fresh;
+            }
+            // Pieces go back where they sat on their own screen, scaled to this one's size
+            const kx = into.width / c.width;
+            const ky = into.height / c.height;
+            const pieces = c.sheets.map((s): Sheet => ({ ...cloneSheet(s), name: s.name, x: s.x * kx, y: s.y * ky, locked: s.locked }));
+            const id = into.id;
+            commit((d) => {
+              const screens = fresh ? [...d.screens, fresh] : d.screens;
+              return { ...d, screens: screens.map((sc) => (sc.id === id ? { ...sc, sheets: [...sc.sheets, ...pieces] } : sc)) };
+            });
+            setActive(id);
+            setPicks(pieces.map((p) => ({ sheet: p.id })));
+            return id;
+          }}
+          onAdopt={(t: Take) => {
+            const src = t.screen;
+            const copy: Screen = {
+              ...structuredClone(src),
+              id: uid('p'),
+              name: t.system === 'Mine' ? `${src.name} copy` : `${t.beat || 'Screen'} · ${t.system} · ${t.title} copy`,
+              story: t.beat ? { slide: t.beat, take: 'Mine' } : undefined,
+              sheets: src.sheets.map((s) => ({ ...cloneSheet(s), name: s.name, x: s.x, y: s.y, locked: s.locked })),
+            };
+            commit((d) => ({ ...d, screens: [...d.screens, copy] }));
+            setActive(copy.id);
+            setSelection(null);
+          }}
+          onOpen={(id) => {
+            setActive(id);
+            setSelection(null);
+            setLibraryOpen(false);
+          }}
+          onClose={() => setLibraryOpen(false)}
+        />
+      )}
     </div>
   );
 }
