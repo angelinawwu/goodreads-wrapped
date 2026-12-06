@@ -23,6 +23,15 @@ Columns are beats in story order, 1200 apart starting at x 40, so every system's
 
 Each screen is a frame named exactly as in the Studio.
 
+### The shape library
+
+The **Cutout Shapes** section (x 37000, y 9500, to the right of the older raster ornament grids) holds all 193 shapes from the Studio's shape picker as components. They're vectors, not images, and named `Category/Label` so the Assets panel groups them: Basic (21), Frames by source sheet (Set 1–7, 84 in all), Fleurons, Centered, Sides, Corners and Doilies (38).
+
+- Each category is a frame with a title, a source note and a wrapping grid of captioned cells.
+- Every path is a `· solid` vector with its fill bound to `ink/Charcoal`. Constraints are Scale, so resizing an instance scales the shape.
+- The lace and linen doilies also have `· sheer n` vectors under the solid one, with the tone's opacity on the fill.
+- Each component's description gives its Studio id and viewBox, and for frames the stretch bands. In the Studio, frames lengthen along their straight rules; in Figma they only scale.
+
 ### Structure inside a screen
 
 Each sheet is a frame named after the Studio sheet. Its children are:
@@ -112,9 +121,17 @@ You also need:
    - `python3 mont.py ../shots/cmp.png <id…>` puts Studio and Figma side by side. `python3 sbs.py studio.png figma.png out.png x0,y0,x1,y1` crops a detail; crop values are fractions.
    - Fix in the generator, not by hand, where you can.
 
+### Shape library
+
+1. `node tools/shapes.js` reads the basic shapes from `components/cutout/shapes.ts` (transpiled with TypeScript) and the rest from `public/cutout/library.json`. It writes about 23 loaders to `out/shapes/`.
+2. Get that many upload URLs, then upload each loader with `tools/loader.sh out/shapes/shapes-<n>.js <uuid>`.
+3. Run the loaders in order, several per `use_figma` call, with `run-loader.js`. Each one creates the section if needed, appends its shapes to their category grids, and restacks the categories.
+4. To rebuild, delete the section first; the loaders only add.
+
 ### Things that cost time to learn
 
 - **`use_figma` code is capped at 50 KB.** Anything larger goes through `loader.sh`: base64 inside an SVG `<text>`, uploaded, then decoded and run by `run-loader.js`. Loaders delete themselves.
+- **The upload endpoint turns away loader SVGs much over 200 KB** (226 KB went through, 470 KB didn't). `shapes.js` deflates its data and inflates it in Figma with fflate's UMD build, so a loader holds about 85 KB of compressed paths. Now and then an upload URL answers 404 and is spent anyway; ask for a fresh one.
 - **Binding a colour variable to a fill resets that fill's opacity to the variable's alpha (1).** Set the fills twice: bind, then put the opacities back. `sys-rt.js` does this.
   - If opacities ever get lost, run `gen-repair-all.js`, then `repair-rt.js`. It restores every solid opacity from the build trees.
 - **Effect styles can bind `radius` to a number variable.** That's how `shadow/blur` drives every hard shadow. Don't bind effect *colours*: a colour variable replaces the alpha too.
