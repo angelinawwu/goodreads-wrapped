@@ -12,8 +12,11 @@ import type { LibraryBook } from './types';
 const API = 'https://api.piratereads.com';
 const PER_PAGE = 30; // The API's maximum
 const MAX_PAGES = 40; // 1,200 books per shelf is plenty for a year in review
-const TIMEOUT_MS = 20000;
-const PARALLEL_PAGES = 4; // Each page takes a couple of seconds, so ask for a few at once
+// PirateReads scrapes Goodreads live and queues requests: a page usually takes 2–4s,
+// but under load some take close to a minute. Wait long, retry, and don't pile on.
+const TIMEOUT_MS = 60000;
+const ATTEMPTS = 3;
+const PARALLEL_PAGES = 2;
 
 interface PirateBook {
   book_title: string;
@@ -63,7 +66,9 @@ export async function resolveUserId(input: ProfileInput): Promise<string> {
   return data.userId;
 }
 
-async function fetchPage(userId: string, page: number): Promise<PirateBook[]> {
+class RetryableError extends Error {}
+
+async function fetchPageOnce(userId: string, page: number): Promise<PirateBook[]> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
@@ -73,16 +78,33 @@ async function fetchPage(userId: string, page: number): Promise<PirateBook[]> {
     if (response.status === 404 || response.status === 400) {
       throw new ProfileError("That Goodreads profile wasn't found, or it's private. Check the link and that your profile is public.");
     }
-    if (!response.ok) {
-      throw new ProfileError("PirateReads couldn't reach Goodreads just now. Give it a minute and try again.");
-    }
+    if (!response.ok) throw new RetryableError(`HTTP ${response.status}`);
     const data = await response.json();
     return Array.isArray(data?.books) ? data.books : [];
   } catch (error) {
     if (error instanceof ProfileError) throw error;
-    throw new ProfileError("PirateReads didn't respond. Check your connection and try again.");
+    throw new RetryableError(String(error));
   } finally {
     clearTimeout(timer);
+  }
+}
+
+async function fetchPage(userId: string, page: number): Promise<PirateBook[]> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetchPageOnce(userId, page);
+    } catch (error) {
+      if (!(error instanceof RetryableError)) throw error;
+      if (attempt >= ATTEMPTS) {
+        // PirateReads answers a private or unknown profile with a 500 too, so name both
+        throw new ProfileError(
+          page === 1
+            ? "PirateReads couldn't read that profile. Check that it's public, or give it a minute and try again."
+            : "PirateReads stopped answering partway through your shelf. Give it a minute and try again."
+        );
+      }
+      await new Promise((r) => setTimeout(r, 1000 * attempt));
+    }
   }
 }
 
