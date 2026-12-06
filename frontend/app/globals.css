@@ -378,7 +378,8 @@ body {
   background: var(--yellow);
 }
 
-.dropzone[data-phase="building"] {
+.dropzone[data-phase="building"],
+.dropzone[data-phase="fetching"] {
   background: var(--lilac);
 }
 
@@ -388,6 +389,24 @@ body {
   background: var(--ink);
   color: var(--paper);
   font-weight: 650;
+}
+
+.dropzone-button:disabled {
+  opacity: 0.5;
+}
+
+.profile-input {
+  border-radius: 999px;
+  padding: 0.75rem 1.125rem;
+  background: var(--paper);
+  color: var(--ink);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition: outline-color 200ms ease;
+}
+
+.profile-input:focus-visible {
+  outline-color: var(--ink);
 }
 
 .year-chip {

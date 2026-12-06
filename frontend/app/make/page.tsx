@@ -8,15 +8,18 @@ import Shelf from '@/components/Shelf';
 import About from '@/components/About';
 import { ExportFormatError, parseLibrary, readingYears } from '@/lib/wrapped/csv';
 import { buildWrapped } from '@/lib/wrapped/process';
+import { ProfileError, fetchLibrary, parseProfileInput, resolveUserId } from '@/lib/wrapped/piratereads';
 import { SAMPLE_BOOKS } from '@/lib/wrapped/sample';
 import { saveStats } from '@/lib/wrapped/store';
 import type { LibraryBook, WrappedBook } from '@/lib/wrapped/types';
 
 const EXPORT_URL = 'https://www.goodreads.com/review/import';
+const PROFILE_URL = 'https://www.goodreads.com/user/show';
 const THIS_YEAR = new Date().getFullYear();
 
 type Phase =
   | { name: 'idle'; error?: string }
+  | { name: 'fetching'; count: number }
   | { name: 'pick'; library: LibraryBook[]; years: { year: number; count: number }[] }
   | { name: 'building'; year: number; books: WrappedBook[]; shown: Set<string>; current?: string };
 
@@ -24,6 +27,7 @@ export default function Home() {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ name: 'idle' });
   const [dragging, setDragging] = useState(false);
+  const [profile, setProfile] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
 
@@ -61,23 +65,59 @@ export default function Home() {
     [router]
   );
 
+  const start = useCallback(
+    (library: LibraryBook[], emptyError: string) => {
+      const years = readingYears(library);
+      if (years.length === 0) {
+        setPhase({ name: 'idle', error: emptyError });
+        return;
+      }
+      if (years.length === 1) {
+        build(library, years[0].year);
+        return;
+      }
+      setPhase({ name: 'pick', library, years });
+    },
+    [build]
+  );
+
+  const readProfile = useCallback(
+    async (raw: string) => {
+      const input = parseProfileInput(raw);
+      if (!input) {
+        setPhase({ name: 'idle', error: 'Paste your Goodreads profile link, or type your username.' });
+        return;
+      }
+      setPhase({ name: 'fetching', count: 0 });
+      try {
+        const userId = await resolveUserId(input);
+        const library = await fetchLibrary(userId, (count) =>
+          setPhase((p) => (p.name === 'fetching' ? { name: 'fetching', count } : p))
+        );
+        track('Fetched profile', { books: library.length });
+        start(
+          library,
+          library.length === 0
+            ? "That profile's shelves came back empty. Make sure your profile is public, then try again."
+            : "None of your read books have a date on them yet. Rate or review what you've finished on Goodreads, then try again."
+        );
+      } catch (error) {
+        setPhase({
+          name: 'idle',
+          error: error instanceof ProfileError ? error.message : 'Something went wrong fetching your shelves. Try again in a moment.',
+        });
+      }
+    },
+    [start]
+  );
+
   const readFile = useCallback(
     async (file: File) => {
       try {
-        const library = parseLibrary(await file.text());
-        const years = readingYears(library);
-        if (years.length === 0) {
-          setPhase({
-            name: 'idle',
-            error: 'None of your books have a "date read" yet. Add read dates on Goodreads, export again, and try once more.',
-          });
-          return;
-        }
-        if (years.length === 1) {
-          build(library, years[0].year);
-          return;
-        }
-        setPhase({ name: 'pick', library, years });
+        start(
+          parseLibrary(await file.text()),
+          'None of your books have a "date read" yet. Add read dates on Goodreads, export again, and try once more.'
+        );
       } catch (error) {
         setPhase({
           name: 'idle',
@@ -88,7 +128,7 @@ export default function Home() {
         });
       }
     },
-    [build]
+    [start]
   );
 
   // The whole page is a drop target, so nobody has to aim
@@ -106,7 +146,7 @@ export default function Home() {
     dragDepth.current = 0;
     setDragging(false);
     const file = e.dataTransfer.files[0];
-    if (file && phase.name !== 'building') readFile(file);
+    if (file && phase.name !== 'building' && phase.name !== 'fetching') readFile(file);
   };
 
   useEffect(() => {
@@ -136,7 +176,7 @@ export default function Home() {
             Wrapped 2026
           </h1>
           <p className="mt-6 max-w-[34ch] text-[1.1875rem] leading-snug md:text-[1.3125rem]">
-            Your year in books, made from your Goodreads library export.
+            Your year in books, made from your Goodreads shelves.
           </p>
 
           <div className="mt-10 md:mt-auto md:pt-14">
@@ -169,50 +209,66 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Right: how to get the export, then the drop zone */}
+        {/* Right: find the profile, then paste it in. The export stays as a fallback */}
         <section className="flex flex-col md:pt-3">
-          <h2 className="text-[1.3125rem] font-bold tracking-[-0.01em]">Get your export</h2>
+          <h2 className="text-[1.3125rem] font-bold tracking-[-0.01em]">Find your profile</h2>
           <ol className="home-steps mt-5">
             <li>
               Open{' '}
-              <a href={EXPORT_URL} target="_blank" rel="noopener noreferrer" className="underline decoration-2 underline-offset-[3px]">
-                Import and export
+              <a href={PROFILE_URL} target="_blank" rel="noopener noreferrer" className="underline decoration-2 underline-offset-[3px]">
+                your profile
               </a>{' '}
-              on Goodreads. It&apos;s under My Books, in the Tools list.
+              on Goodreads and copy the link, or just use your username.
             </li>
-            <li>Click Export Library. A download link shows up under the button after a minute or so.</li>
-            <li>Download the .csv file and drop it here.</li>
+            <li>Make sure your profile is public, so your shelves can be read.</li>
           </ol>
 
           <div className="dropzone mt-8" data-dragging={dragging || undefined} data-phase={phase.name}>
             {/* Each phase's content rises in, so the swap reads as a step forward rather than a jump */}
-            <div key={phase.name} className="rise" style={{ '--delay': '0ms' } as React.CSSProperties}>
+            <div key={phase.name} className="rise w-full" style={{ '--delay': '0ms' } as React.CSSProperties}>
               {phase.name === 'pick' ? (
                 <YearPicker years={phase.years} onPick={(year) => build(phase.library, year)} />
               ) : building ? (
                 <p className="text-[1.3125rem] font-bold leading-tight">
                   Looking up covers and genres for your {phase.year} books.
                 </p>
+              ) : phase.name === 'fetching' ? (
+                <p className="text-[1.3125rem] font-bold leading-tight" aria-live="polite">
+                  Reading your shelves…
+                  <span className="mt-2 block text-[0.9375rem] font-normal">
+                    {phase.count > 0 ? `${phase.count} books so far` : 'This can take a few seconds.'}
+                  </span>
+                </p>
+              ) : dragging ? (
+                <p className="text-[1.75rem] font-extrabold leading-[1.05] tracking-[-0.03em]">Let go to start</p>
               ) : (
-                <>
-                  <p className="text-[1.75rem] font-extrabold leading-[1.05] tracking-[-0.03em]">
-                    {dragging ? 'Let go to start' : 'Drop your export here'}
-                  </p>
-                  <button type="button" className="dropzone-button press mt-5" onClick={() => inputRef.current?.click()}>
-                    Choose file
-                  </button>
-                  <input
-                    ref={inputRef}
-                    type="file"
-                    accept=".csv,text/csv"
-                    className="sr-only"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) readFile(file);
-                      e.target.value = '';
-                    }}
-                  />
-                </>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    readProfile(profile);
+                  }}
+                >
+                  <label htmlFor="profile" className="block text-[1.75rem] font-extrabold leading-[1.05] tracking-[-0.03em]">
+                    Your Goodreads profile
+                  </label>
+                  <div className="mt-5 flex flex-wrap gap-2">
+                    <input
+                      id="profile"
+                      type="text"
+                      inputMode="url"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      placeholder="goodreads.com/user/show/… or username"
+                      value={profile}
+                      onChange={(e) => setProfile(e.target.value)}
+                      className="profile-input min-w-0 flex-1"
+                    />
+                    <button type="submit" className="dropzone-button press" disabled={!profile.trim()}>
+                      Make my Wrapped
+                    </button>
+                  </div>
+                </form>
               )}
             </div>
           </div>
@@ -224,12 +280,43 @@ export default function Home() {
           )}
 
           <p className="mt-6 max-w-[46ch] text-[0.9375rem] leading-relaxed">
-            Your file stays on your device. To find covers and genres, only titles, authors and ISBNs are sent to{' '}
+            Your public shelves are read through{' '}
+            <a href="https://www.piratereads.com" target="_blank" rel="noopener noreferrer" className="underline underline-offset-[3px]">
+              PirateReads
+            </a>
+            . To find covers and genres, only titles, authors and ISBNs are sent to{' '}
             <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer" className="underline underline-offset-[3px]">
               Open Library
             </a>
-            . Exporting is easiest on a computer; the Goodreads app can&apos;t do it.
+            .
           </p>
+          <p className="mt-3 max-w-[46ch] text-[0.9375rem] leading-relaxed">
+            Private profile, or want exact read dates? Drop your{' '}
+            <a href={EXPORT_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-[3px]">
+              library export
+            </a>{' '}
+            anywhere on this page, or{' '}
+            <button
+              type="button"
+              className="underline underline-offset-[3px]"
+              onClick={() => inputRef.current?.click()}
+              disabled={building || phase.name === 'fetching'}
+            >
+              choose the .csv
+            </button>
+            .
+          </p>
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".csv,text/csv"
+            className="sr-only"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) readFile(file);
+              e.target.value = '';
+            }}
+          />
         </section>
       </div>
     </main>

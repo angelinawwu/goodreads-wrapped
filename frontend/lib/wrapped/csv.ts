@@ -89,7 +89,7 @@ export function reviewToText(html: string): string {
 }
 
 /** "The Last Graduate (The Scholomance, #2)" → title + series */
-function splitTitle(title: string): { shortTitle: string; series?: string } {
+export function splitTitle(title: string): { shortTitle: string; series?: string } {
   const seriesMatch = title.match(/^(.*?)\s*\(([^()]*#[\d.]+[^()]*)\)\s*$/);
   const base = seriesMatch ? seriesMatch[1] : title;
   const series = seriesMatch ? seriesMatch[2].replace(/,?\s*#[\d.]+.*$/, '').trim() : undefined;
