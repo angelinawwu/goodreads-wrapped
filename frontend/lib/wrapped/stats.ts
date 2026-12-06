@@ -1,5 +1,6 @@
 import Sentiment from 'sentiment';
 import type { BookDetails, LibraryBook, RatingMoment, ReviewMoment, WrappedBook, WrappedStats } from './types';
+import { withDetails } from './types';
 
 /** Open Library ratings are sparse; below this many we don't trust the average. */
 const MIN_COMMUNITY_RATINGS = 5;
@@ -71,7 +72,7 @@ export function computeStats(library: LibraryBook[], details: Map<string, BookDe
   const prefix = String(year);
   const books: WrappedBook[] = library
     .filter((b) => b.shelf === 'read' && b.dateRead?.startsWith(prefix))
-    .map((b) => ({ ...b, ...(details.get(b.id) ?? { genres: [] }) }))
+    .map((b) => withDetails(b, details.get(b.id) ?? { genres: [] }))
     .sort((a, b) => a.dateRead!.localeCompare(b.dateRead!));
 
   // Pages

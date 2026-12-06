@@ -1,6 +1,7 @@
 import { enrichBooks } from './enrich';
 import { computeStats } from './stats';
 import type { LibraryBook, WrappedBook, WrappedStats } from './types';
+import { withDetails } from './types';
 
 /**
  * Looks up the year's books and computes the story. `onBook` fires as each lookup lands,
@@ -15,7 +16,7 @@ export async function buildWrapped(
   const yearBooks = library.filter((b) => b.shelf === 'read' && b.dateRead?.startsWith(prefix));
 
   const details = await enrichBooks(yearBooks, (done, total, book, found) => {
-    onBook?.({ ...book, ...found }, done, total);
+    onBook?.(withDetails(book, found), done, total);
   });
 
   return computeStats(library, details, year);

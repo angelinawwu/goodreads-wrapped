@@ -24,9 +24,20 @@ export interface BookDetails {
   communityRating?: number;
   communityRatings?: number;
   authorKey?: string;
+  // Fallbacks for libraries without them (a profile fetched through PirateReads)
+  pageCount?: number;
+  firstPublished?: number;
 }
 
 export type WrappedBook = LibraryBook & BookDetails;
+
+/** Merges a book with its lookup, letting Open Library fill pages and years the library lacks. */
+export const withDetails = (book: LibraryBook, details: BookDetails): WrappedBook => ({
+  ...book,
+  ...details,
+  pages: book.pages ?? details.pageCount ?? null,
+  pubYear: book.pubYear ?? details.firstPublished ?? null,
+});
 
 export interface RankedGenre {
   name: string;
