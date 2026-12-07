@@ -488,14 +488,22 @@ function Piece({
   const amount = s.motion?.amount ?? 0.5;
   const period = s.motion?.period ?? IDLE_PERIOD[idle];
   // A different phase per sheet, so neighbors never loop in step
-  const phase = useMemo(() => -([...s.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7) % 97) / 97, [s.id]);
+  const phase = useMemo(() => ([...s.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7) % 97) / 97, [s.id]);
+  // Where the loop is now, read off the clock when the piece mounts: a sheet carried into the
+  // next screen is a new piece, and it picks the loop up where the old one was instead of
+  // jumping back to its start. (Alternate loops take two periods to come round.)
+  const [mounted] = useState(() => performance.now() / 1000);
+  const cycle = idle === 'flutter' || idle === 'turn' ? period : period * 2;
+  const idleDelay = -((mounted + phase * period) % cycle);
   const origin = `${s.x}px ${s.y}px`;
+  // Paper hung from the top edge swings from where it hangs, not about its middle
+  const idleOrigin = s.y - s.h / 2 <= 0 ? `${s.x}px 0px` : origin;
   return (
     <motion.div className={styles.piece} style={{ transformOrigin: origin }} initial={{ transform: initial }} animate={{ transform: REST }} transition={{ ...(carried ? CARRY : ARRIVE), delay }}>
       <div
         className={styles.idle}
         data-idle={still ? 'none' : idle}
-        style={{ transformOrigin: origin, '--a': amount, '--p': `${period}s`, animationDelay: `${phase * period}s` } as CSSProperties}
+        style={{ transformOrigin: idleOrigin, '--a': amount, '--p': `${period}s`, animationDelay: `${idleDelay}s` } as CSSProperties}
       >
         <Posed sheet={s} pose={pose}>
           <SheetView sheet={s} custom={custom} layer={layer} />

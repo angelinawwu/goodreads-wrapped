@@ -64,6 +64,10 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+/* Layers only for what actually moves for long: every piece arrives, a few sheets loop */
+.piece,
+.idle[data-idle]:not([data-idle='none']) {
   will-change: transform;
 }
 
