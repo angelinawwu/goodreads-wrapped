@@ -7,6 +7,7 @@ export interface LibraryBook {
   author: string;
   isbn?: string;
   rating: number | null; // 0.5–5, null when unrated
+  avgRating?: number; // Goodreads' community average, when the source has it
   pages: number | null;
   pubYear: number | null; // Original publication year, when known
   dateRead: string | null; // YYYY-MM-DD
@@ -31,10 +32,15 @@ export interface BookDetails {
 
 export type WrappedBook = LibraryBook & BookDetails;
 
+/** Stands in for the rating count behind a Goodreads average, which is always far past any threshold. */
+const GOODREADS_RATINGS = 10_000;
+
 /** Merges a book with its lookup, letting Open Library fill pages and years the library lacks. */
 export const withDetails = (book: LibraryBook, details: BookDetails): WrappedBook => ({
   ...book,
   ...details,
+  // Goodreads' own average beats Open Library's sparse one; treat it as well-attested
+  ...(book.avgRating && { communityRating: book.avgRating, communityRatings: GOODREADS_RATINGS }),
   pages: book.pages ?? details.pageCount ?? null,
   pubYear: book.pubYear ?? details.firstPublished ?? null,
 });
@@ -58,6 +64,7 @@ export interface ReviewMoment {
 
 export interface WrappedStats {
   year: number;
+  toRead?: number | null; // Books on the want-to-read shelf, when known
   books: WrappedBook[]; // Read this year, in reading order
 
   pages: number;

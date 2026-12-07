@@ -10,7 +10,9 @@ import { withDetails } from './types';
 export async function buildWrapped(
   library: LibraryBook[],
   year: number,
-  onBook?: (book: WrappedBook, done: number, total: number) => void
+  onBook?: (book: WrappedBook, done: number, total: number) => void,
+  /** Resolves to the want-to-read count, when it has to be fetched apart from the library */
+  toRead?: Promise<number | null>
 ): Promise<WrappedStats> {
   const prefix = String(year);
   const yearBooks = library.filter((b) => b.shelf === 'read' && b.dateRead?.startsWith(prefix));
@@ -19,5 +21,7 @@ export async function buildWrapped(
     onBook?.(withDetails(book, found), done, total);
   });
 
-  return computeStats(library, details, year);
+  const stats = computeStats(library, details, year);
+  const pile = toRead ? await toRead : library.some((b) => b.shelf === 'to-read') ? library.filter((b) => b.shelf === 'to-read').length : null;
+  return { ...stats, toRead: pile };
 }

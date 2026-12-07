@@ -68,11 +68,11 @@ export async function resolveUserId(input: ProfileInput): Promise<string> {
 
 class RetryableError extends Error {}
 
-async function fetchPageOnce(userId: string, page: number): Promise<PirateBook[]> {
+async function fetchPageOnce(userId: string, page: number, shelf: string): Promise<PirateBook[]> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const response = await fetch(`${API}/${userId}/read?per_page=${PER_PAGE}&page=${page}`, {
+    const response = await fetch(`${API}/${userId}/${shelf}?per_page=${PER_PAGE}&page=${page}`, {
       signal: controller.signal,
     });
     if (response.status === 404 || response.status === 400) {
@@ -89,10 +89,10 @@ async function fetchPageOnce(userId: string, page: number): Promise<PirateBook[]
   }
 }
 
-async function fetchPage(userId: string, page: number): Promise<PirateBook[]> {
+async function fetchPage(userId: string, page: number, shelf = 'read'): Promise<PirateBook[]> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await fetchPageOnce(userId, page);
+      return await fetchPageOnce(userId, page, shelf);
     } catch (error) {
       if (!(error instanceof RetryableError)) throw error;
       if (attempt >= ATTEMPTS) {
@@ -122,6 +122,7 @@ function toLibraryBook(book: PirateBook): LibraryBook {
     author: book.book_author?.trim() || 'Unknown author',
     isbn: cleanIsbn(book.isbn ?? ''),
     rating: book.rating > 0 ? book.rating : null,
+    avgRating: book.avg_rating > 0 ? book.avg_rating : undefined,
     pages: null,
     pubYear: null,
     dateRead: cleanDate(book.review_published_on),
@@ -163,4 +164,37 @@ export async function fetchLibrary(userId: string, onProgress?: (count: number) 
   }
 
   return library;
+}
+
+/**
+ * How many books are on the want-to-read shelf, without reading all of it: pages double
+ * until one comes back short or empty, then a binary search finds the last full page.
+ * About a dozen requests for a pile of a thousand. Null when PirateReads won't say.
+ */
+export async function countToRead(userId: string): Promise<number | null> {
+  const shelf = 'want-to-read';
+  const sizes = new Map<number, number>();
+  const size = async (page: number) => {
+    if (!sizes.has(page)) sizes.set(page, (await fetchPage(userId, page, shelf)).length);
+    return sizes.get(page)!;
+  };
+  try {
+    let hi = 1;
+    while ((await size(hi)) === PER_PAGE) {
+      if (hi >= 256) return 256 * PER_PAGE; // A pile this tall reads the same at any count
+      hi *= 2;
+    }
+    // Page `hi` is short; the last full page lies somewhere in [hi/2, hi)
+    let lo = Math.floor(hi / 2);
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2);
+      if ((await size(mid)) === PER_PAGE) lo = mid;
+      else hi = mid;
+    }
+    const tail = await size(hi);
+    // An empty page past the end means the last full page was the end
+    return lo * PER_PAGE + tail;
+  } catch {
+    return null;
+  }
 }
