@@ -258,7 +258,7 @@ function Player({ beats, imageFor, title }: { beats: Beat[]; imageFor: (a: Answe
           </div>
         )}
         <p className="sr-only" aria-live="polite">
-          {last ? `You are a ${title}.` : ''}
+          {last ? `You are ${title}.` : ''}
         </p>
       </div>
 

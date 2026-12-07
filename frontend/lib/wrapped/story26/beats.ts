@@ -324,6 +324,8 @@ function bookOfTheYear({ t, stats }: Ctx) {
 function titleCard({ t, facts }: Ctx) {
   const base = t('gw26-title');
   const open = copy(t('gw26-title-open'));
+  // Archetypes carry their own article: "you are The Villain"
+  setText(open, 'g26-title-you', 'you are');
   wrap(open, 'g26-title-name', facts.title, 700, 3);
   wrap(open, 'g26-title-why', facts.why, 700, 2);
   return { base, open };

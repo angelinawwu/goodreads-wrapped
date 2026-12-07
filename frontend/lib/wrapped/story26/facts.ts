@@ -1,9 +1,10 @@
+import { archetypeFor } from '../archetype';
 import type { WrappedBook, WrappedStats } from '../types';
 
 /**
  * Everything the 2026 story says, worked out once from the stats: the numbers on
  * each slide, the caption tier that matches them (docs/script.md), the quiz's four
- * choices and the reader's title. Pure, so the copy can be checked without a browser.
+ * choices and the reader's archetype. Pure, so the copy can be checked without a browser.
  */
 
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -49,13 +50,6 @@ function weekdayOf(books: WrappedBook[]) {
   return counts[top] / books.length >= 0.3 ? WEEKDAYS[top] : null;
 }
 
-/** Mean distance between the reader's stars and Goodreads' average, over 5+ books. */
-function crowdGapOf(books: WrappedBook[]) {
-  const both = books.filter((b) => b.rating !== null && b.avgRating);
-  if (both.length < 5) return null;
-  return both.reduce((s, b) => s + Math.abs(b.rating! - b.avgRating!), 0) / both.length;
-}
-
 /** Two or more months in a row with nothing finished, the longest such run. */
 function quietOf(months: number[]) {
   let best: [number, number] | null = null;
@@ -67,28 +61,6 @@ function quietOf(months: number[]) {
     i = j;
   }
   return best;
-}
-
-const TITLE_GENRE: [RegExp, string][] = [
-  [/^Fantasy$/, 'fantasy'],
-  [/^Literary Fiction$/, 'literary fiction'],
-  [/^Classics$/, 'classics'],
-  [/^(Mystery|Thriller|True Crime)$/, 'whodunit'],
-  [/^Horror$/, 'horror'],
-  [/^(Memoir|Biography)$/, 'memoir'],
-  [/^(Science|History|Essays|Philosophy|Politics|Psychology|Nature)$/, 'nonfiction'],
-  [/^Science Fiction$/, 'sci-fi'],
-  [/^Young Adult$/, 'YA'],
-  [/^Graphic Novels$/, 'graphic novel'],
-];
-
-function titleGenre(genres: WrappedStats['genres']) {
-  const names = genres.slice(0, 3).map((g) => g.name);
-  const top = names[0];
-  if (!top) return null;
-  // Romance and fantasy together read as one genre
-  if ((top === 'Romance' && names.includes('Fantasy')) || (top === 'Fantasy' && names[1] === 'Romance')) return 'romantasy';
-  return TITLE_GENRE.find(([re]) => re.test(top))?.[1] ?? top.toLowerCase();
 }
 
 export function factsFor(stats: WrappedStats) {
@@ -164,52 +136,23 @@ export function factsFor(stats: WrappedStats) {
   // Quirks
   const binge = bingeOf(books);
   const weekday = weekdayOf(books);
-  const gap = crowdGapOf(books);
-  const busiestShare = n >= 5 && busiest !== null ? busiestCount / n : 0;
 
-  // The title: [attitude] [genre] [habit], each from a real stat
-  const attitude =
-    gap !== null && gap >= 0.8
-      ? 'contrarian'
-      : stats.ratedCount >= 2 && avg >= 4.3
-        ? 'easily delighted'
-        : stats.ratedCount >= 2 && avg < 3.3
-          ? 'picky little'
-          : busiestShare >= 0.4
-            ? 'seasonal'
-            : weekday
-              ? `${weekday.toLowerCase()}-night`
-              : 'chronically online';
-  const genre = titleGenre(stats.genres);
-  const habit =
-    binge.count >= 6
-      ? 'binger'
-      : stats.averagePages >= 450
-        ? 'doorstop enjoyer'
-        : stats.averagePages > 0 && stats.averagePages < 220
-          ? 'novella sprinter'
-          : finishYear !== null && pile >= 20 && finishYear > year + 10
-            ? 'hoarder'
-            : stats.rereads.length >= 2
-              ? 'comfort re-reader'
-              : top?.name === 'Classics'
-                ? 'goblin'
-                : 'era';
-  const title = [attitude, genre, habit].filter(Boolean).join(' ');
+  // The title: a story archetype (lib/wrapped/archetype.ts), with the stats that won it
+  const archetype = archetypeFor(stats);
+  const title = archetype.name;
 
-  // The one quirk worth repeating, on the title card and the summary
-  const bingeMonth = binge.from ? MONTHS[Number(binge.from.slice(5, 7)) - 1] : '';
+  // The one quirk worth repeating, on the summary
   const quirk =
     binge.count >= 4
-      ? { short: `${binge.count} books in one week`, why: `a ${binge.count}-book week in ${bingeMonth}` }
+      ? { short: `${binge.count} books in one week` }
       : weekday
-        ? { short: `Finishes on ${weekday}s`, why: `a soft spot for ${weekday}s` }
+        ? { short: `Finishes on ${weekday}s` }
         : finishYear !== null && pile >= 20
-          ? { short: `Pile done by ${finishYear}`, why: `a pile due back in ${finishYear}` }
+          ? { short: `Pile done by ${finishYear}` }
           : stats.averagePages
-            ? { short: `${stats.averagePages} pages a book`, why: `${stats.averagePages} pages a book` }
-            : { short: `${n} books`, why: `${n} books` };
-  const why = top ? `(${share}% ${top.name.toLowerCase()} and ${quirk.why}, mostly.)` : `(${quirk.why}, mostly.)`;
+            ? { short: `${stats.averagePages} pages a book` }
+            : { short: `${n} books` };
+  const why = `(${archetype.because[0].toUpperCase()}${archetype.because.slice(1)}.)`;
 
   return {
     year,
@@ -232,7 +175,7 @@ export function factsFor(stats: WrappedStats) {
     pileLine,
     binge,
     weekday,
-    gap,
+    archetype,
     title,
     why,
     quirk,
