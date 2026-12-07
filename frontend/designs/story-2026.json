@@ -142,8 +142,8 @@
             },
             {
               "mode": "cut",
-              "x": 0,
-              "y": -150,
+              "x": 54,
+              "y": -135,
               "rotation": 0,
               "hidden": false,
               "shape": "circle",
@@ -151,7 +151,7 @@
               "h": 200,
               "spread": 0,
               "border": 0,
-              "text": "2026",
+              "text": "2026hythtjuy",
               "font": "aktura",
               "weight": 400,
               "italic": false,
@@ -162,7 +162,7 @@
               "inkOpacity": 0.9,
               "depth": 0.5,
               "id": "g26-hook-year",
-              "name": "2026",
+              "name": "2026hythtjuy",
               "type": "text"
             },
             {
