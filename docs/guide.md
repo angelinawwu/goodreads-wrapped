@@ -1,0 +1,225 @@
+# Goodreads Wrapped: a guide to the project
+
+Start here if you're new to the repo. This guide covers:
+
+- what the app is;
+- how a reader's Goodreads shelves become a story;
+- where the designs live and how they reach the screen;
+- how to change things without breaking the pipeline between them.
+
+The other docs go deeper on one thing each:
+
+| Doc | What it's for |
+| --- | --- |
+| [`script.md`](script.md) | The 2026 story's copy, slide by slide, with the caption tiers and when each slide shows. |
+| [`script-ideas.md`](script-ideas.md) | The ideas the script came from. |
+| [`figma-handoff.md`](figma-handoff.md) | Rebuilding Cutout Studio screens in Figma, and bringing Figma designs back into code. |
+| [`../CLAUDE.md`](../CLAUDE.md) | House rules for commits, branches, PRs and animation. They apply to people too. |
+
+## What it is
+
+Goodreads Wrapped turns a reader's Goodreads year into a "Wrapped"-style story: about fifteen slides that cover what they read, when, how they rated it and what that says about them. A few slides ask the reader to guess before the answer is shown.
+
+- It's a **Next.js 16 app** (App Router, React 19) in [`frontend/`](../frontend). There is no database and no account system.
+- **Parsing runs in the browser.** The reader's stats live in their own `localStorage` and nowhere else.
+- **It's always the 2026 edition**, whatever else the library holds.
+- **Visually, everything is paper.** Every slide is a collage of cut, debossed, torn and laced paper, drawn in our own tool, **Cutout Studio**. It's not HTML styled with CSS.
+
+## Running it
+
+```bash
+npm install --prefix frontend   # also turns on the git hooks (see "Designs and git" below)
+npm run dev                     # http://localhost:3000
+npm run lint
+npm run build
+```
+
+Run all of these from the repo root.
+
+`/make`, `/wrapped`, `/cutout`, `/studio` and `/concepts` only work in development. [`frontend/proxy.ts`](../frontend/proxy.ts) returns a 404 for them in production. Until launch, the public site is only the "still being written" home page (`/`).
+
+To try the full flow, open `/make` and enter any public Goodreads profile link or username. A profile with books marked read in 2026 gets a story.
+
+## The routes
+
+| Route | What it is | Main file |
+| --- | --- | --- |
+| `/` | The public "still being written" home page: a Studio screen with an email sign-up. | `components/still-writing/StillWriting.tsx` |
+| `/make` | Start: the reader enters their Goodreads profile (or drops a CSV export). | `app/make/page.tsx` → `components/wrapped26/Start26.tsx` |
+| `/wrapped` | The 2026 story itself. | `components/wrapped26/Story26.tsx` |
+| `/cutout` | **Cutout Studio**, the design tool every screen is drawn in. | `components/cutout/CutoutStudio.tsx` |
+| `/cutout/play` | Plays Studio screens as a story, for previewing motion. | `components/cutout/Player.tsx` |
+| `/figma-spec` | Dev-only export of Studio geometry for the Figma rebuild. | see `figma-handoff.md` |
+| `/studio`, `/concepts/*` | Older experiments (a 3D fold studio, a "commonplace book" concept). Not part of the product. | |
+
+`components/story/` and `components/Shelf.tsx` belong to the earlier, pre-2026 version of the story and start page. Nothing in the 2026 flow uses them.
+
+## From a Goodreads profile to a story
+
+```
+/make                                                         /wrapped
+ profile link ─► PirateReads ─► LibraryBook[] ─► Open Library ─► WrappedStats ─► facts ─► beats ─► Stage
+ (or CSV)        piratereads.ts   (csv.ts)        enrich.ts      stats.ts        facts.ts  beats.ts  Player.tsx
+                                                  process.ts     store.ts (localStorage)
+```
+
+Everything in this pipeline lives under `frontend/`.
+
+1. **Reading the shelves.** All in [`lib/wrapped/piratereads.ts`](../frontend/lib/wrapped/piratereads.ts):
+   - The reader pastes a profile link or a username.
+   - A username is turned into a numeric Goodreads id by [`app/api/goodreads-user`](../frontend/app/api/goodreads-user/route.ts). Browsers can't follow Goodreads' redirect themselves.
+   - The shelves are fetched from [PirateReads](https://www.piratereads.com), a free, keyless API that reads public Goodreads shelves.
+   - PirateReads is slow (2–4s a page) and has no read dates, so the review date stands in for the date read.
+   - **The CSV fallback:** a reader with a private profile can drop their Goodreads library export instead. It's parsed by [`csv.ts`](../frontend/lib/wrapped/csv.ts).
+2. **Filling in the books.**
+   - [`enrich.ts`](../frontend/lib/wrapped/enrich.ts) asks Open Library for covers, page counts and subjects. It sends titles, authors and ISBNs, nothing else.
+   - [`genres.ts`](../frontend/lib/wrapped/genres.ts) maps subjects to genres.
+   - [`process.ts`](../frontend/lib/wrapped/process.ts) runs both and reports each book as it's done. `/make` shows "Shelving 12 of 43" from those reports.
+3. **The numbers.** [`stats.ts`](../frontend/lib/wrapped/stats.ts) builds `WrappedStats`: books, pages, months, ratings, genres, authors and the want-to-read pile. [`store.ts`](../frontend/lib/wrapped/store.ts) saves them to `localStorage` and `/wrapped` reads them back.
+4. **What the story says.**
+   - [`story26/facts.ts`](../frontend/lib/wrapped/story26/facts.ts) works out every sentence's numbers and picks each caption's tier, following `script.md`.
+   - [`archetype.ts`](../frontend/lib/wrapped/archetype.ts) picks the reader's title ("The Narrator", "The Villain"…).
+   - All of this is pure code, so you can check the copy without a browser.
+5. **Which slides, with what on them.** [`story26/beats.ts`](../frontend/lib/wrapped/story26/beats.ts) turns the facts into **beats**. A beat is one slide: a Studio screen with this reader's text set into it. It does this by finding marks by id (`g26-…`) and replacing their text. Some beats also reshape the drawing:
+   - ribbon lengths;
+   - how many stars are cut;
+   - which bookmark ribbon is left hanging after the quiz.
+
+   A beat that asks a question (`wait`) has a second screen for after it's answered.
+6. **Playing it.** [`Story26.tsx`](../frontend/components/wrapped26/Story26.tsx) handles:
+   - the beats in order and the progress threads at the top;
+   - tap left / tap right, press-and-hold to pause, and the arrow keys;
+   - the four interactive moments;
+   - saving the summary as an image.
+
+   The paper itself is drawn and moved by `Stage` (below).
+
+## Cutout Studio, and how designs reach the app
+
+**Cutout Studio (`/cutout`) is where every slide is designed**, and its saved file is the source of truth for what the story looks like.
+
+### The model
+
+The model lives in [`components/cutout/model.ts`](../frontend/components/cutout/model.ts).
+
+- A **Screen** is one slide. It has a background colour and a stack of sheets.
+- A **Sheet** is a piece of paper: position, size, rotation and colour, plus:
+  - **stock:** texture, grain, thickness and edge (deckle, torn, straight);
+  - **outline:** an optional die-cut shape, such as `gw-bookmark` for the ribbons;
+  - **motion:** how it enters and exits (`top`, `left`, `stay`…), an `idle` loop (`sway`, `float`…) and a delay.
+- A **Mark** is something printed on, pressed into or cut through a sheet: text, or a shape from the shape library. Its `mode` is `ink`, `deboss`, `emboss` or `cut`. A `cut` mark shows the sheet below through it.
+- Screens are grouped into **slides**, and each slide has **takes**: alternative designs of the same slide. The 2026 story is the take named `2026`. Its screens have ids starting `gw26-`.
+
+### The files
+
+All of these are in `frontend/designs/`.
+
+| File | What writes it | What reads it |
+| --- | --- | --- |
+| `cutout-studio.json` | The Studio, on every save (through `app/api/cutout`, dev only). **The source of truth.** | The Studio. |
+| `story-2026.json` | Mirrored out of `cutout-studio.json`: just the `2026` take. | `/make` and `/wrapped`. |
+| `home.json` | Mirrored out: just the "Home" screen. | `/`. |
+| `archive.json` | The Studio's archive of old screens. | The Studio. |
+
+Never edit `story-2026.json` or `home.json` by hand. They're regenerated by [`scripts/sync-designs.mjs`](../frontend/scripts/sync-designs.mjs) before every `dev` and `build`, and by the Studio on save.
+
+### Designs and git
+
+`npm install` points git at the hooks in [`.githooks/`](../.githooks):
+
+- **After each commit:** if a design file changed, the hook commits it on its own as **"Save the latest Cutout Studio designs"**. Don't be surprised by that commit after yours. It's how Studio edits get into history.
+- **Before each push:** the same check runs.
+
+### Generating the 2026 screens
+
+The 2026 screens were first generated by [`scripts/story-2026.ts`](../frontend/scripts/story-2026.ts). Some were drawn from the Figma file, the rest were drawn in the same hand. Run it from `frontend/`:
+
+```bash
+node scripts/story-2026.ts                           # adds any 2026 screen the Studio doesn't have yet
+node scripts/story-2026.ts --only gw26-quiz,gw26-genre  # rebuilds just those (your Studio edits to others are kept)
+node scripts/story-2026.ts --force                   # rebuilds all of them: loses Studio edits to 2026 screens
+node scripts/sync-designs.mjs                        # then mirror story-2026.json
+```
+
+**Edit in the Studio, or in the script, but know which one wins.**
+
+- An edit in the Studio sticks until someone runs the script with `--force`, or with `--only` naming that screen.
+- The script is better for structural changes the story depends on.
+- The Studio is better for look and feel.
+
+### The one rule for editing a 2026 screen
+
+The story finds things by id. **Keep the `g26-…` ids on sheets and marks** when you restyle a screen. You can move them, recolour them, resize them, change their font or put a different shape behind them. If you delete or rename one, the reader's numbers have nowhere to go.
+
+The sheets that controls are laid over are also found by id:
+
+- the quiz ribbons, `g26-quiz-ribbon-0…3`;
+- the doors, `g26-title-door-L` and `-R`;
+- the profile slip on `/make`, `g26-start-slip`.
+
+### Fonts
+
+The Studio's fonts are in [`components/cutout/fonts.ts`](../frontend/components/cutout/fonts.ts): Aktura, Newsreader, Playfair, a blackletter and IBM Plex Mono. **Text is measured, not laid out by the browser.** Fitting a number into a cut or wrapping a title (`markSize`, `wrap`, `fit`) only works once the fonts have loaded. That's why both 2026 pages wait for `useFaces()` before they render anything.
+
+## The Stage: how paper moves
+
+`Stage` in [`components/cutout/Player.tsx`](../frontend/components/cutout/Player.tsx) draws one screen and animates the step from the previous one. The Studio's player, `/make` and `/wrapped` all use it, so motion is defined once.
+
+- **Laying out for the device.** [`adapt.ts`](../frontend/components/cutout/adapt.ts) reflows a 1080×1920 design for whatever frame it's in:
+  - Ground (full-bleed sheets) stretches.
+  - Clusters of paper keep their relationships and grow to fill the frame.
+  - Text can rewrap.
+  - A screen with **`reflow.hang`** on keeps paper that hangs off an edge pinned to it on any phone. The quiz's ribbons and the month ribbons use this.
+- **Arriving and leaving.** Sheets slide in from their `enter` edge and out to their `exit` edge, staggered back to front:
+  - arrive: 0.85s, ease-out-quart;
+  - leave: 0.7s, ease-out-cubic.
+
+  These are longer than UI motion on purpose: big sheets of paper crossing a whole screen.
+- **Carrying.** A sheet with `enter: 'stay'` whose **name** matches a sheet on the previous screen is carried across. It eases from where it was to where it is now (0.8s, ease-in-out-cubic). This is how the picked quiz ribbon becomes the genre slide's ribbon.
+- **Idle loops** are CSS keyframes in `player.module.css`. They're read off the clock, so a carried sheet keeps its sway instead of restarting it. Paper hung from the top edge swings from the edge.
+- **Poses** (`poses` prop) move a sheet live, on top of where the story put it. The controls use them:
+  - a ribbon gives under the pointer;
+  - an answer card presses in;
+  - the doors are pulled ajar while they're held.
+- **Reduced motion:** idles and poses are switched off, and Framer Motion is set to `reducedMotion="user"`.
+- **Overlays.** `overlay` draws live HTML (buttons, the profile form) over the laid-out screen. It's in the table's own design px (1080 across), so it lines up with the paper on any device.
+
+## The interactive moments
+
+| Slide | Control | How it works |
+| --- | --- | --- |
+| Quiz | Four bookmark ribbons | Pick one: it tugs down, the right one stays, the rest are drawn back up. The right ribbon carries into the genre slide. "I'd rather not know" skips. |
+| Hot take | Higher / Lower cards | Press feedback on the card; the answer reveals the average. |
+| Book of the year | Two bookplates | Pick one; it's the book of the year on the summary. |
+| Title | Double doors | Press and hold (or hold Space/Enter): the doors ease ajar at a steady pace for 1.1s, then swing open on the archetype card. Let go early and they settle shut. |
+
+They're all clear `<button>`s laid over the paper, with an `aria-label`, keyboard support and a visible focus ring.
+
+## Where to make common changes
+
+| I want to… | Change |
+| --- | --- |
+| Restyle a 2026 slide | Open `/cutout`, pick the slide, go to the `2026` take. Keep the `g26-` ids. |
+| Change a caption or tier | `lib/wrapped/story26/facts.ts` (and `docs/script.md`, so they agree). |
+| Change which marks get which text | `lib/wrapped/story26/beats.ts`. |
+| Add a slide | Draw it in the Studio (or add it to `scripts/story-2026.ts`), then add a beat in `beats.ts`. |
+| Change a control (ribbons, doors…) | `Controls` in `components/wrapped26/Story26.tsx`. |
+| Change the start page | `components/wrapped26/Start26.tsx` (the paper is the `gw26-start` screen). The fetching logic is in `app/make/page.tsx`. |
+| Change how paper moves | `components/cutout/Player.tsx`. It affects every story and the Studio player too. Read the comments on the timing constants first. |
+| Change how screens reflow on phones | `components/cutout/adapt.ts`. This also affects every screen, so check a few in `/cutout/play` at phone and desktop sizes. |
+
+## Conventions
+
+- **Commits:**
+  - Commit subjects are plain imperative: "Hang the quiz ribbons from the top edge". No `feat:` prefixes.
+  - One concern per commit.
+  - Run `npm run lint`, plus `npm run build` for bigger changes, before committing.
+- **Branches and PRs:** branch off `main` and open PRs against it.
+- **Never commit reading data.** That means `goodreads_library_export*.csv` or anyone's stats.
+- **Motion** follows the animation rules in `CLAUDE.md`:
+  - ease-out for things arriving;
+  - about 200ms for UI responses;
+  - only `transform` and `opacity` animate;
+  - hovers are gated to real mouse pointers;
+  - everything has a reduced-motion version.
+- **Copy** follows the voice rules at the top of `script.md`: a dry, wry narrator who talks to "you".
