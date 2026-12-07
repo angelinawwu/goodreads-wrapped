@@ -1,14 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { track } from '@vercel/analytics';
-import { Stage, type Step } from '@/components/cutout/Player';
+import { Stage, type Pose, type Step } from '@/components/cutout/Player';
 import { fontVariables } from '@/components/cutout/fonts';
-import { setFontRoot } from '@/components/cutout/geometry';
-import { registerShapes, type ShapeDef } from '@/components/cutout/shapes';
-import type { CustomShape, Screen } from '@/components/cutout/model';
-import story from '@/designs/story-2026.json';
+import type { Screen } from '@/components/cutout/model';
+import { DOC, TEMPLATES, useFaces, useFrame } from './frame';
 import { beatsFor, type Answers, type Beat } from '@/lib/wrapped/story26/beats';
 import { clearStats } from '@/lib/wrapped/store';
 import type { WrappedStats } from '@/lib/wrapped/types';
@@ -26,62 +24,17 @@ import styles from './story26.module.css';
  * over the paper they belong to, in the table's own design px.
  */
 
-const TEMPLATES = (story as unknown as { screens: Screen[] }).screens;
-const DOC = { customShapes: ((story as { customShapes?: CustomShape[] }).customShapes ?? []) as CustomShape[] };
-registerShapes((story as unknown as { libraryShapes?: ShapeDef[] }).libraryShapes ?? []);
-
-/** Faces the screens set type in, loaded up front: text is measured to fit it. */
-const FACES = ['--font-display', '--font-serif', '--font-blackletter', '--font-aktura', '--font-mono-plex'];
 /** A press longer than this pauses the slide instead of moving on. */
 const HOLD_MS = 200;
-/** How long the seal has to be held down. */
-const SEAL_MS = 1100;
-/** The design's own shape; a wide window gets a phone of it, centered. */
-const ASPECT = 1080 / 1920;
-
-async function loadFaces(root: HTMLElement) {
-  const css = getComputedStyle(root);
-  const loads = FACES.flatMap((v) => {
-    const family = css.getPropertyValue(v).trim();
-    if (!family) return [];
-    return [`400 40px ${family}`, `italic 400 40px ${family}`].map((f) => document.fonts.load(f).catch(() => []));
-  });
-  await Promise.all(loads);
-  await document.fonts.ready;
-}
+/** How long the doors have to be held before they give. */
+const DOOR_MS = 1100;
+/** Let go early: the paper settles back, quickly. */
+const SETTLE = '200ms cubic-bezier(0.23, 1, 0.32, 1)';
 
 /** The frame the story plays in: the whole window on a phone, a phone-shaped frame on anything wider. */
-function useFrame() {
-  const [size, setSize] = useState<{ w: number; h: number; fill: boolean } | null>(null);
-  useLayoutEffect(() => {
-    const fit = () => {
-      const W = window.innerWidth;
-      const H = window.innerHeight;
-      if (W / H <= 0.7) return setSize({ w: W, h: H, fill: true });
-      const h = Math.min(H - 48, 960);
-      setSize({ w: Math.round(h * ASPECT), h: Math.round(h), fill: false });
-    };
-    fit();
-    window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  }, []);
-  return size;
-}
-
 export default function Story26({ stats }: { stats: WrappedStats }) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const [ready, setReady] = useState(false);
-
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    setFontRoot(root);
-    loadFaces(root).then(() => {
-      // Measure again now the real faces are in
-      setFontRoot(root);
-      setReady(true);
-    });
-  }, []);
+  const ready = useFaces(rootRef);
 
   const built = useMemo(() => (ready ? beatsFor(stats, TEMPLATES) : null), [ready, stats]);
 
@@ -101,6 +54,8 @@ function Player({ beats, imageFor, title }: { beats: Beat[]; imageFor: (a: Answe
   const [step, setStep] = useState<Step>(() => ({ screen: beats[0].screen({}), from: null, dir: 1, n: 0 }));
   const [held, setHeld] = useState(false);
   const [hidden, setHidden] = useState(false);
+  // Live poses for the paper a control is touching (a ribbon tugged, the doors pulled ajar)
+  const [poses, setPoses] = useState<Record<string, Pose>>({});
   const holdTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const holding = useRef(false);
 
@@ -130,6 +85,9 @@ function Player({ beats, imageFor, title }: { beats: Beat[]; imageFor: (a: Answe
     (patch: Answers) => {
       const next = { ...answers, ...patch };
       setAnswers(next);
+      // Whatever the pointer was pressing settles back as the answer arrives, in step with the
+      // paper that's carried (a picked ribbon is taken the rest of the way down by the carry)
+      setPoses((p) => Object.fromEntries(Object.entries(p).map(([id, v]) => [id, { ...v, transform: 'none', transition: '0.8s cubic-bezier(0.645, 0.045, 0.355, 1)' }])));
       show(beat.screen(next), 1);
       track('Answered', { slide: beat.id });
     },
@@ -138,6 +96,8 @@ function Player({ beats, imageFor, title }: { beats: Beat[]; imageFor: (a: Answe
 
   useEffect(() => {
     track('Viewed Slide', { slide: beat.id });
+    // A new slide starts with every sheet where the story put it
+    setPoses({});
   }, [beat.id]);
 
   useEffect(() => {
@@ -222,7 +182,8 @@ function Player({ beats, imageFor, title }: { beats: Beat[]; imageFor: (a: Answe
           w={frame.w}
           h={frame.h}
           viewport={frame.w}
-          overlay={(screen) => <Controls screen={screen} beat={beat} answers={answers} answer={answer} />}
+          poses={poses}
+          overlay={(screen) => <Controls screen={screen} beat={beat} answers={answers} answer={answer} pose={setPoses} />}
         />
 
         <div className={styles.threads} aria-hidden>
@@ -296,69 +257,120 @@ const labelOf = (screen: Screen, id: string) =>
     .find((m) => m.id === id)
     ?.text.replace(/\n/g, ' ') ?? '';
 
-function Controls({ screen, beat, answers, answer }: { screen: Screen; beat: Beat; answers: Answers; answer: (a: Answers) => void }) {
+type SetPoses = (fn: (p: Record<string, Pose>) => Record<string, Pose>) => void;
+
+const fine = () => typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+function Controls({ screen, beat, answers, answer, pose }: { screen: Screen; beat: Beat; answers: Answers; answer: (a: Answers) => void; pose: SetPoses }) {
   if (beat.wait === 'quiz' && answers.quiz === undefined && screen.id === 'gw26-quiz') {
     return (
       <div role="group" aria-label="What was your top genre this year?">
-        {[0, 1, 2, 3].map((i) => {
-          const style = over(screen, `g26-quiz-tag-${i}`, 12);
-          return style && <button key={i} type="button" className={styles.hit} style={style} onClick={() => answer({ quiz: i })} aria-label={labelOf(screen, `g26-quiz-label-${i}`)} />;
-        })}
-        <Hit screen={screen} id="g26-quiz-skip" label="I’d rather not know" onClick={() => answer({ quiz: 'skip' })} />
+        {[0, 1, 2, 3].map((i) => (
+          <Ribbon key={i} screen={screen} i={i} pose={pose} onPick={() => answer({ quiz: i })} />
+        ))}
+        <Hit screen={screen} id="g26-quiz-skip" label="I’d rather not know" onClick={() => answer({ quiz: 'skip' })} pose={pose} />
       </div>
     );
   }
   if (beat.wait === 'hot' && !answers.hot && screen.id === 'gw26-hottake') {
     return (
       <div role="group" aria-label="Did you rate it higher or lower than everyone else?">
-        <Hit screen={screen} id="g26-hottake-choice-0" label="Higher" onClick={() => answer({ hot: 'higher' })} />
-        <Hit screen={screen} id="g26-hottake-choice-1" label="Lower" onClick={() => answer({ hot: 'lower' })} />
+        <Hit screen={screen} id="g26-hottake-choice-0" label="Higher" onClick={() => answer({ hot: 'higher' })} pose={pose} />
+        <Hit screen={screen} id="g26-hottake-choice-1" label="Lower" onClick={() => answer({ hot: 'lower' })} pose={pose} />
       </div>
     );
   }
   if (beat.wait === 'boty' && answers.boty === undefined && screen.id === 'gw26-boty') {
     return (
       <div role="group" aria-label="Your book of the year?">
-        <Hit screen={screen} id="g26-boty-plate-0" label={labelOf(screen, 'g26-boty-plate-title-0')} onClick={() => answer({ boty: 0 })} />
-        <Hit screen={screen} id="g26-boty-plate-1" label={labelOf(screen, 'g26-boty-plate-title-1')} onClick={() => answer({ boty: 1 })} />
+        <Hit screen={screen} id="g26-boty-plate-0" label={labelOf(screen, 'g26-boty-plate-title-0')} onClick={() => answer({ boty: 0 })} pose={pose} />
+        <Hit screen={screen} id="g26-boty-plate-1" label={labelOf(screen, 'g26-boty-plate-title-1')} onClick={() => answer({ boty: 1 })} pose={pose} />
       </div>
     );
   }
   if (beat.wait === 'seal' && !answers.seal && screen.id === 'gw26-title') {
-    return <Seal screen={screen} onOpen={() => answer({ seal: true })} />;
+    return <Doors screen={screen} pose={pose} onOpen={() => answer({ seal: true })} />;
   }
   return null;
 }
 
-function Hit({ screen, id, label, onClick }: { screen: Screen; id: string; label: string; onClick: () => void }) {
+/**
+ * A clear button over a sheet. The paper answers the pointer itself: it lifts a touch under a
+ * hovering mouse and presses in under a finger, so the slide feels like it heard the tap.
+ */
+function Hit({ screen, id, label, onClick, pose }: { screen: Screen; id: string; label: string; onClick: () => void; pose?: SetPoses }) {
   const style = over(screen, id, 12);
-  return style && <button type="button" className={styles.hit} style={style} onClick={onClick} aria-label={label} />;
+  if (!style) return null;
+  const to = (transform: string, transition: string) => pose?.((p) => ({ ...p, [id]: { transform, transition } }));
+  return (
+    <button
+      type="button"
+      className={styles.hit}
+      style={style}
+      onClick={onClick}
+      aria-label={label}
+      onPointerEnter={() => fine() && to('scale(1.015)', '200ms ease')}
+      onPointerLeave={() => to('none', SETTLE)}
+      onPointerDown={() => to('scale(0.97)', '150ms cubic-bezier(0.25, 0.46, 0.45, 0.94)')}
+      onPointerUp={() => to(fine() ? 'scale(1.015)' : 'none', SETTLE)}
+    />
+  );
 }
 
 /**
- * Press and hold the wax seal to break it. A ring fills around it at a steady
- * pace while it's held (linear: it's a timer); let go early and it runs back.
+ * A bookmark ribbon you pull to answer. It gives a little under a pointer that hovers it,
+ * more under a press, and the answer itself pulls it the rest of the way (the next screen
+ * carries it down). Pulled ribbons hang from the top edge, so they only move down.
  */
-function Seal({ screen, onOpen }: { screen: Screen; onOpen: () => void }) {
+function Ribbon({ screen, i, pose, onPick }: { screen: Screen; i: number; pose: SetPoses; onPick: () => void }) {
+  const id = `g26-quiz-ribbon-${i}`;
+  const style = over(screen, id, 12);
+  if (!style) return null;
+  const to = (y: number, transition: string) => pose((p) => ({ ...p, [id]: { transform: `translateY(${y}px)`, transition } }));
+  return (
+    <button
+      type="button"
+      className={styles.hit}
+      style={style}
+      aria-label={labelOf(screen, `g26-quiz-label-${i}`)}
+      onPointerEnter={() => fine() && to(14, '200ms ease')}
+      onPointerLeave={() => to(0, SETTLE)}
+      onPointerDown={() => to(36, '150ms cubic-bezier(0.25, 0.46, 0.45, 0.94)')}
+      onClick={onPick}
+    />
+  );
+}
+
+/**
+ * Press and hold the doors to open them. While they're held they're pulled ajar at a
+ * steady pace (linear: the hold is a timer); let go early and they settle shut. Held long
+ * enough, they give, and the story swings them off to either side.
+ */
+function Doors({ screen, pose, onOpen }: { screen: Screen; pose: SetPoses; onOpen: () => void }) {
   const [down, setDown] = useState(false);
-  // The ring is drawn by a CSS transition; the timer is what opens it (transitionend isn't dependable mid-render)
   const open = useRef(onOpen);
   useEffect(() => {
     open.current = onOpen;
   });
   useEffect(() => {
+    const ajar = `${DOOR_MS}ms linear`;
+    pose((p) => ({
+      ...p,
+      'g26-title-door-L': down ? { transform: 'translateX(-54px) rotate(-1.2deg)', transition: ajar, hinge: 'left' } : { transform: 'none', transition: SETTLE, hinge: 'left' },
+      'g26-title-door-R': down ? { transform: 'translateX(54px) rotate(1.2deg)', transition: ajar, hinge: 'right' } : { transform: 'none', transition: SETTLE, hinge: 'right' },
+    }));
     if (!down) return;
-    const t = setTimeout(() => open.current(), SEAL_MS);
+    // The timer is what opens them (transitionend isn't dependable mid-render)
+    const t = setTimeout(() => open.current(), DOOR_MS);
     return () => clearTimeout(t);
-  }, [down]);
-  const seal = screen.sheets.find((s) => s.id === 'g26-title-seal');
-  if (!seal) return null;
-  const r = Math.max(seal.w, seal.h) / 2 + 34;
-  const size = r * 2 + 24;
-  const around = 2 * Math.PI * r;
+  }, [down, pose]);
 
-  const press = () => setDown(true);
-  const release = () => setDown(false);
+  const l = screen.sheets.find((s) => s.id === 'g26-title-door-L');
+  const r = screen.sheets.find((s) => s.id === 'g26-title-door-R');
+  if (!l || !r) return null;
+  const left = l.x - l.w / 2;
+  const top = Math.min(l.y - l.h / 2, r.y - r.h / 2);
+
   const key = (e: ReactKeyboardEvent, isDown: boolean) => {
     if (e.key !== ' ' && e.key !== 'Enter') return;
     e.preventDefault();
@@ -367,37 +379,24 @@ function Seal({ screen, onOpen }: { screen: Screen; onOpen: () => void }) {
   };
 
   return (
-    <>
-      <svg className={styles.ring} width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ left: seal.x - size / 2, top: seal.y - size / 2 }} aria-hidden>
-        <circle cx={size / 2} cy={size / 2} r={r} className={styles.ringTrack} />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          className={styles.ringFill}
-          data-down={down || undefined}
-          style={{ strokeDasharray: around, strokeDashoffset: down ? 0 : around, '--hold': `${SEAL_MS}ms` } as CSSProperties}
-        />
-      </svg>
-      <button
-        type="button"
-        className={`${styles.hit} ${styles.sealHit}`}
-        style={over(screen, 'g26-title-seal', 28)!}
-        aria-label="Press and hold the seal to open it"
-        onPointerDown={(e) => {
-          // Keep the hold while the finger wanders off the seal
-          try {
-            e.currentTarget.setPointerCapture(e.pointerId);
-          } catch {}
-          press();
-        }}
-        onPointerUp={release}
-        onPointerCancel={release}
-        onKeyDown={(e) => key(e, true)}
-        onKeyUp={(e) => key(e, false)}
-        onBlur={release}
-        onContextMenu={(e) => e.preventDefault()}
-      />
-    </>
+    <button
+      type="button"
+      className={`${styles.hit} ${styles.holdHit}`}
+      style={{ left, top, width: r.x + r.w / 2 - left, height: Math.max(l.y + l.h / 2, r.y + r.h / 2) - top }}
+      aria-label="Press and hold the doors to open them"
+      onPointerDown={(e) => {
+        // Keep the hold while the finger wanders
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {}
+        setDown(true);
+      }}
+      onPointerUp={() => setDown(false)}
+      onPointerCancel={() => setDown(false)}
+      onKeyDown={(e) => key(e, true)}
+      onKeyUp={(e) => key(e, false)}
+      onBlur={() => setDown(false)}
+      onContextMenu={(e) => e.preventDefault()}
+    />
   );
 }

@@ -9,14 +9,14 @@ import { factsFor, hotTakeResponse, quizResponse, type Facts } from './facts';
  * set into the marks the designs name, and, for the four questions, a second
  * screen for once they've answered. Only marks change: sizes, places and paper
  * stay as drawn in the Studio, except where the data is the drawing (ribbon
- * lengths, how many stars are cut, which tags are left hanging).
+ * lengths, how many stars are cut, which ribbons are left hanging).
  *
  * Text is measured with the Studio's own fonts (markSize), so call this after
  * the fonts have loaded and setFontRoot has pointed at them.
  */
 
 export type Answers = {
-  /** Index of the tag picked, or skipped */
+  /** Index of the ribbon picked, or skipped */
   quiz?: number | 'skip';
   hot?: 'higher' | 'lower';
   /** Which of the two bookplates was picked */
@@ -185,25 +185,30 @@ function topAuthor({ t, stats }: Ctx) {
   return s;
 }
 
-/** The quiz's tags, the one picked and the right one; the right one is renamed so it carries into the genre slide. */
+/** How far a picked ribbon is tugged down, in design px. */
+const TUG = 120;
+
+/**
+ * The quiz's ribbons. Once answered, the picked one is tugged down and the right one stays;
+ * the rest are drawn back up. The right one is renamed so it carries into the genre slide.
+ */
 function quiz({ t, facts }: Ctx) {
   const base = copy(t('gw26-quiz'));
   const choices = facts.quiz!;
-  choices.forEach((c, i) => wrap(base, `g26-quiz-label-${i}`, c.label, 200, 3));
+  // A ribbon is 180 wide; its label sits inside the notch-free part
+  choices.forEach((c, i) => wrap(base, `g26-quiz-label-${i}`, c.label, 150, 3));
   const right = choices.findIndex((c) => c.kind === 'top');
   return {
     base,
     right,
     answered(answer: number | 'skip') {
-      const keep = ['g26-quiz-ground', 'g26-quiz-note', `g26-quiz-string-${right}`, `g26-quiz-tag-${right}`];
-      if (answer !== 'skip') keep.push(`g26-quiz-string-${answer}`, `g26-quiz-tag-${answer}`);
+      const keep = ['g26-quiz-ground', 'g26-quiz-note', `g26-quiz-ribbon-${right}`];
+      if (answer !== 'skip') keep.push(`g26-quiz-ribbon-${answer}`);
       const s = settle(base, 'gw26-quiz-answered', keep);
       setText(s, 'g26-quiz-question', quizResponse(answer === 'skip' ? 'skip' : choices[answer].kind));
-      // The answer's tag and string carry on to the next slide, where it's shown up close
-      const tag = sheetIn(s, `g26-quiz-tag-${right}`)!;
-      tag.name = 'Tag top';
-      const string = sheetIn(s, `g26-quiz-string-${right}`);
-      if (string) string.name = 'String top';
+      if (answer !== 'skip') sheetIn(s, `g26-quiz-ribbon-${answer}`)!.y += TUG;
+      // The answer's ribbon carries on to the next slide, where it's hung up close
+      sheetIn(s, `g26-quiz-ribbon-${right}`)!.name = 'Ribbon top';
       return s;
     },
   };
@@ -212,20 +217,15 @@ function quiz({ t, facts }: Ctx) {
 function genre({ t, facts, stats }: Ctx, fromQuiz: { color: string } | null) {
   const s = copy(t('gw26-genre'));
   const top = facts.top!;
-  wrap(s, 'g26-genre-name', top.name, 400, 2);
+  wrap(s, 'g26-genre-name', top.name, 300, 3);
   setText(s, 'g26-genre-share', `took up ${facts.share}% of your year.`);
   setText(s, 'g26-genre-line', facts.genreLine);
   setText(s, 'g26-genre-rows', genreRows(stats));
-  const tag = sheetIn(s, 'g26-genre-tag')!;
-  const string = sheetIn(s, 'g26-genre-string');
-  if (fromQuiz) {
-    // Same paper as the tag that was the answer, carried in from the quiz
-    tag.color = fromQuiz.color;
-    if (string) string.motion = { ...string.motion, enter: 'stay' };
-  } else {
-    // Nothing to carry: hang it in from the top instead of appearing in place
-    tag.motion = { ...tag.motion, enter: 'top' };
-  }
+  const ribbon = sheetIn(s, 'g26-genre-ribbon')!;
+  // Same paper as the ribbon that was the answer, carried in from the quiz;
+  // with nothing to carry it's let down from the top instead of appearing in place
+  if (fromQuiz) ribbon.color = fromQuiz.color;
+  else ribbon.motion = { ...ribbon.motion, enter: 'top' };
   return s;
 }
 
@@ -322,13 +322,15 @@ function bookOfTheYear({ t, stats }: Ctx) {
 }
 
 function titleCard({ t, facts }: Ctx) {
-  const base = t('gw26-title');
-  const open = copy(t('gw26-title-open'));
-  // Archetypes carry their own article: "you are The Villain"
-  setText(open, 'g26-title-you', 'you are');
-  wrap(open, 'g26-title-name', facts.title, 700, 3);
-  wrap(open, 'g26-title-why', facts.why, 700, 2);
-  return { base, open };
+  // The card is on both steps, closed doors over it first, so it's filled in on both
+  const fill = (s: Screen) => {
+    // Archetypes carry their own article: "you are The Villain"
+    setText(s, 'g26-title-you', 'you are');
+    wrap(s, 'g26-title-name', facts.title, 700, 3);
+    wrap(s, 'g26-title-why', facts.why, 700, 2);
+    return s;
+  };
+  return { base: fill(copy(t('gw26-title'))), open: fill(copy(t('gw26-title-open'))) };
 }
 
 function summary({ t, facts, stats }: Ctx, winner: WrappedBook | null, forImage = false) {
@@ -376,7 +378,7 @@ export function beatsFor(stats: WrappedStats, templates: Screen[]) {
     const q = quiz(ctx);
     const answered = new Map<number | 'skip', Screen>();
     const after = (a: number | 'skip') => answered.get(a) ?? answered.set(a, q.answered(a)).get(a)!;
-    carried = { color: sheetIn(q.base, `g26-quiz-tag-${q.right}`)!.color };
+    carried = { color: sheetIn(q.base, `g26-quiz-ribbon-${q.right}`)!.color };
     beats.push({
       id: 'quiz',
       wait: 'quiz',
