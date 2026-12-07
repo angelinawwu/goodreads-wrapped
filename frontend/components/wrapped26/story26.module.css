@@ -1,0 +1,203 @@
+.root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #141210;
+  color: #f4efe4;
+  font-family: var(--font-mono-plex), ui-monospace, monospace;
+}
+
+.area {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The story's frame: the whole window on a phone, a phone of the design's shape anywhere wider */
+.frame {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #1f1d1b;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 30px 80px rgba(0, 0, 0, 0.5);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.frame[data-fill='true'] {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Progress: one thread per slide, filling at a steady pace while it plays */
+.threads {
+  position: absolute;
+  z-index: 3;
+  top: max(10px, env(safe-area-inset-top));
+  left: 12px;
+  right: 12px;
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+}
+.threads span {
+  position: relative;
+  flex: 1;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(244, 239, 228, 0.24);
+  overflow: hidden;
+}
+.threads i {
+  position: absolute;
+  inset: 0;
+  background: rgba(244, 239, 228, 0.9);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.threads i[data-state='done'] {
+  transform: scaleX(1);
+}
+/* A question waits for its answer: half a thread, holding */
+.threads i[data-state='wait'] {
+  transform: scaleX(0.5);
+}
+.threads i[data-state='on'] {
+  animation: thread var(--dur) linear forwards;
+}
+.threads i[data-paused] {
+  animation-play-state: paused;
+}
+@keyframes thread {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Clear buttons over the paper they stand for; the table is in design px, so outlines are drawn large */
+.hit {
+  position: absolute;
+  z-index: 2;
+  padding: 0;
+  border: 0;
+  border-radius: 28px;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.hit:focus-visible {
+  outline: 8px solid rgba(244, 239, 228, 0.85);
+  outline-offset: 6px;
+}
+.sealHit {
+  border-radius: 50%;
+  touch-action: none;
+}
+
+/* The ring that fills while the seal is held */
+.ring {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  transform: rotate(-90deg);
+}
+.ringTrack {
+  fill: none;
+  stroke: rgba(244, 239, 228, 0.18);
+  stroke-width: 6;
+}
+.ringFill {
+  fill: none;
+  stroke: #f4efe4;
+  stroke-width: 6;
+  stroke-linecap: round;
+  /* Let go early: it runs back quickly */
+  transition: stroke-dashoffset 200ms var(--ease-out);
+}
+.ringFill[data-down] {
+  transition: stroke-dashoffset var(--hold) linear;
+}
+
+.actions {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.action {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: #f4efe4;
+  color: #2c1f16;
+  font: 500 13px/1 var(--font-mono-plex), ui-monospace, monospace;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: transform 150ms var(--ease-out);
+}
+.action[data-quiet] {
+  background: rgba(244, 239, 228, 0.14);
+  color: #f4efe4;
+}
+.action:active {
+  transform: scale(0.97);
+}
+.action:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.action:focus-visible {
+  outline: 2px solid #f4efe4;
+  outline-offset: 3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .action {
+    transition:
+      transform 150ms var(--ease-out),
+      background-color 200ms ease;
+  }
+  .action:hover {
+    background: #fffaf0;
+  }
+  .action[data-quiet]:hover {
+    background: rgba(244, 239, 228, 0.22);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .action:active {
+    transform: none;
+  }
+}
+
+/* The summary at full story size, photographed for the saved image */
+.image {
+  position: fixed;
+  left: -12000px;
+  top: 0;
+  width: 1080px;
+  height: 1920px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.imageInner {
+  position: relative;
+  width: 1080px;
+  height: 1920px;
+  overflow: hidden;
+}
