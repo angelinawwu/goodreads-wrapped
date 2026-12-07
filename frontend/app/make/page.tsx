@@ -6,21 +6,21 @@ import { MotionConfig } from 'framer-motion';
 import { track } from '@vercel/analytics';
 import Shelf from '@/components/Shelf';
 import About from '@/components/About';
-import { ExportFormatError, parseLibrary, readingYears } from '@/lib/wrapped/csv';
+import { ExportFormatError, parseLibrary } from '@/lib/wrapped/csv';
 import { buildWrapped } from '@/lib/wrapped/process';
-import { ProfileError, fetchLibrary, parseProfileInput, resolveUserId } from '@/lib/wrapped/piratereads';
+import { ProfileError, countToRead, fetchLibrary, parseProfileInput, resolveUserId } from '@/lib/wrapped/piratereads';
 import { SAMPLE_BOOKS } from '@/lib/wrapped/sample';
 import { saveStats } from '@/lib/wrapped/store';
 import type { LibraryBook, WrappedBook } from '@/lib/wrapped/types';
 
 const EXPORT_URL = 'https://www.goodreads.com/review/import';
 const PROFILE_URL = 'https://www.goodreads.com/user/show';
-const THIS_YEAR = new Date().getFullYear();
+/** This is Goodreads Wrapped 2026: every story is that year's, whatever else the library holds. */
+const YEAR = 2026;
 
 type Phase =
   | { name: 'idle'; error?: string }
   | { name: 'fetching'; count: number }
-  | { name: 'pick'; library: LibraryBook[]; years: { year: number; count: number }[] }
   | { name: 'building'; year: number; books: WrappedBook[]; shown: Set<string>; current?: string };
 
 export default function Home() {
@@ -32,7 +32,7 @@ export default function Home() {
   const dragDepth = useRef(0);
 
   const build = useCallback(
-    async (library: LibraryBook[], year: number) => {
+    async (library: LibraryBook[], year: number, toRead?: Promise<number | null>) => {
       const books = library
         .filter((b) => b.shelf === 'read' && b.dateRead?.startsWith(String(year)))
         .sort((a, b) => a.dateRead!.localeCompare(b.dateRead!))
@@ -41,7 +41,10 @@ export default function Home() {
       track('Built Wrapped', { year, books: books.length });
 
       const started = performance.now();
-      const stats = await buildWrapped(library, year, (book) => {
+      const stats = await buildWrapped(
+        library,
+        year,
+        (book) => {
         setPhase((p) =>
           p.name === 'building'
             ? {
@@ -52,7 +55,9 @@ export default function Home() {
               }
             : p
         );
-      });
+        },
+        toRead
+      );
 
       // Even when every lookup is cached, let the last spines land before moving on
       const minimum = Math.min(2200, 900 + books.length * 40);
@@ -66,17 +71,13 @@ export default function Home() {
   );
 
   const start = useCallback(
-    (library: LibraryBook[], emptyError: string) => {
-      const years = readingYears(library);
-      if (years.length === 0) {
+    (library: LibraryBook[], emptyError: string, toRead?: Promise<number | null>) => {
+      const finished = library.some((b) => b.shelf === 'read' && b.dateRead?.startsWith(String(YEAR)));
+      if (!finished) {
         setPhase({ name: 'idle', error: emptyError });
         return;
       }
-      if (years.length === 1) {
-        build(library, years[0].year);
-        return;
-      }
-      setPhase({ name: 'pick', library, years });
+      build(library, YEAR, toRead);
     },
     [build]
   );
@@ -99,7 +100,9 @@ export default function Home() {
           library,
           library.length === 0
             ? "That profile's shelves came back empty. Make sure your profile is public, then try again."
-            : "None of your read books have a date on them yet. Rate or review what you've finished on Goodreads, then try again."
+            : `Nothing on your read shelf is dated ${YEAR} yet. Rate or review what you've finished this year on Goodreads, then try again.`,
+          // Counted while covers are looked up; the pile slides wait for it
+          countToRead(userId)
         );
       } catch (error) {
         setPhase({
@@ -116,7 +119,7 @@ export default function Home() {
       try {
         start(
           parseLibrary(await file.text()),
-          'None of your books have a "date read" yet. Add read dates on Goodreads, export again, and try once more.'
+          `None of your books have a ${YEAR} "date read" yet. Add read dates on Goodreads, export again, and try once more.`
         );
       } catch (error) {
         setPhase({
@@ -226,9 +229,7 @@ export default function Home() {
           <div className="dropzone mt-8" data-dragging={dragging || undefined} data-phase={phase.name}>
             {/* Each phase's content rises in, so the swap reads as a step forward rather than a jump */}
             <div key={phase.name} className="rise w-full" style={{ '--delay': '0ms' } as React.CSSProperties}>
-              {phase.name === 'pick' ? (
-                <YearPicker years={phase.years} onPick={(year) => build(phase.library, year)} />
-              ) : building ? (
+              {building ? (
                 <p className="text-[1.3125rem] font-bold leading-tight">
                   Looking up covers and genres for your {phase.year} books.
                 </p>
@@ -320,29 +321,5 @@ export default function Home() {
         </section>
       </div>
     </main>
-  );
-}
-
-function YearPicker({ years, onPick }: { years: { year: number; count: number }[]; onPick: (year: number) => void }) {
-  return (
-    <div>
-      <p className="text-[1.3125rem] font-bold leading-tight">Which year?</p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        {years.slice(0, 6).map(({ year, count }) => (
-          <button
-            key={year}
-            type="button"
-            onClick={() => onPick(year)}
-            className="year-chip press"
-            data-current={year === THIS_YEAR || undefined}
-          >
-            <span className="text-[1.5rem] font-extrabold leading-none tracking-[-0.03em]">{year}</span>
-            <span className="text-[0.8125rem]">
-              {count} {count === 1 ? 'book' : 'books'}
-            </span>
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
