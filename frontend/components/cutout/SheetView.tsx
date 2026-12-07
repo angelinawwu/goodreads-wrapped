@@ -198,12 +198,17 @@ function shadowFor(s: Sheet) {
   const near = (0.6 + t * 2) * lift;
   const far = (3 + t * 16) * lift;
   const alpha = (v: number) => Math.min(1, v * a).toFixed(3);
+  // Hard-edged, like cut card under a single light: the blur stays fixed however far the shadow falls.
+  // Matches `shadow/blur` in the Figma file; softness still widens it for a sheet set by hand.
+  const blur = SHADOW_BLUR * soft;
   return [
-    // Blur outpaces offset so heavy stock still meets the table with a soft edge
-    `drop-shadow(${near * 0.4}px ${near}px ${near * 1.6 * soft}px rgba(20,14,10,${alpha(0.22 + t * 0.16)}))`,
-    `drop-shadow(${far * 0.35}px ${far}px ${far * 1.6 * soft}px rgba(20,14,10,${alpha(0.1 + t * 0.16)}))`,
+    `drop-shadow(${near * 0.4}px ${near}px ${blur}px rgba(20,14,10,${alpha(0.22 + t * 0.16)}))`,
+    `drop-shadow(${far * 0.35}px ${far}px ${blur}px rgba(20,14,10,${alpha(0.1 + t * 0.16)}))`,
   ].join(' ');
 }
+
+/** The blur of every sheet's drop shadow, in px: the `shadow/blur` variable in Figma. */
+const SHADOW_BLUR = 1.75;
 
 /** Position-only changes skip the art entirely: dragging a sheet just rewrites one transform. */
 const sameArt = (a: { sheet: Sheet; custom: CustomShape[] }, b: { sheet: Sheet; custom: CustomShape[] }) => {

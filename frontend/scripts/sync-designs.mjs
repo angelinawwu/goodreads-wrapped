@@ -3,7 +3,8 @@
  * Keeps the app in step with what's saved in Cutout Studio.
  *
  *   node scripts/sync-designs.mjs           Mirror the Home screen out of designs/cutout-studio.json
- *                                           into designs/home.json, which the home page imports.
+ *                                           into designs/home.json, which the home page imports, and
+ *                                           the 2026 take into designs/story-2026.json, which /wrapped plays.
  *   node scripts/sync-designs.mjs --commit  Also commit any changed design files, on their own,
  *                                           as "Save the latest Cutout Studio designs".
  *
@@ -16,11 +17,12 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { homeJson } from '../lib/home-design.mjs';
+import { homeJson, storyJson } from '../lib/home-design.mjs';
 
 const FRONTEND = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STUDIO = path.join(FRONTEND, 'designs', 'cutout-studio.json');
 const HOME = path.join(FRONTEND, 'designs', 'home.json');
+const STORY = path.join(FRONTEND, 'designs', 'story-2026.json');
 const LIBRARY = path.join(FRONTEND, 'public', 'cutout', 'library.json');
 const MESSAGE = 'Save the latest Cutout Studio designs';
 // Set on the commit this script makes, so the post-commit hook doesn't run it again
@@ -52,6 +54,25 @@ function mirrorHome() {
   log('updated designs/home.json from the Studio');
 }
 
+/** Writes the Studio's 2026 take, and the shapes it cuts, to story-2026.json (the same file /api/cutout writes). */
+function mirrorStory() {
+  let doc;
+  let library = [];
+  try {
+    doc = JSON.parse(readFileSync(STUDIO, 'utf8'));
+    library = JSON.parse(readFileSync(LIBRARY, 'utf8'));
+  } catch (err) {
+    log(`story skipped: ${err.message}`);
+    return;
+  }
+  const text = storyJson(doc, library);
+  if (!text) return;
+  const current = existsSync(STORY) ? readFileSync(STORY, 'utf8') : '';
+  if (text === current) return;
+  writeFileSync(STORY, text);
+  log('updated designs/story-2026.json from the Studio');
+}
+
 /** Runs git from `cwd` (the repo root, once known), returning its output. */
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
@@ -74,7 +95,7 @@ function commitDesigns() {
     return; // Detached HEAD
   }
 
-  const files = [STUDIO, HOME].map((f) => path.relative(root, f));
+  const files = [STUDIO, HOME, STORY].map((f) => path.relative(root, f));
   const changed = git(root, 'status', '--porcelain', '--', ...files)
     .split('\n')
     .filter(Boolean)
@@ -96,6 +117,7 @@ function commitDesigns() {
 
 try {
   mirrorHome();
+  mirrorStory();
   if (process.argv.includes('--commit')) commitDesigns();
 } catch (err) {
   log(`skipped: ${err.message}`);

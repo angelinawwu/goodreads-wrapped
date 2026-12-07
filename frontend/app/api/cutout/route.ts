@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { homeJson } from '@/lib/home-design.mjs';
+import { homeJson, storyJson } from '@/lib/home-design.mjs';
 
 /**
  * Persists Cutout Studio documents into the repo (designs/cutout-studio.json)
@@ -18,6 +18,8 @@ const FILE = path.join(process.cwd(), 'designs', 'cutout-studio.json');
 // The home page's template, edited as the "Home" screen (id "home") and mirrored out on save
 const HOME = path.join(process.cwd(), 'designs', 'home.json');
 const LIBRARY = path.join(process.cwd(), 'public', 'cutout', 'library.json');
+// The Wrapped story's screens (the 2026 take), mirrored out on save like Home
+const STORY = path.join(process.cwd(), 'designs', 'story-2026.json');
 const writable = process.env.NODE_ENV === 'development';
 
 /** The savedAt of the file as it sits on disk, or 0 when there's no file yet. */
@@ -68,11 +70,11 @@ async function save(req: Request) {
   await writeFile(tmp, JSON.stringify(body, null, 2) + '\n');
   await rename(tmp, FILE);
   const home = (body.screens as { id: string; sheets?: unknown[] }[]).find((s) => s.id === 'home');
-  if (home) {
-    // Carry the shapes Home cuts (imported SVGs and library frames) so the site can draw them without the whole library
-    const library = JSON.parse(await readFile(LIBRARY, 'utf8').catch(() => '[]'));
-    await writeFile(HOME, homeJson(home, (body.customShapes as { id: string }[]) ?? [], library));
-  }
+  // Carry the shapes Home and the story cut (imported SVGs and library frames) so the site can draw them without the whole library
+  const library = JSON.parse(await readFile(LIBRARY, 'utf8').catch(() => '[]'));
+  if (home) await writeFile(HOME, homeJson(home, (body.customShapes as { id: string }[]) ?? [], library));
+  const story = storyJson(body, library);
+  if (story) await writeFile(STORY, story);
   return Response.json({ ok: true, savedAt: body.savedAt, file: path.relative(process.cwd(), FILE) });
 }
 

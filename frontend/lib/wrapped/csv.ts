@@ -89,7 +89,7 @@ export function reviewToText(html: string): string {
 }
 
 /** "The Last Graduate (The Scholomance, #2)" → title + series */
-function splitTitle(title: string): { shortTitle: string; series?: string } {
+export function splitTitle(title: string): { shortTitle: string; series?: string } {
   const seriesMatch = title.match(/^(.*?)\s*\(([^()]*#[\d.]+[^()]*)\)\s*$/);
   const base = seriesMatch ? seriesMatch[1] : title;
   const series = seriesMatch ? seriesMatch[2].replace(/,?\s*#[\d.]+.*$/, '').trim() : undefined;
@@ -121,6 +121,7 @@ export function parseLibrary(text: string): LibraryBook[] {
     isbn: col('ISBN'),
     isbn13: col('ISBN13'),
     rating: col('My Rating'),
+    avgRating: col('Average Rating'),
     pages: col('Number of Pages'),
     year: col('Year Published'),
     originalYear: col('Original Publication Year'),
@@ -143,6 +144,7 @@ export function parseLibrary(text: string): LibraryBook[] {
       author: get(row, idx.author) || 'Unknown author',
       isbn: cleanIsbn(get(row, idx.isbn13)) ?? cleanIsbn(get(row, idx.isbn)),
       rating: toNumber(get(row, idx.rating)),
+      avgRating: toNumber(get(row, idx.avgRating)) ?? undefined,
       pages: toNumber(get(row, idx.pages)),
       pubYear: toNumber(get(row, idx.originalYear)) ?? toNumber(get(row, idx.year)),
       dateRead: cleanDate(get(row, idx.dateRead)),

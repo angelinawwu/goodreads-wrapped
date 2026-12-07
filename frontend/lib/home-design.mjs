@@ -29,3 +29,26 @@ export function homeJson(home, customShapes, library) {
   if (lib.length) out.libraryShapes = lib;
   return JSON.stringify(out, null, 2) + '\n';
 }
+
+/** The take of the story the Wrapped site plays. */
+export const STORY_TAKE = '2026';
+
+/**
+ * Builds designs/story-2026.json: every screen of the Studio's 2026 take, in list order,
+ * with the shapes they cut, the same way homeJson carries Home's.
+ *
+ * @param {{ screens?: { story?: { take?: string }, sheets?: unknown[] }[], customShapes?: { id: string }[] }} doc
+ * @param {{ id: string }[]} library The parsed library.json
+ * @returns {string | null} The file's text, or null when the Studio has no 2026 take
+ */
+export function storyJson(doc, library) {
+  const screens = (doc.screens ?? []).filter((s) => s?.story?.take === STORY_TAKE);
+  if (!screens.length) return null;
+  const ids = new Set(screens.flatMap((s) => [...shapeIds(s)]));
+  const out = { screens };
+  const custom = (doc.customShapes ?? []).filter((c) => ids.has(c.id));
+  const lib = library.filter((s) => ids.has(s.id));
+  if (custom.length) out.customShapes = custom;
+  if (lib.length) out.libraryShapes = lib;
+  return JSON.stringify(out, null, 2) + '\n';
+}

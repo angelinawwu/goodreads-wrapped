@@ -61,7 +61,7 @@ type DeviceId = keyof typeof DEVICES;
  * The table a frame of w × h CSS px gets, in design px: a portrait frame is
  * 1080 across, the width the screens are drawn at; a landscape one is 1080 tall.
  */
-function tableFor(w: number, h: number) {
+export function tableFor(w: number, h: number) {
   return w <= h ? { W: 1080, H: Math.round((1080 * h) / w) } : { W: Math.round((1080 * w) / h), H: 1080 };
 }
 
@@ -82,7 +82,7 @@ function useBox<T extends HTMLElement>() {
 }
 const SLIDE_SECONDS = 7;
 
-type Step = { screen: Screen; from: Screen | null; dir: 1 | -1; n: number };
+export type Step = { screen: Screen; from: Screen | null; dir: 1 | -1; n: number };
 
 export default function Player() {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -351,8 +351,27 @@ function Frame({ step, doc, device = 'fill', still, children }: { step: Step | n
   );
 }
 
-/** One screen on the table, laid out for it, with the one before it on its way out. */
-function Stage({ step, doc, still, w, h, viewport }: { step: Step; doc: Doc; still?: boolean; w: number; h: number; viewport: number }) {
+/**
+ * One screen on the table, laid out for it, with the one before it on its way out.
+ * `overlay` draws live controls over the laid-out screen, in the table's own design px.
+ */
+export function Stage({
+  step,
+  doc,
+  still,
+  w,
+  h,
+  viewport,
+  overlay,
+}: {
+  step: Step;
+  doc: Pick<Doc, 'customShapes'>;
+  still?: boolean;
+  w: number;
+  h: number;
+  viewport: number;
+  overlay?: (screen: Screen) => React.ReactNode;
+}) {
   const { dir } = step;
   const { W, H } = tableFor(w, h);
   const zoom = w / W;
@@ -421,6 +440,7 @@ function Stage({ step, doc, still, w, h, viewport }: { step: Step; doc: Doc; sti
           .map((x) => (
             <Piece key={`${step.n}-${x.s.id}`} sheet={x.s} layer={x.i} custom={custom} initial={x.initial} delay={x.delay} carried={x.moves} still={still} />
           ))}
+        {overlay?.(screen)}
       </div>
     </MotionConfig>
   );

@@ -8,8 +8,8 @@ import type { BookDetails, LibraryBook } from './types';
  */
 
 const SEARCH_URL = 'https://openlibrary.org/search.json';
-const FIELDS = 'key,subject,cover_i,ratings_average,ratings_count,author_key';
-const CACHE_KEY = 'gw-ol-cache-v1';
+const FIELDS = 'key,subject,cover_i,ratings_average,ratings_count,author_key,number_of_pages_median,first_publish_year';
+const CACHE_KEY = 'gw-ol-cache-v2';
 const CONCURRENCY = 4;
 const TIMEOUT_MS = 10000;
 
@@ -19,6 +19,8 @@ interface SearchDoc {
   ratings_average?: number;
   ratings_count?: number;
   author_key?: string[];
+  number_of_pages_median?: number;
+  first_publish_year?: number;
 }
 
 export const coverUrl = (id: number, size: 'M' | 'L' = 'L') =>
@@ -79,6 +81,8 @@ async function lookup(book: LibraryBook): Promise<BookDetails> {
     communityRating: rated?.ratings_average,
     communityRatings: rated?.ratings_count,
     authorKey: byIsbn?.author_key?.[0] ?? byTitle?.author_key?.[0],
+    pageCount: byIsbn?.number_of_pages_median ?? byTitle?.number_of_pages_median,
+    firstPublished: byTitle?.first_publish_year ?? byIsbn?.first_publish_year,
   };
 }
 

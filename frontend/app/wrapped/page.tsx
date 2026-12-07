@@ -2,7 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
-import StoryViewer from '@/components/story/StoryViewer';
+import Story26 from '@/components/wrapped26/Story26';
 import { loadStats } from '@/lib/wrapped/store';
 
 const subscribe = () => () => {};
@@ -17,5 +17,5 @@ export default function WrappedPage() {
     if (!loadStats()) router.replace('/make');
   }, [router]);
 
-  return stats ? <StoryViewer stats={stats} /> : <div className="min-h-dvh bg-paper" />;
+  return stats ? <Story26 stats={stats} /> : <div className="min-h-dvh bg-[#141210]" />;
 }
