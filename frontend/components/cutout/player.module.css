@@ -59,7 +59,8 @@
 }
 
 .piece,
-.idle {
+.idle,
+.pose {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -142,6 +143,10 @@
 @media (prefers-reduced-motion: reduce) {
   .idle {
     animation: none !important;
+  }
+  /* A live pose is movement too: hold still, the control still works */
+  .pose {
+    transform: none !important;
   }
 }
 
