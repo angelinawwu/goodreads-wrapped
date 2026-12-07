@@ -48375,7 +48375,7 @@
             {
               "mode": "print",
               "x": 0,
-              "y": 380,
+              "y": 310,
               "rotation": 0,
               "hidden": false,
               "shape": "circle",
@@ -48400,7 +48400,7 @@
             {
               "mode": "print",
               "x": 0,
-              "y": 500,
+              "y": 420,
               "rotation": 0,
               "hidden": false,
               "shape": "circle",
@@ -48489,7 +48489,7 @@
           "x": 540,
           "y": 1660,
           "w": 760,
-          "h": 360,
+          "h": 320,
           "rotation": 1.5,
           "color": "#efe5cf",
           "texture": "fine",
@@ -54122,7 +54122,7 @@
           "id": "g26-start-plum",
           "name": "Plum laid",
           "x": 590,
-          "y": 640,
+          "y": 590,
           "w": 900,
           "h": 1000,
           "rotation": -3,
@@ -54178,7 +54178,7 @@
           "id": "g26-start-card",
           "name": "Title card",
           "x": 520,
-          "y": 820,
+          "y": 770,
           "w": 860,
           "h": 900,
           "rotation": 2,
@@ -54310,9 +54310,9 @@
           "id": "g26-start-slip",
           "name": "Slip",
           "x": 540,
-          "y": 1520,
+          "y": 1440,
           "w": 920,
-          "h": 380,
+          "h": 440,
           "rotation": -1,
           "color": "#efe5cf",
           "texture": "fine",
@@ -54334,7 +54334,7 @@
             {
               "mode": "print",
               "x": 0,
-              "y": -120,
+              "y": -150,
               "rotation": 0,
               "hidden": false,
               "shape": "circle",
@@ -54596,7 +54596,7 @@
       "oy": 0
     }
   ],
-  "savedAt": 1796628603107,
+  "savedAt": 1796628873431,
   "starred": [],
   "clippings": []
 }
