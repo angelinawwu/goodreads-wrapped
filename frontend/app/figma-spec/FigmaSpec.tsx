@@ -1,11 +1,12 @@
 'use client';
 // Exports Cutout Studio geometry for the Figma rebuild (scripts/figma/tools/spec.js reads window.__spec).
-// ?screens=id,id picks screens; ?adapt=W,H,viewport lays them out again the way the player does for a device.
+// ?screens=id,id picks screens; ?outside adds Bindery, Herbarium and Commonplace; ?adapt=W,H,viewport lays them out again the way the player does for a device.
 import { useLayoutEffect, useRef } from 'react';
 import { adaptScreen } from '@/components/cutout/adapt';
 import { fontCss, fontVariables } from '@/components/cutout/fonts';
 import { baselineShift, markShape, markSize, setFontRoot, sheetOutline } from '@/components/cutout/geometry';
 import { normalizeDoc, type Doc } from '@/components/cutout/model';
+import { withOutside } from '@/components/cutout/outside';
 import { loadLibrary } from '@/components/cutout/shapes';
 import { lineRuns } from '@/components/cutout/spans';
 import { textureUrl } from '@/components/cutout/textures';
@@ -25,8 +26,9 @@ export default function FigmaSpec() {
       );
       await document.fonts.ready;
       setFontRoot(ref.current);
-      const doc = normalizeDoc(d as Doc);
       const params = new URLSearchParams(location.search);
+      // ?outside adds the systems kept outside the document (archive, Commonplace)
+      const doc = params.has('outside') ? await withOutside(normalizeDoc(d as Doc)) : normalizeDoc(d as Doc);
       const want = params.get('screens');
       const picked = want ? doc.screens.filter((s) => want.split(',').includes(s.id)) : doc.screens;
       const ad = params.get('adapt')?.split(',').map(Number);

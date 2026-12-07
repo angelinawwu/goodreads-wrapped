@@ -16,8 +16,21 @@ How Cutout Studio screens get rebuilt in Figma, how the Figma design system maps
 | --- | --- |
 | y 400 | The user's own screens (the end of the Studio's layer list), then **Story view** (the player chrome and the Hook · Nouveau phone slide). |
 | y 2600 / 4720 / 6840 | The 72 Goodreads Wrapped takes. Rows are Nouveau / Cloth / Folio; there are 24 slide columns. |
+| y 8960 | **Commonplace**, the 9 pages drawn in code (`components/commonplace/screens.ts`), each under its beat's column. Persona has no column, so it sits in a 25th. |
+| y 11080 / 13200 | **Herbarium** and **Bindery**, the retired drafts in `designs/archive.json`, 24 columns each. |
+
+Columns are beats in story order, 1200 apart starting at x 40, so every system's take of a beat lines up vertically. The Library's "Mine" system is the user's own screens on the y 400 row.
 
 Each screen is a frame named exactly as in the Studio.
+
+### The shape library
+
+The **Cutout Shapes** section (x 37000, y 9500, to the right of the older raster ornament grids) holds all 193 shapes from the Studio's shape picker as components. They're vectors, not images, and named `Category/Label` so the Assets panel groups them: Basic (21), Frames by source sheet (Set 1–7, 84 in all), Fleurons, Centered, Sides, Corners and Doilies (38).
+
+- Each category is a frame with a title, a source note and a wrapping grid of captioned cells.
+- Every path is a `· solid` vector with its fill bound to `ink/Charcoal`. Constraints are Scale, so resizing an instance scales the shape.
+- The lace and linen doilies also have `· sheer n` vectors under the solid one, with the tone's opacity on the fill.
+- Each component's description gives its Studio id and viewBox, and for frames the stretch bands. In the Studio, frames lengthen along their straight rules; in Figma they only scale.
 
 ### Structure inside a screen
 
@@ -52,6 +65,8 @@ Two more rules:
 
 The names and hexes live in [`palette.js`](../frontend/scripts/figma/tools/palette.js). Add a colour there, not by hand in Figma, so the next rebuild keeps it.
 
+`gen-system.js` prints `unnamed #hex` for any colour the specs use that `palette.js` doesn't name: name it there first. `sys-rt.js` only binds variables that exist, it doesn't create them. So after adding colours, create the missing `paper/*` variables (and `ink/*` aliases of them) in the `Cutout` collection, copying the scopes of `paper/Vellum` and `ink/Charcoal`. Run `gen-system.js` over every spec, including the document's (`node spec.js <all doc ids> ../spec/doc.json`), so the tone tints stay the same averages the existing Edge styles were made from.
+
 ### Effect styles
 
 Thickness buckets are 0, 10, 20, 30, 40, 50, 65 and 85, in hundredths of `sheet.thickness`. The tone is the paper's luminance: Light ≥ 0.5, Mid ≥ 0.2, Dark below that.
@@ -84,6 +99,7 @@ You also need:
 1. **Export the spec.** Run `node spec.js <id,id,…> ../spec/x.json`.
    - Add `adapt=W,H,viewport` to lay screens out for a device, as the player does.
    - Screen ids come from `frontend/designs/cutout-studio.json`.
+   - **Systems outside the document** (Herbarium and Bindery from `designs/archive.json`, Commonplace from code): pass `outside` as the fourth argument, e.g. `node spec.js gw-hook-her,cp-cover ../spec/x.json outside`. Commonplace ids are `cp-` + the screen name slugged (`cp-cover`, `cp-books-read`, …), and their frames are named `<Page> · Commonplace`. `shoot.js` always adds `&outside`, so the player's still view finds them too. Both go through `components/cutout/outside.ts`.
 2. **Shoot the Studio.** Run `node shoot.js <id>[:w:h] …`. This writes `shots/studio-<id>.png`, the reference for every comparison.
 3. **Build the tree.** Run `node build.js ../spec/x.json <id> ../out`. It writes:
    - `<id>-tree.json`: nodes, fills and effects.
@@ -92,6 +108,8 @@ You also need:
 4. **Get upload URLs.** Call `upload_assets` with count = number of SVGs + number of calls. `batch.sh` prints the number it needs.
 5. **Upload and emit.** Run `./go.sh <id> <x> <y> <uuid…>`. It uploads the SVGs, emits the `use_figma` calls (`<id>-call*.js`, split at ~40 KB) and uploads each call as a loader SVG. It prints `LOADER <file> <nodeId>`.
    - For many screens: `./batch.sh <uuidfile> id:x:y …`, or `./gwq.sh` over a queue file.
+   - `upload_assets` hands out at most 60 URLs per call, so a screen with more SVGs than that never fits a batch. Use `./big.sh <uuidfile> id:x:y …` for those: it uploads a screen's SVGs across as many batches as it takes (its map persists between runs) and emits the loaders once all are in.
+   - `run-loader.js` can run several loaders in one `use_figma` call: loop over the ids and `await` each in order. Four or five small screens per call is fine.
 6. **Run the loaders.** Paste [`run-loader.js`](../frontend/scripts/figma/tools/run-loader.js) into `use_figma` with each loader's node id, in order (call0 creates the screen frame).
 7. **Apply the design system.**
    - Run `node gen-system.js ../spec/*.json` (this writes `sys/system.json`), then `node sys-call.js ../sys/apply.js <screenFrameId…>`.
@@ -103,9 +121,17 @@ You also need:
    - `python3 mont.py ../shots/cmp.png <id…>` puts Studio and Figma side by side. `python3 sbs.py studio.png figma.png out.png x0,y0,x1,y1` crops a detail; crop values are fractions.
    - Fix in the generator, not by hand, where you can.
 
+### Shape library
+
+1. `node tools/shapes.js` reads the basic shapes from `components/cutout/shapes.ts` (transpiled with TypeScript) and the rest from `public/cutout/library.json`. It writes about 23 loaders to `out/shapes/`.
+2. Get that many upload URLs, then upload each loader with `tools/loader.sh out/shapes/shapes-<n>.js <uuid>`.
+3. Run the loaders in order, several per `use_figma` call, with `run-loader.js`. Each one creates the section if needed, appends its shapes to their category grids, and restacks the categories.
+4. To rebuild, delete the section first; the loaders only add.
+
 ### Things that cost time to learn
 
 - **`use_figma` code is capped at 50 KB.** Anything larger goes through `loader.sh`: base64 inside an SVG `<text>`, uploaded, then decoded and run by `run-loader.js`. Loaders delete themselves.
+- **The upload endpoint turns away loader SVGs much over 200 KB** (226 KB went through, 470 KB didn't). `shapes.js` deflates its data and inflates it in Figma with fflate's UMD build, so a loader holds about 85 KB of compressed paths. Now and then an upload URL answers 404 and is spent anyway; ask for a fresh one.
 - **Binding a colour variable to a fill resets that fill's opacity to the variable's alpha (1).** Set the fills twice: bind, then put the opacities back. `sys-rt.js` does this.
   - If opacities ever get lost, run `gen-repair-all.js`, then `repair-rt.js`. It restores every solid opacity from the build trees.
 - **Effect styles can bind `radius` to a number variable.** That's how `shadow/blur` drives every hard shadow. Don't bind effect *colours*: a colour variable replaces the alpha too.
