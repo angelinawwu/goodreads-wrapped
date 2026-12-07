@@ -4,12 +4,14 @@
  *
  *   node scripts/story-2026.ts           Add any 2026 screen the Studio doesn't have yet
  *   node scripts/story-2026.ts --force   Rebuild every 2026 screen from this file (loses Studio edits to them)
+ *   node scripts/story-2026.ts --only gw26-quiz,gw26-genre
+ *                                        Rebuild just those screens; Studio edits to the others are kept
  *
  * Screens come from three places:
  * - Copies of the designer's own Studio screens (Books read, How tall, TBR pile), with
  *   their sheets and marks kept, and the changes made to them later in Figma applied.
  * - Screens drawn in the Figma file "2026 GW brand visualization" (Month, Ratings night
- *   sky, Quiz luggage tags, 5 star reads), rebuilt as Studio paper per docs/figma-handoff.md.
+ *   sky, Quiz ribbon bookmarks, 5 star reads), rebuilt as Studio paper per docs/figma-handoff.md.
  * - Slides with no design yet, drawn in the same hand: umber and plum boards, olive and
  *   wine card, vellum notes, Aktura numbers cut through to the sheet below, Newsreader
  *   lines in bone, Plex Mono labels and Playfair italic asides.
@@ -352,135 +354,123 @@ function topAuthor(): Screen {
 }
 
 /**
- * 8. Quiz, from the Figma "Quiz · Herbarium · luggage tags" frame: four tags on strings
- * under a vellum question, and a straw slip to skip.
+ * 8. Quiz, from the Figma "Quiz · Herbarium · luggage tags" frame (153:3261): four ribbon
+ * bookmarks hung from the top edge, each a genre pressed in gilt near its tail, under a vellum
+ * question. Tapping one tugs it down; the rest are drawn back up (see beats.ts). A straw slip skips.
  */
+const RIBBONS = [
+  { x: 161, h: 1274, color: C.plum, label: 'Literary\nfiction' },
+  { x: 414, h: 1462, color: C.wine400, label: 'Fantasy' },
+  { x: 666, h: 1274, color: C.indigo, label: 'Mystery' },
+  { x: 918, h: 1650, color: C.wine700, label: 'Tax law' },
+];
+
+/** How far a ribbon runs on above the top edge, so it still hangs from it when it's tugged down. */
+const TUCK = 200;
+
+/**
+ * A grosgrain bookmark ribbon hanging from the top edge, notched at its tail. `h` is how far
+ * it hangs into the page; it carries on TUCK past the top, out of sight.
+ */
+const ribbon = (id: string, name: string, x: number, w: number, h: number, color: string, patch: Partial<Sheet> = {}): Sheet =>
+  sheet(id, name, {
+    x,
+    y: (h - TUCK) / 2,
+    w,
+    h: h + TUCK,
+    color,
+    texture: 'linen',
+    grain: 0.8,
+    grainScale: 1.4,
+    thickness: 0.18,
+    outline: 'gw-bookmark',
+    ...patch,
+  });
+
+const gilt = (id: string, value: string, y: number, size: number): Mark =>
+  text(id, value, { mode: 'deboss', font: 'serif', weight: 400, italic: true, size, leading: 1.25, y, ink: C.gilt, inkOpacity: 1, depth: 0.32 });
+
 function quiz(): Screen {
-  const tags = [
-    { x: 160, y: 960, color: C.olive, label: 'Literary\nfiction' },
-    { x: 420, y: 1260, color: C.wine400, label: 'Fantasy' },
-    { x: 680, y: 1000, color: C.indigo400, label: 'Mystery' },
-    { x: 930, y: 1330, color: C.wine700, label: 'Tax law' },
-  ];
-  const pieces = tags.flatMap((t, i) => {
-    const top = t.y - 165;
-    const len = top + 30;
-    return [
-      sheet(`g26-quiz-string-${i}`, `String ${i + 1}`, {
-        x: t.x,
-        y: len / 2 - 10,
-        w: 3,
-        h: len,
-        color: C.brass,
-        texture: 'smooth',
-        thickness: 0.05,
-        shadow: 0.6,
-        motion: { enter: 'top', exit: 'top', delay: 0.1 + i * 0.06 },
-      }),
-      sheet(`g26-quiz-tag-${i}`, `Tag ${i + 1}`, {
-        x: t.x,
-        y: t.y,
-        w: 240,
-        h: 330,
-        color: t.color,
-        texture: 'fine',
-        grain: 0.7,
-        thickness: 0.3,
-        radius: 10,
-        motion: { enter: 'top', exit: 'bottom', delay: 0.12 + i * 0.06, idle: 'sway', amount: 0.3, period: 6 + i },
+  const ribbons = RIBBONS.map((r, i) =>
+    ribbon(`g26-quiz-ribbon-${i}`, `Ribbon ${i + 1}`, r.x, 180, r.h, r.color, {
+      motion: { enter: 'top', exit: 'top', delay: 0.06 * i, idle: 'sway', amount: 0.18, period: 7 + i },
+      marks: [gilt(`g26-quiz-label-${i}`, r.label, (r.h + TUCK) / 2 - 180, 44)],
+    }),
+  );
+  return screen(
+    'gw26-quiz',
+    'ribbon bookmarks',
+    'Quiz',
+    [
+      ground('g26-quiz-ground', C.umber, 'fiber'),
+      ...ribbons,
+      vellum('g26-quiz-note', 534, 420, 820, 400, -5, {
         marks: [
-          shape(`g26-quiz-eyelet-${i}`, 'circle', { mode: 'cut', y: -119, w: 30, h: 30 }),
-          shape(`g26-quiz-ring-${i}`, 'circle', { mode: 'print', y: -119, w: 52, h: 52, border: 9, ink: C.gilt, inkOpacity: 1 }),
-          text(`g26-quiz-label-${i}`, t.label, { mode: 'deboss', font: 'serif', weight: 400, italic: true, size: 50, leading: 1, y: 40, ink: C.gilt, inkOpacity: 1, depth: 0.3 }),
+          text('g26-quiz-question', 'Take a guess... what was your\ntop genre this year?', serif({ y: -40, ink: C.navy })),
+          shape('g26-quiz-key-a', 'keyhole', { mode: 'cut', x: 10, y: 175, w: 100, h: 110 }),
+          shape('g26-quiz-key-b', 'keyhole', { mode: 'cut', x: 265, y: 175, w: 100, h: 110 }),
         ],
       }),
-    ];
-  });
-  return screen('gw26-quiz', 'luggage tags', 'Quiz', [
-    ground('g26-quiz-ground', C.umber, 'fiber'),
-    ...pieces,
-    vellum('g26-quiz-note', 490, 340, 660, 320, -6.5, {
-      edge: 'deckle',
-      marks: [
-        text('g26-quiz-question', 'Take a guess... what was\nyour top genre this year?', serif({ y: -30, ink: C.navy })),
-        shape('g26-quiz-key-a', 'keyhole', { mode: 'cut', x: 60, y: 140, w: 110, h: 110 }),
-        shape('g26-quiz-key-b', 'keyhole', { mode: 'cut', x: 240, y: 140, w: 110, h: 110 }),
-      ],
-    }),
-    sheet('g26-quiz-skip', 'Skip', {
-      x: 540,
-      y: 1810,
-      w: 440,
-      h: 80,
-      rotation: 2,
-      color: C.straw,
-      texture: 'fiber',
-      thickness: 0.1,
-      edge: 'torn',
-      rough: 6,
-      fray: 0.6,
-      motion: { enter: 'bottom', exit: 'bottom', delay: 0.4 },
-      marks: [text('g26-quiz-skip-text', 'I’d rather not know.', label({ size: 26, tracking: 0.04 }))],
-    }),
-  ]);
+      // Clear of the bottom edge, so it's laid out in the middle rather than hung from the bottom too
+      sheet('g26-quiz-skip', 'Skip', {
+        x: 540,
+        y: 1780,
+        w: 440,
+        h: 80,
+        rotation: 2,
+        color: C.straw,
+        texture: 'fiber',
+        thickness: 0.1,
+        edge: 'torn',
+        rough: 6,
+        fray: 0.6,
+        motion: { enter: 'bottom', exit: 'bottom', delay: 0.4 },
+        marks: [text('g26-quiz-skip-text', 'I’d rather not know.', label({ size: 26, tracking: 0.04 }))],
+      }),
+    ],
+    // The ribbons stay hung from the top on any phone
+    { reflow: { hang: true } },
+  );
 }
 
-/** 9. Genre reveal. No design yet: the right tag from the quiz, hung large on indigo. */
+/** 9. Genre reveal: the right ribbon from the quiz, carried over and hung wide on indigo. */
 function genre(): Screen {
-  return screen('gw26-genre', 'the tag up close', 'Genre', [
-    ground('g26-genre-ground', C.indigo, 'linen', {
-      grain: 0.85,
-      grainScale: 2.4,
-      marks: [
-        text('g26-genre-share', 'took up 42% of your year.', serif({ y: 150 })),
-        text('g26-genre-line', 'A clear favorite. Others were invited.', aside({ y: 250, size: 44 })),
-      ],
-    }),
-    sheet('g26-genre-string', 'String top', {
-      x: 540,
-      y: 150,
-      w: 3,
-      h: 320,
-      color: C.brass,
-      texture: 'smooth',
-      thickness: 0.05,
-      shadow: 0.6,
-      motion: { enter: 'top', exit: 'top' },
-    }),
-    sheet('g26-genre-tag', 'Tag top', {
-      x: 540,
-      y: 640,
-      w: 480,
-      h: 660,
-      rotation: -2,
-      color: C.wine400,
-      texture: 'fine',
-      grain: 0.7,
-      thickness: 0.4,
-      radius: 14,
-      motion: { enter: 'stay', exit: 'top', idle: 'sway', amount: 0.2, period: 8 },
-      marks: [
-        shape('g26-genre-eyelet', 'circle', { mode: 'cut', y: -238, w: 56, h: 56 }),
-        shape('g26-genre-ring', 'circle', { mode: 'print', y: -238, w: 100, h: 100, border: 16, ink: C.gilt, inkOpacity: 1 }),
-        text('g26-genre-name', 'Fantasy', { mode: 'deboss', font: 'serif', weight: 400, italic: true, size: 96, leading: 1, y: 40, ink: C.gilt, inkOpacity: 1, depth: 0.35 }),
-      ],
-    }),
-    sheet('g26-genre-list', 'Ranking', {
-      x: 540,
-      y: 1580,
-      w: 760,
-      h: 420,
-      rotation: 1.5,
-      color: C.parchment,
-      texture: 'fine',
-      grain: 0.9,
-      thickness: 0.3,
-      edge: 'deckle',
-      rough: 4,
-      motion: { enter: 'bottom', exit: 'bottom', delay: 0.25 },
-      marks: [text('g26-genre-rows', '1  FANTASY            18\n2  ROMANCE             9\n3  MYSTERY             6', label({ size: 30, tracking: 0.06, leading: 1.6, ink: C.indigo700 }))],
-    }),
-  ]);
+  return screen(
+    'gw26-genre',
+    'the ribbon up close',
+    'Genre',
+    [
+      ground('g26-genre-ground', C.indigo, 'linen', {
+        grain: 0.85,
+        grainScale: 2.4,
+        marks: [
+          text('g26-genre-share', 'took up 42% of your year.', serif({ y: 310 })),
+          text('g26-genre-line', 'A clear favorite.\nOthers were invited.', aside({ y: 420, size: 44 })),
+        ],
+      }),
+      ribbon('g26-genre-ribbon', 'Ribbon top', 540, 380, 1180, C.wine400, {
+        motion: { enter: 'stay', exit: 'top', idle: 'sway', amount: 0.12, period: 9 },
+        marks: [gilt('g26-genre-name', 'Fantasy', (1180 + TUCK) / 2 - 300, 96)],
+      }),
+      // Clear of the bottom edge, so it's laid out with the caption rather than hung under it
+      sheet('g26-genre-list', 'Ranking', {
+        x: 540,
+        y: 1660,
+        w: 760,
+        h: 320,
+        rotation: 1.5,
+        color: C.parchment,
+        texture: 'fine',
+        grain: 0.9,
+        thickness: 0.3,
+        edge: 'deckle',
+        rough: 4,
+        motion: { enter: 'bottom', exit: 'bottom', delay: 0.25 },
+        marks: [text('g26-genre-rows', '1  FANTASY            18\n2  ROMANCE             9\n3  MYSTERY             6', label({ size: 30, tracking: 0.06, leading: 1.6, ink: C.indigo700 }))],
+      }),
+    ],
+    { reflow: { hang: true } },
+  );
 }
 
 /** 10–11. Pile math: the designer's TBR pile screens, library card, pocket and all. */
@@ -647,78 +637,154 @@ const bookOfYearPicked = (doc: { screens: Screen[] }) =>
     plate(0, 540, 900, 560, 834, -1.5, { enter: 'stay', exit: 'top' }),
   ]);
 
-/** 14. Title build-up: a sealed card to press open. */
+/**
+ * 14. Title build-up: a pair of doors over the card, from the "Title build-up · closed doors"
+ * screen, set in the 2026 stocks. Holding them pulls them ajar (Story26's pose); when the hold
+ * is long enough they swing out left and right, and the card behind is read out.
+ */
+const door = (side: 'L' | 'R'): Sheet => {
+  const left = side === 'L';
+  const s = left ? 1 : -1;
+  return sheet(`g26-title-door-${side}`, `Door ${side}`, {
+    x: left ? 272 : 808,
+    y: 960,
+    w: 548,
+    h: 1940,
+    color: C.plum,
+    texture: 'laid',
+    grain: 0.8,
+    thickness: 0.55,
+    motion: { enter: left ? 'left' : 'right', exit: left ? 'left' : 'right' },
+    marks: [
+      shape(`g26-title-door-panel-${side}`, 'frame-2-13', { mode: 'deboss', x: 10 * s, y: -40, w: 440, h: 1500, ink: C.gilt, inkOpacity: 0, depth: 0.3 }),
+      shape(`g26-title-door-fleuron-${side}`, 'orn-fleuron-21', { mode: 'deboss', x: 10 * s, y: 160, w: 220, h: 220, ink: C.gilt, inkOpacity: 0, depth: 0.28 }),
+      shape(`g26-title-door-knob-${side}`, 'circle', { mode: 'print', x: 222 * s, y: 40, w: 46, h: 46, ink: C.brass, inkOpacity: 1 }),
+      shape(`g26-title-door-key-${side}`, 'keyhole', { mode: 'cut', x: 222 * s, y: 130, w: 36, h: 56 }),
+    ],
+  });
+};
+
+/** The card the doors open onto; the same sheet on both steps, so it doesn't move when they part. */
+const titleCard = (): Sheet =>
+  sheet('g26-title-card', 'Card', {
+    x: 540,
+    y: 900,
+    w: 880,
+    h: 760,
+    rotation: -1.5,
+    color: C.parchment,
+    texture: 'fine',
+    grain: 0.9,
+    thickness: 0.4,
+    edge: 'deckle',
+    rough: 4,
+    motion: { enter: 'stay', exit: 'top' },
+    marks: [
+      shape('g26-title-card-frame', 'frame-2-13', { mode: 'deboss', w: 820, h: 700, ink: C.wine, inkOpacity: 0, depth: 0.22 }),
+      text('g26-title-you', 'you are a', serif({ y: -200, size: 48, ink: C.wine })),
+      text('g26-title-name', 'sunday-night\nfantasy binger', serif({ y: 10, size: 92, italic: true, leading: 1.02, ink: C.charcoal })),
+      text('g26-title-why', '(42% fantasy and a 6-book week in March, mostly.)', serif({ y: 240, size: 38, ink: C.charcoal, inkOpacity: 0.7 })),
+    ],
+  });
+
+const titleGround = (motion?: Sheet['motion']) =>
+  ground('g26-title-ground', C.wine700, 'linen', {
+    grain: 0.8,
+    grainScale: 2,
+    motion,
+    marks: [shape('g26-title-frame', 'frame-4-08', { mode: 'deboss', w: 1002, h: 1832, ink: C.olive, inkOpacity: 1, depth: 0.28 })],
+  });
+
 function titleSealed(): Screen {
-  return screen('gw26-title', 'sealed card', 'Title', [
-    ground('g26-title-ground', C.wine700, 'linen', {
-      grain: 0.8,
-      grainScale: 2,
-      marks: [
-        shape('g26-title-frame', 'frame-4-08', { mode: 'deboss', w: 1002, h: 1832, ink: C.olive, inkOpacity: 1, depth: 0.28 }),
-        text('g26-title-lead', 'Based on everything\nyou read this year…', serif({ y: -540 })),
-        text('g26-title-hint-text', 'Press and hold the seal.', aside({ y: 460, size: 44, inkOpacity: 0.7 })),
-      ],
+  return screen('gw26-title', 'closed doors', 'Title', [
+    titleGround(),
+    titleCard(),
+    door('L'),
+    door('R'),
+    vellum('g26-title-note', 540, 280, 760, 260, -2, {
+      motion: { enter: 'top', exit: 'top', delay: 0.35, idle: 'flutter', amount: 0.3, period: 4 },
+      marks: [text('g26-title-lead', 'Based on everything\nyou read this year…', serif({ ink: C.navy }))],
     }),
-    sheet('g26-title-card', 'Card', {
+    sheet('g26-title-hint', 'Hint', {
       x: 540,
-      y: 1000,
-      w: 760,
-      h: 520,
+      y: 1700,
+      w: 520,
+      h: 90,
       rotation: -1.5,
-      color: C.parchment,
-      texture: 'fine',
-      grain: 0.9,
-      thickness: 0.4,
-      edge: 'deckle',
-      rough: 4,
-      motion: { enter: 'stay', exit: 'top', delay: 0.1 },
-      marks: [shape('g26-title-card-frame', 'frame-2-13', { mode: 'deboss', w: 700, h: 460, ink: C.wine, inkOpacity: 0, depth: 0.22 })],
-    }),
-    sheet('g26-title-seal', 'Seal', {
-      x: 540,
-      y: 1010,
-      w: 240,
-      h: 240,
-      rotation: -8,
-      color: C.brick,
-      texture: 'felt',
-      grain: 0.5,
-      thickness: 0.6,
-      outline: 'gw-seal',
-      motion: { enter: 'bottom', exit: 'top', delay: 0.25, idle: 'breathe', amount: 0.4, period: 2.4 },
-      marks: [text('g26-title-seal-letter', 'G', { mode: 'deboss', font: 'blackletter', weight: 400, size: 150, y: -6, ink: C.wine700, inkOpacity: 0.5, depth: 0.5 })],
+      color: C.straw,
+      texture: 'fiber',
+      thickness: 0.1,
+      edge: 'torn',
+      rough: 6,
+      fray: 0.6,
+      motion: { enter: 'bottom', exit: 'bottom', delay: 0.45 },
+      marks: [text('g26-title-hint-text', 'PRESS AND HOLD THE DOORS', label({ size: 26, tracking: 0.14 }))],
     }),
   ]);
 }
 
-/** 15. Title reveal: the seal gone, the card read out. */
+/** 15. Title reveal: the doors gone, the card read out. */
 function titleOpen(): Screen {
-  return screen('gw26-title-open', 'card read out', 'Title reveal', [
-    ground('g26-title-ground', C.wine700, 'linen', {
+  return screen('gw26-title-open', 'card read out', 'Title reveal', [titleGround(STAY), titleCard()]);
+}
+
+/**
+ * 0. Start: the page that asks for a Goodreads profile (/make). The Books read collage, with
+ * a parchment slip the profile form is laid over (Story26's Start).
+ */
+function start(): Screen {
+  return screen('gw26-start', 'profile slip', 'Start', [
+    ground('g26-start-ground', C.umber, 'fiber'),
+    sheet('g26-start-plum', 'Plum laid', {
+      x: 590,
+      y: 590,
+      w: 900,
+      h: 1000,
+      rotation: -3,
+      color: C.plum,
+      texture: 'laid',
       grain: 0.8,
-      grainScale: 2,
-      motion: STAY,
-      marks: [shape('g26-title-frame', 'frame-4-08', { mode: 'deboss', w: 1002, h: 1832, ink: C.olive, inkOpacity: 1, depth: 0.28 })],
+      thickness: 0.35,
+      edge: 'deckle',
+      rough: 5,
+      motion: { enter: 'top', exit: 'top' },
+      marks: [shape('g26-start-fleuron', 'orn-fleuron-37', { mode: 'cut', x: 250, y: -330, w: 380, h: 380, rotation: 4, spread: 4 })],
     }),
-    sheet('g26-title-card', 'Card', {
-      x: 540,
-      y: 900,
-      w: 880,
-      h: 760,
-      rotation: -1.5,
-      color: C.parchment,
+    sheet('g26-start-card', 'Title card', {
+      x: 520,
+      y: 770,
+      w: 860,
+      h: 900,
+      rotation: 2,
+      color: C.olive,
       texture: 'fine',
-      grain: 0.9,
+      grain: 0.8,
       thickness: 0.4,
       edge: 'deckle',
       rough: 4,
-      motion: { enter: 'stay', exit: 'top' },
+      motion: { enter: 'top', exit: 'top', delay: 0.08 },
       marks: [
-        shape('g26-title-card-frame', 'frame-2-13', { mode: 'deboss', w: 820, h: 700, ink: C.wine, inkOpacity: 0, depth: 0.22 }),
-        text('g26-title-you', 'you are a', serif({ y: -200, size: 48, ink: C.wine })),
-        text('g26-title-name', 'sunday-night\nfantasy binger', serif({ y: 10, size: 92, italic: true, leading: 1.02, ink: C.charcoal })),
-        text('g26-title-why', '(42% fantasy and a 6-book week in March, mostly.)', serif({ y: 240, size: 38, ink: C.charcoal, inkOpacity: 0.7 })),
+        shape('g26-start-lace', 'doily-lace-heart', { mode: 'deboss', x: 380, y: 420, w: 760, h: 760, ink: C.olive700, inkOpacity: 0, depth: 0.25 }),
+        text('g26-start-name', 'Goodreads\nWrapped', { mode: 'cut', font: 'blackletter', weight: 400, size: 150, leading: 1, y: -170 }),
+        text('g26-start-year', '2026', number({ size: 300, y: 140 })),
+        text('g26-start-line', 'Your year in books,\nread off your shelves.', serif({ y: 360, size: 44, ink: C.bone })),
       ],
+    }),
+    // The profile form is laid over this slip on /make (components/wrapped26/Start26.tsx)
+    sheet('g26-start-slip', 'Slip', {
+      x: 540,
+      y: 1440,
+      w: 920,
+      h: 440,
+      rotation: -1,
+      color: C.parchment,
+      texture: 'fine',
+      grain: 0.9,
+      thickness: 0.3,
+      edge: 'deckle',
+      rough: 4,
+      motion: { enter: 'bottom', exit: 'bottom', delay: 0.2 },
+      marks: [text('g26-start-label', 'YOUR GOODREADS PROFILE', label({ y: -150, size: 28, tracking: 0.16, inkOpacity: 0.7 }))],
     }),
   ]);
 }
@@ -783,7 +849,11 @@ function summary(): Screen {
 
 const doc = JSON.parse(readFileSync(FILE, 'utf8')) as { screens: Screen[]; savedAt?: number };
 const force = process.argv.includes('--force');
+// --only gw26-quiz,gw26-genre rebuilds just those screens, leaving Studio edits to the rest alone
+const onlyArg = process.argv.find((a) => a.startsWith('--only'));
+const only = onlyArg ? new Set((onlyArg.includes('=') ? onlyArg.split('=')[1] : process.argv[process.argv.indexOf(onlyArg) + 1]).split(',')) : null;
 const built: Screen[] = [
+  start(),
   hook(),
   booksRead(doc),
   pages(doc),
@@ -807,7 +877,8 @@ const built: Screen[] = [
 let added = 0;
 for (const sc of built) {
   const at = doc.screens.findIndex((s) => s.id === sc.id);
-  if (at >= 0 && !force) continue;
+  if (only && !only.has(sc.id)) continue;
+  if (at >= 0 && !force && !only) continue;
   if (at >= 0) doc.screens[at] = sc;
   else doc.screens.push(sc);
   added++;

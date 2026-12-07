@@ -413,7 +413,7 @@ On pick:
 
 The payoff. Daylist-style.
 
-**Surface:** ink · **Duration:** waits for a press-and-hold · **Data:** see the title rules below
+**Surface:** ink · **Duration:** waits for a press-and-hold · **Data:** see the archetype rules below
 
 **Step 1, the build-up:**
 
@@ -423,18 +423,18 @@ Small: "Press and hold."
 
 **Step 2, the reveal** (on release, the title types or fades in):
 
-> you are a
-> **{title}**
+> you are
+> **{archetype}**
 
-Caption under it, one line explaining the strongest ingredient:
+Caption under it, the stats that won it:
 
-> ({top genre} + {quirk}, mostly.)
+> ({because}.)
 
 Example:
 
-> you are a
-> **sunday-night unhinged romantasy binger**
-> (49% romantasy and a 6-book week in March, mostly.)
+> you are
+> **The Villain**
+> (A 2.7-star average and 4 books at two stars or less.)
 
 ---
 
@@ -442,10 +442,10 @@ Example:
 
 **Surface:** paper · **Data:** everything above
 
-Top of card: the title from slide 14, large.
+Top of card: the archetype from slide 14, large.
 
 > Goodreads Wrapped {year}
-> **{title}**
+> **{archetype}**
 
 Then the facts grid (as now):
 
@@ -464,60 +464,25 @@ Buttons: Save image · Start over
 
 ---
 
-## Title rules
+## Archetype rules
 
-Format: **[attitude] [genre or mood] [habit]**, all lowercase, like Spotify's
-daylists. Each part comes from a real stat. When a part has no data, leave it
-out. Two parts are still a title.
+The reader is a character role from a story. Each archetype scores 0–1 from
+its own stats (`lib/wrapped/archetype.ts`); the highest score at 0.5 or more
+wins, ties going to the more specific one. Genre signals count for 85%, so a
+genre archetype only wins when nothing about how someone reads stands out.
 
-### Attitude (pick the first that matches)
-
-| Condition | Word |
+| Archetype | Wins on |
 |---|---|
-| crowd gap ≥ 0.8 | "contrarian" |
-| average rating ≥ 4.3 | "easily delighted" |
-| average rating < 3.3 | "picky little" |
-| busiest-month share ≥ 40% | "seasonal" |
-| finishing day exists | "{weekday}-night" |
-| top mood (Hardcover) | "{mood}" e.g. "emotionally devastated", "cozy", "unhinged" |
-| otherwise | "chronically online" |
-
-### Genre or mood
-
-Top genre, shortened for the title:
-
-| Genre | Title word |
-|---|---|
-| Romance (with Fantasy) | "romantasy" |
-| Fantasy | "fantasy" |
-| Literary Fiction | "literary fiction" |
-| Classics | "classics" |
-| Mystery / Thriller | "whodunit" |
-| Horror | "horror" |
-| Memoir / Biography | "memoir" |
-| Science / History / Essays | "nonfiction" |
-| anything else | lowercase genre name |
-
-### Habit (pick the first that matches)
-
-| Condition | Noun |
-|---|---|
-| binge ≥ 6 in a week | "binger" |
-| average pages ≥ 450 | "doorstop enjoyer" |
-| average pages < 220 | "novella sprinter" |
-| series finished = 0, started ≥ 3 | "mid-series wanderer" |
-| pile finish year > year + 10 | "hoarder" |
-| rereads ≥ 2 | "comfort re-reader" |
-| top genre = Classics | "goblin" |
-| otherwise | "era" |
-
-### Examples
-
-- *sunday-night romantasy binger*
-- *picky little classics goblin*
-- *emotionally devastated literary fiction era*
-- *contrarian fantasy mid-series wanderer*
-- *easily delighted whodunit hoarder*
+| The Main Character | a huge year (40–100 books) or long books (350–550 pages on average) |
+| The Villain | a low average, or rating well below Goodreads' average |
+| The Rebel | disagreeing with Goodreads in both directions, or a big hot take |
+| The Mentor | books written before 1950, or classics and nonfiction |
+| The Hopeless Romantic | romance |
+| The Sidekick | one author taking a big share of the year, or rereads |
+| The Comic Relief | short books, or humor and graphic novels |
+| The Adventurer | many genres and many different authors |
+| The Narrator | reviewing most books, or writing a lot |
+| The Everyman | nothing scoring 0.5, or fewer than 3 books |
 
 ---
 

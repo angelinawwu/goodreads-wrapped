@@ -100,33 +100,9 @@
   outline: 8px solid rgba(244, 239, 228, 0.85);
   outline-offset: 6px;
 }
-.sealHit {
-  border-radius: 50%;
+.holdHit {
+  border-radius: 0;
   touch-action: none;
-}
-
-/* The ring that fills while the seal is held */
-.ring {
-  position: absolute;
-  z-index: 1;
-  pointer-events: none;
-  transform: rotate(-90deg);
-}
-.ringTrack {
-  fill: none;
-  stroke: rgba(244, 239, 228, 0.18);
-  stroke-width: 6;
-}
-.ringFill {
-  fill: none;
-  stroke: #f4efe4;
-  stroke-width: 6;
-  stroke-linecap: round;
-  /* Let go early: it runs back quickly */
-  transition: stroke-dashoffset 200ms var(--ease-out);
-}
-.ringFill[data-down] {
-  transition: stroke-dashoffset var(--hold) linear;
 }
 
 .actions {

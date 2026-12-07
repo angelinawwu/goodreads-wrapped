@@ -59,10 +59,15 @@
 }
 
 .piece,
-.idle {
+.idle,
+.pose {
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+/* Layers only for what actually moves for long: every piece arrives, a few sheets loop */
+.piece,
+.idle[data-idle]:not([data-idle='none']) {
   will-change: transform;
 }
 
@@ -142,6 +147,10 @@
 @media (prefers-reduced-motion: reduce) {
   .idle {
     animation: none !important;
+  }
+  /* A live pose is movement too: hold still, the control still works */
+  .pose {
+    transform: none !important;
   }
 }
 

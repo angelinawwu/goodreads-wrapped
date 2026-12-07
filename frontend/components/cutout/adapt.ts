@@ -61,8 +61,12 @@ const LEADING_GAP = 2.5;
 /** A cluster smaller than this share of the artboard, close to two edges, is pinned. */
 const PIN_AREA = 0.12;
 const PIN_EDGE = 0.06;
-/** A cluster hung from an edge reaches at most this share of the way across the artboard from it. */
-const HANG_REACH = 0.45;
+/**
+ * A cluster hung from an edge reaches at most this share of the way across the artboard from it.
+ * Hanging is opted into per screen, so this only rules out work that is really the whole page:
+ * long bookmark ribbons, most of the way down, still hang.
+ */
+const HANG_REACH = 0.9;
 /** Two sheets overlapping by this share of the smaller one are layered, not just neighbours. */
 const LAYERED = 0.25;
 /** How much bigger the turned layout must make the work to be worth turning it. */
@@ -205,8 +209,9 @@ function pinOf(c: Cluster, W: number, H: number, hang: boolean): Pin | null {
   if ((width(c.box) * height(c.box)) / (W * H) <= PIN_AREA && x !== null && y !== null) return { x, y };
   if (!hang) return null;
   // Hung from one edge: touches it, keeps well clear of the opposite one
-  const hangsY = y !== null && height(c.box) <= HANG_REACH * H && !(c.box.y0 <= e && c.box.y1 >= H - e);
-  const hangsX = x !== null && width(c.box) <= HANG_REACH * W && !(c.box.x0 <= e && c.box.x1 >= W - e);
+  // Reach is measured from the edge, so paper running on past it (a ribbon tucked over the top) doesn't count
+  const hangsY = y !== null && (y ? H - c.box.y0 : c.box.y1) <= HANG_REACH * H && !(c.box.y0 <= e && c.box.y1 >= H - e);
+  const hangsX = x !== null && (x ? W - c.box.x0 : c.box.x1) <= HANG_REACH * W && !(c.box.x0 <= e && c.box.x1 >= W - e);
   if (hangsY && !hangsX) return { x: null, y };
   if (hangsX && !hangsY) return { x, y: null };
   return null;
@@ -357,8 +362,8 @@ export function adaptScreen(screen: Screen, W: number, H: number, viewport = W):
       const pin = pinOf(c, W0, H0, opts.hang);
       if (pin) pins.set(c, pin);
     }
-    // Something has to stay in the middle
-    if (pins.size === all.length) pins.clear();
+    // Something has to stay in the middle, unless the work simply hangs (ribbons and nothing else)
+    if (pins.size === all.length && ![...pins.values()].some((p) => (p.x === null) !== (p.y === null))) pins.clear();
     const flow = all.filter((c) => !pins.has(c));
     // How far in from each edge what hangs from it reaches, in design px; on the device it's that times the scale
     const hung0 = { t: 0, b: 0, l: 0, r: 0 };
@@ -370,6 +375,13 @@ export function adaptScreen(screen: Screen, W: number, H: number, viewport = W):
       if (pin.x === W0) hung0.r = Math.max(hung0.r, W0 - c.box.x0);
     }
     const hangs = Object.values(hung0).some((v) => v > 0);
+    // What hangs from the top or bottom still fits across the device with the margins it was drawn
+    // with (and what hangs from a side, down it): the largest scale each hung cluster allows
+    let acrossK = Infinity;
+    for (const [c, pin] of pins) {
+      if (pin.x === null && pin.y !== null) acrossK = Math.min(acrossK, (W - 2 * Math.max(0, Math.min(c.box.x0, W0 - c.box.x1))) / width(c.box));
+      if (pin.y === null && pin.x !== null) acrossK = Math.min(acrossK, (H - 2 * Math.max(0, Math.min(c.box.y0, H0 - c.box.y1))) / height(c.box));
+    }
     // Set once the scale is known
     let hung = { t: 0, b: 0, l: 0, r: 0 };
     let roomW = roomW0;
@@ -398,7 +410,7 @@ export function adaptScreen(screen: Screen, W: number, H: number, viewport = W):
       });
       const scaleFor = (a: { w: number; h: number }) => {
         const f = fits(a);
-        return Math.min(f.w, f.h, f.area);
+        return Math.min(f.w, f.h, f.area, acrossK);
       };
 
       const asDesigned = arrange(ps, flow, designed, false, short0);

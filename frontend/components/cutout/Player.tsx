@@ -352,8 +352,26 @@ function Frame({ step, doc, device = 'fill', still, children }: { step: Step | n
 }
 
 /**
+ * A live pose for one sheet, on top of where the story put it: a door pulled ajar while it's
+ * held, say. `hinge` is the edge it turns about; the transform is applied with `transition`.
+ */
+export type Pose = { transform: string; transition: string; hinge?: 'left' | 'right' | 'center' };
+
+const hingeOf = (s: Sheet, hinge: Pose['hinge']) => `${hinge === 'left' ? s.x - s.w / 2 : hinge === 'right' ? s.x + s.w / 2 : s.x}px ${s.y}px`;
+
+/** The wrapper a pose moves. Always there, so a pose arriving never remounts the paper under it. */
+function Posed({ sheet, pose, children }: { sheet: Sheet; pose?: Pose; children: React.ReactNode }) {
+  return (
+    <div className={styles.pose} style={pose && { transform: pose.transform, transition: pose.transition, transformOrigin: hingeOf(sheet, pose.hinge) }}>
+      {children}
+    </div>
+  );
+}
+
+/**
  * One screen on the table, laid out for it, with the one before it on its way out.
  * `overlay` draws live controls over the laid-out screen, in the table's own design px.
+ * `poses` moves sheets live by id, on the screen showing and on the one leaving.
  */
 export function Stage({
   step,
@@ -363,6 +381,7 @@ export function Stage({
   h,
   viewport,
   overlay,
+  poses,
 }: {
   step: Step;
   doc: Pick<Doc, 'customShapes'>;
@@ -371,6 +390,7 @@ export function Stage({
   h: number;
   viewport: number;
   overlay?: (screen: Screen) => React.ReactNode;
+  poses?: Record<string, Pose>;
 }) {
   const { dir } = step;
   const { W, H } = tableFor(w, h);
@@ -421,7 +441,7 @@ export function Stage({
         {incoming
           .filter(under)
           .map((x) => (
-            <Piece key={`${step.n}-${x.s.id}`} sheet={x.s} layer={x.i} custom={custom} initial={x.initial} delay={x.delay} carried={x.moves} still={still} />
+            <Piece key={`${step.n}-${x.s.id}`} sheet={x.s} layer={x.i} custom={custom} initial={x.initial} delay={x.delay} carried={x.moves} still={still} pose={poses?.[x.s.id]} />
           ))}
         {outgoing.map((x) => (
           <motion.div
@@ -432,13 +452,15 @@ export function Stage({
             animate={{ transform: x.to }}
             transition={{ ...LEAVE, delay: x.delay }}
           >
-            <SheetView sheet={x.s} custom={custom} layer={x.i} />
+            <Posed sheet={x.s} pose={poses?.[x.s.id]}>
+              <SheetView sheet={x.s} custom={custom} layer={x.i} />
+            </Posed>
           </motion.div>
         ))}
         {incoming
           .filter((x) => !under(x))
           .map((x) => (
-            <Piece key={`${step.n}-${x.s.id}`} sheet={x.s} layer={x.i} custom={custom} initial={x.initial} delay={x.delay} carried={x.moves} still={still} />
+            <Piece key={`${step.n}-${x.s.id}`} sheet={x.s} layer={x.i} custom={custom} initial={x.initial} delay={x.delay} carried={x.moves} still={still} pose={poses?.[x.s.id]} />
           ))}
         {overlay?.(screen)}
       </div>
@@ -446,21 +468,49 @@ export function Stage({
   );
 }
 
-function Piece({ sheet: s, layer, custom, initial, delay, carried, still }: { sheet: Sheet; layer: number; custom: Doc['customShapes']; initial: string; delay: number; carried?: boolean; still?: boolean }) {
+function Piece({
+  sheet: s,
+  layer,
+  custom,
+  initial,
+  delay,
+  carried,
+  still,
+  pose,
+}: {
+  sheet: Sheet;
+  layer: number;
+  custom: Doc['customShapes'];
+  initial: string;
+  delay: number;
+  carried?: boolean;
+  still?: boolean;
+  pose?: Pose;
+}) {
   const idle = s.motion?.idle ?? 'none';
   const amount = s.motion?.amount ?? 0.5;
   const period = s.motion?.period ?? IDLE_PERIOD[idle];
   // A different phase per sheet, so neighbors never loop in step
-  const phase = useMemo(() => -([...s.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7) % 97) / 97, [s.id]);
+  const phase = useMemo(() => ([...s.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7) % 97) / 97, [s.id]);
+  // Where the loop is now, read off the clock when the piece mounts: a sheet carried into the
+  // next screen is a new piece, and it picks the loop up where the old one was instead of
+  // jumping back to its start. (Alternate loops take two periods to come round.)
+  const [mounted] = useState(() => performance.now() / 1000);
+  const cycle = idle === 'flutter' || idle === 'turn' ? period : period * 2;
+  const idleDelay = -((mounted + phase * period) % cycle);
   const origin = `${s.x}px ${s.y}px`;
+  // Paper hung from the top edge swings from where it hangs, not about its middle
+  const idleOrigin = s.y - s.h / 2 <= 0 ? `${s.x}px 0px` : origin;
   return (
     <motion.div className={styles.piece} style={{ transformOrigin: origin }} initial={{ transform: initial }} animate={{ transform: REST }} transition={{ ...(carried ? CARRY : ARRIVE), delay }}>
       <div
         className={styles.idle}
         data-idle={still ? 'none' : idle}
-        style={{ transformOrigin: origin, '--a': amount, '--p': `${period}s`, animationDelay: `${phase * period}s` } as CSSProperties}
+        style={{ transformOrigin: idleOrigin, '--a': amount, '--p': `${period}s`, animationDelay: `${idleDelay}s` } as CSSProperties}
       >
-        <SheetView sheet={s} custom={custom} layer={layer} />
+        <Posed sheet={s} pose={pose}>
+          <SheetView sheet={s} custom={custom} layer={layer} />
+        </Posed>
       </div>
     </motion.div>
   );
