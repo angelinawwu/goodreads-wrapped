@@ -1,0 +1,255 @@
+import type { CameraPose, Easing, EaseId, Key, Layer, Project, Prop, Screen } from './model';
+
+/* ----------------------------------------------------------------- easing -- */
+
+export const EASES: { id: EaseId; label: string; bezier?: [number, number, number, number] }[] = [
+  { id: 'in-out-cubic', label: 'In-out cubic', bezier: [0.645, 0.045, 0.355, 1] },
+  { id: 'in-out-quart', label: 'In-out quart', bezier: [0.77, 0, 0.175, 1] },
+  { id: 'in-out-quint', label: 'In-out quint', bezier: [0.86, 0, 0.07, 1] },
+  { id: 'in-out-expo', label: 'In-out expo', bezier: [1, 0, 0, 1] },
+  { id: 'in-out-quad', label: 'In-out quad', bezier: [0.455, 0.03, 0.515, 0.955] },
+  { id: 'out-quart', label: 'Out quart', bezier: [0.165, 0.84, 0.44, 1] },
+  { id: 'out-quint', label: 'Out quint', bezier: [0.23, 1, 0.32, 1] },
+  { id: 'out-expo', label: 'Out expo', bezier: [0.19, 1, 0.22, 1] },
+  { id: 'out-cubic', label: 'Out cubic', bezier: [0.215, 0.61, 0.355, 1] },
+  { id: 'out-quad', label: 'Out quad', bezier: [0.25, 0.46, 0.45, 0.94] },
+  { id: 'ease', label: 'Ease', bezier: [0.25, 0.1, 0.25, 1] },
+  { id: 'linear', label: 'Linear', bezier: [0, 0, 1, 1] },
+  { id: 'hold', label: 'Hold (step)' },
+];
+
+export function bezierOf(e: Easing): [number, number, number, number] | null {
+  if (e.id === 'custom') return e.bezier ?? [0.25, 0.1, 0.25, 1];
+  return EASES.find((x) => x.id === e.id)?.bezier ?? null;
+}
+
+const bezierCache = new Map<string, (x: number) => number>();
+
+/** Solves a CSS cubic-bezier for y at a given x (Newton, then bisection). */
+function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
+  const key = `${x1},${y1},${x2},${y2}`;
+  const hit = bezierCache.get(key);
+  if (hit) return hit;
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+  const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  const sx = (t: number) => ((ax * t + bx) * t + cx) * t;
+  const sy = (t: number) => ((ay * t + by) * t + cy) * t;
+  const dx = (t: number) => (3 * ax * t + 2 * bx) * t + cx;
+  const f = (x: number) => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let t = x;
+    for (let i = 0; i < 8; i++) {
+      const err = sx(t) - x;
+      if (Math.abs(err) < 1e-6) return sy(t);
+      const d = dx(t);
+      if (Math.abs(d) < 1e-6) break;
+      t -= err / d;
+    }
+    let lo = 0, hi = 1;
+    t = x;
+    for (let i = 0; i < 30; i++) {
+      const v = sx(t);
+      if (Math.abs(v - x) < 1e-6) break;
+      if (v < x) lo = t;
+      else hi = t;
+      t = (lo + hi) / 2;
+    }
+    return sy(t);
+  };
+  bezierCache.set(key, f);
+  return f;
+}
+
+export function ease(e: Easing, t: number) {
+  if (e.id === 'hold') return t < 1 ? 0 : 1;
+  const b = bezierOf(e);
+  if (!b) return t;
+  return cubicBezier(b[0], b[1], b[2], b[3])(Math.min(1, Math.max(0, t)));
+}
+
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/* ----------------------------------------------------------------- camera -- */
+
+type P3 = { x: number; y: number; z: number };
+
+/** Centripetal Catmull-Rom between p1 and p2, so tight corners don't overshoot or loop. */
+function catmull(p0: P3, p1: P3, p2: P3, p3: P3, s: number): P3 {
+  const d = (a: P3, b: P3) => Math.pow(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), 0.5) || 1e-4;
+  const t0 = 0, t1 = t0 + d(p0, p1), t2 = t1 + d(p1, p2), t3 = t2 + d(p2, p3);
+  const t = lerp(t1, t2, s);
+  const mix = (a: P3, b: P3, ta: number, tb: number): P3 => {
+    const k = (t - ta) / (tb - ta || 1e-4);
+    return { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), z: lerp(a.z, b.z, k) };
+  };
+  const a1 = mix(p0, p1, t0, t1), a2 = mix(p1, p2, t1, t2), a3 = mix(p2, p3, t2, t3);
+  const b1 = mix(a1, a2, t0, t2), b2 = mix(a2, a3, t1, t3);
+  return mix(b1, b2, t1, t2);
+}
+
+const extend = (a: P3, b: P3): P3 => ({ x: 2 * a.x - b.x, y: 2 * a.y - b.y, z: 2 * a.z - b.z });
+
+export type Segment = { from: Screen; to: Screen; index: number; start: number; end: number };
+
+/** Where the playhead is: resting on a screen, or travelling between two. */
+export function locate(screens: Screen[], t: number): { rest: Screen; index: number } | { seg: Segment } {
+  if (!screens.length) return { rest: null as unknown as Screen, index: -1 };
+  for (let i = 0; i < screens.length; i++) {
+    const s = screens[i];
+    if (t < s.t) {
+      if (i === 0) return { rest: s, index: 0 };
+      const from = screens[i - 1];
+      return { seg: { from, to: s, index: i - 1, start: from.t + from.hold, end: s.t } };
+    }
+    if (t <= s.t + s.hold) return { rest: s, index: i };
+  }
+  return { rest: screens[screens.length - 1], index: screens.length - 1 };
+}
+
+/** Raw progress 0–1 through a segment, before the travel's easing. */
+function segmentPose(screens: Screen[], seg: Segment, u: number, focal: number): CameraPose {
+  const i = seg.index;
+  const a = seg.from.camera, b = seg.to.camera;
+  const p1 = a, p2 = b;
+  const p0 = i > 0 ? screens[i - 1].camera : extend(p1, p2);
+  const p3 = i + 2 < screens.length ? screens[i + 2].camera : extend(p2, p1);
+  const travel = seg.to.travel;
+  const e = ease(travel.ease, u);
+  let pos: P3;
+  // The plane you land facing on the next screen
+  const target = b.z - focal;
+  const d0 = a.z - target, d1 = focal;
+  if (travel.mode === 'zoom' && d0 > 1 && Math.abs(d0 - d1) > 1) {
+    const dist = Math.pow(d0, 1 - e) * Math.pow(d1, e);
+    const p = (d0 - dist) / (d0 - d1);
+    const c = catmull(p0, p1, p2, p3, p);
+    pos = { x: c.x, y: c.y, z: target + dist };
+  } else {
+    pos = catmull(p0, p1, p2, p3, e);
+  }
+  const twist = travel.twist * Math.sin(Math.PI * e);
+  return { ...pos, roll: lerp(a.roll, b.roll, e) + twist };
+}
+
+export function cameraAt(project: Pick<Project, 'screens' | 'focal'>, t: number): CameraPose {
+  const screens = project.screens;
+  if (!screens.length) return { x: 0, y: 0, z: 0, roll: 0 };
+  const where = locate(screens, t);
+  if ('rest' in where) return { ...where.rest.camera };
+  const { seg } = where;
+  const u = (t - seg.start) / Math.max(1e-4, seg.end - seg.start);
+  return segmentPose(screens, seg, clamp(u, 0, 1), project.focal);
+}
+
+/** Samples of the whole camera path, for drawing it. */
+export function samplePath(project: Pick<Project, 'screens' | 'focal'>, step = 1 / 30) {
+  const out: { t: number; pose: CameraPose }[] = [];
+  const screens = project.screens;
+  if (!screens.length) return out;
+  const end = screens[screens.length - 1].t + screens[screens.length - 1].hold;
+  for (let t = 0; t <= end + 1e-6; t += step) out.push({ t, pose: cameraAt(project, t) });
+  return out;
+}
+
+/* ----------------------------------------------------------------- layers -- */
+
+export type Pose = Pick<Layer, Prop>;
+
+type Point = { t: number; v: number; ease: Easing };
+
+/** A track's keys as plain timed points; a screen key holds across its rest. */
+export function keyPoints(keys: Key[], screens: Screen[]): Point[] {
+  const pts: Point[] = [];
+  for (const k of keys) {
+    if (k.screen) {
+      const s = screens.find((x) => x.id === k.screen);
+      if (!s) continue;
+      pts.push({ t: s.t, v: k.v, ease: k.ease });
+      if (s.hold > 0) pts.push({ t: s.t + s.hold, v: k.v, ease: { id: 'linear' } });
+    } else if (k.t != null) {
+      pts.push({ t: k.t, v: k.v, ease: k.ease });
+    }
+  }
+  return pts.sort((a, b) => a.t - b.t);
+}
+
+export function keyTime(k: Key, screens: Screen[]) {
+  if (k.screen) return screens.find((s) => s.id === k.screen)?.t ?? 0;
+  return k.t ?? 0;
+}
+
+function sampleTrack(pts: Point[], t: number, fallback: number) {
+  if (!pts.length) return fallback;
+  if (t <= pts[0].t) return pts[0].v;
+  const last = pts[pts.length - 1];
+  if (t >= last.t) return last.v;
+  for (let i = 1; i < pts.length; i++) {
+    if (t <= pts[i].t) {
+      const a = pts[i - 1], b = pts[i];
+      const u = (t - a.t) / Math.max(1e-5, b.t - a.t);
+      return lerp(a.v, b.v, ease(b.ease, u));
+    }
+  }
+  return last.v;
+}
+
+const hash = (s: string) => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 1000) / 1000;
+};
+
+/** The layer's pose at time t: base values, overridden by keys, plus its idle loop. */
+export function poseAt(layer: Layer, screens: Screen[], t: number, idle = true): Pose {
+  const pose = {} as Pose;
+  for (const p of ['x', 'y', 'z', 'scale', 'rotation', 'tiltX', 'tiltY', 'opacity'] as Prop[]) {
+    const keys = layer.tracks[p];
+    pose[p] = keys?.length ? sampleTrack(keyPoints(keys, screens), t, layer[p]) : layer[p];
+  }
+  const { type, amount, period } = layer.idle;
+  if (idle && type !== 'none' && amount > 0) {
+    const ph = hash(layer.id) * Math.PI * 2;
+    const w = (Math.PI * 2 * t) / Math.max(0.3, period) + ph;
+    const s = Math.sin(w);
+    switch (type) {
+      case 'sway':
+        pose.rotation += amount * 6 * s;
+        break;
+      case 'float':
+        pose.y += amount * 14 * s;
+        break;
+      case 'breathe':
+        pose.scale *= 1 + amount * 0.04 * s;
+        break;
+      case 'flutter':
+        pose.tiltY += amount * 22 * (0.7 * s + 0.3 * Math.sin(w * 2.3 + 1));
+        pose.rotation += amount * 2 * Math.sin(w * 1.7);
+        break;
+      case 'drift':
+        pose.x += amount * 22 * s;
+        pose.y += amount * 9 * Math.cos(w * 0.8);
+        break;
+    }
+  }
+  return pose;
+}
+
+/** The key on a track at this exact moment (time key within a frame, or the screen being rested on). */
+export function keyAt(keys: Key[] | undefined, screens: Screen[], t: number): Key | null {
+  if (!keys?.length) return null;
+  const where = locate(screens, t);
+  for (const k of keys) {
+    if (k.screen && 'rest' in where && where.rest?.id === k.screen) return k;
+    if (k.t != null && Math.abs(k.t - t) < 1 / 60) return k;
+  }
+  return null;
+}
+
+export function fmtTime(t: number) {
+  const s = Math.max(0, t);
+  const m = Math.floor(s / 60);
+  const r = s - m * 60;
+  return `${m}:${r.toFixed(2).padStart(5, '0')}`;
+}

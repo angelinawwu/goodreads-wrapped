@@ -1,0 +1,315 @@
+'use client';
+
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronFirst, ChevronLast, Circle, Pause, Play, Plus, Repeat } from 'lucide-react';
+import { ease, fmtTime, keyTime } from './anim';
+import { ANIMATABLE, duration, type Key, type Prop } from './model';
+import { selectedLayerIds, useStudio } from './store';
+import s from './diorama.module.css';
+
+const PROP_LABEL: Record<Prop, string> = { x: 'X', y: 'Y', z: 'Depth', scale: 'Scale', rotation: 'Rotation', tiltX: 'Fold', tiltY: 'Turn', opacity: 'Opacity' };
+const HEAD = 168; // width of the track-name column
+
+export default function Timeline() {
+  const project = useStudio((st) => st.project);
+  const time = useStudio((st) => st.time);
+  const playing = useStudio((st) => st.playing);
+  const loop = useStudio((st) => st.loop);
+  const speed = useStudio((st) => st.speed);
+  const record = useStudio((st) => st.record);
+  const selection = useStudio((st) => st.selection);
+  const st = useStudio.getState();
+  const [pps, setPps] = useState(120); // px per second
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const total = duration(project);
+  const width = Math.max(total + 3, 8) * pps;
+  const screens = project.screens;
+  const selIds = selectedLayerIds(selection);
+
+  // Rows: every animated property of every layer, selected layers first and with all their properties
+  const rows = useMemo(() => {
+    const out: { layerId: string; name: string; prop: Prop; keys: Key[] }[] = [];
+    const order = [...project.layers].sort((a, b) => Number(selIds.includes(b.id)) - Number(selIds.includes(a.id)));
+    for (const l of order) for (const p of ANIMATABLE) {
+      const keys = l.tracks[p];
+      if (keys?.length) out.push({ layerId: l.id, name: l.name, prop: p, keys });
+    }
+    return out;
+  }, [project.layers, selIds]);
+
+  const toTime = (clientX: number) => {
+    const r = scrollRef.current!.getBoundingClientRect();
+    return (clientX - r.left + scrollRef.current!.scrollLeft - HEAD) / pps;
+  };
+
+  // Keep the playhead in view while playing
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !playing) return;
+    const x = HEAD + time * pps;
+    if (x > el.scrollLeft + el.clientWidth - 40 || x < el.scrollLeft + HEAD) el.scrollLeft = x - HEAD - 40;
+  }, [time, playing, pps]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      setPps((v) => Math.min(600, Math.max(30, v * Math.exp(-e.deltaY * 0.01))));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  /* ------------------------------------------------------------- drags */
+  const drag = useRef<
+    | { kind: 'scrub' }
+    | { kind: 'screen'; id: string; x: number; t0: number; moved: boolean }
+    | { kind: 'hold'; id: string; x: number; h0: number }
+    | { kind: 'key'; layer: string; prop: Prop; key: string; x: number; t0: number; moved: boolean }
+    | null
+  >(null);
+
+  const onScrubDown = (e: React.PointerEvent) => {
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    drag.current = { kind: 'scrub' };
+    st.setPlaying(false);
+    st.setTime(snap(toTime(e.clientX), e.shiftKey));
+  };
+
+  /** Snaps to screen edges and keys within 6px (⇧ to snap to tenths of a second instead). */
+  const snap = (t: number, fine = false) => {
+    if (fine) return Math.round(t * 10) / 10;
+    const marks = screens.flatMap((x) => [x.t, x.t + x.hold]);
+    for (const m of marks) if (Math.abs(m - t) * pps < 6) return m;
+    return t;
+  };
+
+  const onMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    if (d.kind === 'scrub') st.setTime(snap(toTime(e.clientX), e.shiftKey));
+    else if (d.kind === 'screen') {
+      const dt = (e.clientX - d.x) / pps;
+      if (Math.abs(e.clientX - d.x) > 3) d.moved = true;
+      if (d.moved) st.retime(d.id, Math.round((d.t0 + dt) * 20) / 20, `retime-${d.id}`);
+    } else if (d.kind === 'hold') {
+      const h = Math.max(0, Math.round((d.h0 + (e.clientX - d.x) / pps) * 20) / 20);
+      const sc = screens.find((x) => x.id === d.id);
+      const nx = sc ? screens[screens.indexOf(sc) + 1] : null;
+      if (sc && (!nx || sc.t + h < nx.t - 0.1)) st.updateScreen(d.id, { hold: h }, `hold-${d.id}`);
+    } else if (d.kind === 'key') {
+      if (Math.abs(e.clientX - d.x) > 3) d.moved = true;
+      if (!d.moved) return;
+      const t = Math.max(0, snap(d.t0 + (e.clientX - d.x) / pps, e.shiftKey));
+      // Landing on a screen's rest makes it that screen's key again
+      const on = screens.find((x) => t >= x.t - 1e-3 && t <= x.t + x.hold + 1e-3);
+      st.updateKey(d.layer, d.prop, d.key, on ? { screen: on.id, t: undefined } : { t, screen: undefined }, `key-${d.key}`);
+    }
+  };
+  const onUp = () => (drag.current = null);
+
+  const end = screens.length ? screens[screens.length - 1].t + screens[screens.length - 1].hold : 0;
+  const ticks = [];
+  const step = pps > 220 ? 0.25 : pps > 90 ? 0.5 : 1;
+  for (let t = 0; t <= Math.max(total + 3, 8); t += step) ticks.push(t);
+
+  const goPrev = () => {
+    const prev = [...screens].reverse().find((x) => x.t < time - 0.01);
+    if (prev) st.goToScreen(prev.id);
+    else st.setTime(0);
+  };
+  const goNext = () => {
+    const nx = screens.find((x) => x.t > time + 0.01);
+    if (nx) st.goToScreen(nx.id);
+  };
+
+  return (
+    <section className={s.timeline} aria-label="Timeline">
+      <div className={s.transport}>
+        <button className={s.iconBtn} onClick={goPrev} title="Previous screen (⇧←)">
+          <ChevronFirst size={15} />
+        </button>
+        <button className={s.playBtn} onClick={() => st.setPlaying(!playing)} title="Play / pause (Space)">
+          {playing ? <Pause size={15} /> : <Play size={15} />}
+        </button>
+        <button className={s.iconBtn} onClick={goNext} title="Next screen (⇧→)">
+          <ChevronLast size={15} />
+        </button>
+        <span className={s.timecode}>
+          {fmtTime(time)} <span className={s.faint}>/ {fmtTime(end)}</span>
+        </span>
+        <button className={s.iconBtn} data-on={loop} onClick={() => st.set('loop', !loop)} title="Loop">
+          <Repeat size={14} />
+        </button>
+        <select className={s.select} value={speed} onChange={(e) => st.set('speed', Number(e.target.value))} title="Playback speed">
+          {[0.1, 0.25, 0.5, 1, 1.5, 2].map((v) => (
+            <option key={v} value={v}>
+              {v}×
+            </option>
+          ))}
+        </select>
+        <span className={s.divider} />
+        <button className={s.recBtn} data-on={record} onClick={() => st.set('record', !record)} title="Record: every edit sets a key at the playhead (R)">
+          <Circle size={10} fill="currentColor" /> {record ? 'Recording keys' : 'Record'}
+        </button>
+        <div className={s.spacer} />
+        <span className={s.faint}>⌘-scroll to zoom</span>
+        <button className={s.btn} onClick={() => st.addScreenAfter(st.restingScreen()?.id ?? null, selIds[0] ?? null)} title="Add the next screen (N)">
+          <Plus size={13} /> Screen
+        </button>
+      </div>
+
+      <div ref={scrollRef} className={s.tracks} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+        <div className={s.tracksInner} style={{ width: width + HEAD }}>
+          {/* Ruler */}
+          <div className={s.rulerRow}>
+            <div className={s.trackHead} />
+            <div className={s.ruler} style={{ width }} onPointerDown={onScrubDown}>
+              {ticks.map((t) => (
+                <span key={t} className={s.tick} data-major={Math.abs(t - Math.round(t)) < 1e-6} style={{ transform: `translateX(${t * pps}px)` }}>
+                  {Math.abs(t - Math.round(t)) < 1e-6 ? `${t}s` : ''}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* The story: screens and the travels between them */}
+          <div className={s.trackRow} data-kind="story">
+            <div className={s.trackHead}>
+              <strong>Story</strong>
+              <span className={s.faint}>{screens.length} screens</span>
+            </div>
+            <div className={s.lane} style={{ width }} onPointerDown={onScrubDown}>
+              {screens.map((sc, i) => {
+                const nx = screens[i + 1];
+                const selected = selection.kind === 'screen' && selection.id === sc.id;
+                const travelSel = selection.kind === 'travel' && nx && selection.id === nx.id;
+                return (
+                  <Fragment key={sc.id}>
+                    <div
+                      className={s.screenBlock}
+                      data-on={selected}
+                      style={{ transform: `translateX(${sc.t * pps}px)`, width: Math.max(14, sc.hold * pps) }}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        (e.currentTarget as Element).setPointerCapture(e.pointerId);
+                        st.select({ kind: 'screen', id: sc.id });
+                        if (e.detail >= 2) {
+                          st.goToScreen(sc.id);
+                          return;
+                        }
+                        drag.current = { kind: 'screen', id: sc.id, x: e.clientX, t0: sc.t, moved: false };
+                      }}
+                      onPointerUp={() => {
+                        const d = drag.current;
+                        if (d?.kind === 'screen' && !d.moved) st.goToScreen(sc.id);
+                      }}
+                      title={`${sc.name}: click to go there · drag to retime · drag the right edge to rest longer`}
+                    >
+                      <span className={s.screenIdx}>{i + 1}</span>
+                      <span className={s.screenName}>{sc.name}</span>
+                      <span
+                        className={s.holdGrip}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          (e.currentTarget as Element).setPointerCapture(e.pointerId);
+                          drag.current = { kind: 'hold', id: sc.id, x: e.clientX, h0: sc.hold };
+                        }}
+                      />
+                    </div>
+                    {nx && (
+                      <button
+                        className={s.travel}
+                        data-on={!!travelSel}
+                        style={{ transform: `translateX(${(sc.t + sc.hold) * pps}px)`, width: Math.max(8, (nx.t - sc.t - sc.hold) * pps) }}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          st.select({ kind: 'travel', id: nx.id });
+                        }}
+                        title={`Travel to ${nx.name}: ${(nx.t - sc.t - sc.hold).toFixed(2)}s · click to shape it`}
+                      >
+                        <EaseGlyph id={nx.id} />
+                        <span className={s.travelLabel}>{(nx.t - sc.t - sc.hold).toFixed(1)}s</span>
+                      </button>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Keyframes */}
+          {rows.map((r, i) => {
+            const first = i === 0 || rows[i - 1].layerId !== r.layerId;
+            return (
+              <div key={`${r.layerId}-${r.prop}`} className={s.trackRow} data-first={first}>
+                <div
+                  className={s.trackHead}
+                  onClick={() => st.select({ kind: 'layers', ids: [r.layerId] })}
+                  data-on={selIds.includes(r.layerId)}
+                >
+                  {first ? <strong className={s.ellipsis}>{r.name}</strong> : <span />}
+                  <span className={s.faint}>{PROP_LABEL[r.prop]}</span>
+                </div>
+                <div className={s.lane} style={{ width }} onPointerDown={onScrubDown}>
+                  {r.keys.map((k) => {
+                    const t = keyTime(k, screens);
+                    const sc = k.screen ? screens.find((x) => x.id === k.screen) : null;
+                    const on = selection.kind === 'key' && selection.key === k.id;
+                    return (
+                      <Fragment key={k.id}>
+                        {sc && sc.hold > 0 && <span className={s.keyHold} style={{ transform: `translateX(${t * pps}px)`, width: sc.hold * pps }} />}
+                        <button
+                          className={s.key}
+                          data-on={on}
+                          data-screen={!!sc}
+                          style={{ transform: `translateX(${t * pps - 6}px) rotate(45deg)` }}
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            (e.currentTarget as Element).setPointerCapture(e.pointerId);
+                            st.select({ kind: 'key', layer: r.layerId, prop: r.prop, key: k.id });
+                            drag.current = { kind: 'key', layer: r.layerId, prop: r.prop, key: k.id, x: e.clientX, t0: t, moved: false };
+                          }}
+                          onDoubleClick={() => st.setTime(t)}
+                          title={`${PROP_LABEL[r.prop]} = ${k.v.toFixed(2)}${sc ? ` · held on ${sc.name}` : ` · at ${t.toFixed(2)}s`} · drag to retime · double-click to jump`}
+                        />
+                      </Fragment>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+          {!rows.length && (
+            <div className={s.trackRow}>
+              <div className={s.trackHead} />
+              <div className={s.laneHint}>
+                Layers ride the camera on their own. To move one between screens, select it and press ◆ beside a property in the inspector (or turn on Record and just move it).
+              </div>
+            </div>
+          )}
+
+          <div className={s.playhead} style={{ transform: `translateX(${HEAD + time * pps}px)` }} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** The travel's easing, drawn small. */
+function EaseGlyph({ id }: { id: string }) {
+  const sc = useStudio((st) => st.project.screens.find((x) => x.id === id));
+  if (!sc) return null;
+  const pts = [];
+  for (let i = 0; i <= 24; i++) {
+    const u = i / 24;
+    pts.push(`${(u * 40).toFixed(1)},${(14 - ease(sc.travel.ease, u) * 12).toFixed(1)}`);
+  }
+  return (
+    <svg className={s.easeGlyph} viewBox="0 0 40 16" aria-hidden>
+      <polyline points={pts.join(' ')} />
+    </svg>
+  );
+}

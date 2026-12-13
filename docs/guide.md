@@ -36,7 +36,9 @@ npm run build
 
 Run all of these from the repo root.
 
-`/make`, `/wrapped`, `/cutout`, `/studio` and `/concepts` only work in development. [`frontend/proxy.ts`](../frontend/proxy.ts) returns a 404 for them in production. Until launch, the public site is only the "still being written" home page (`/`).
+`/make`, `/wrapped`, `/cutout`, `/diorama`, `/studio` and `/concepts` only work in development. [`frontend/proxy.ts`](../frontend/proxy.ts) returns a 404 for them in production. Until launch, the public site is only the "still being written" home page (`/`).
+
+The proxy is an **allowlist**: only `/`, `/api/notify`, `/robots.txt` and `/sitemap.xml` get through in production. A new page or API route is private until someone adds it there, so merging tools to `main` doesn't publish them. Files in `public/` (fonts, the Diorama plates and uploads) skip the proxy and are reachable by direct URL, so don't put anything private there.
 
 To try the full flow, open `/make` and enter any public Goodreads profile link or username. A profile with books marked read in 2026 gets a story.
 
@@ -49,6 +51,7 @@ To try the full flow, open `/make` and enter any public Goodreads profile link o
 | `/wrapped` | The 2026 story itself. | `components/wrapped26/Story26.tsx` |
 | `/cutout` | **Cutout Studio**, the design tool every screen is drawn in. | `components/cutout/CutoutStudio.tsx` |
 | `/cutout/play` | Plays Studio screens as a story, for previewing motion. | `components/cutout/Player.tsx` |
+| `/diorama` | **Diorama Studio**: picture-book scenes you fly *into*, cut from old illustrations. See below. | `components/diorama/Studio.tsx` |
 | `/figma-spec` | Dev-only export of Studio geometry for the Figma rebuild. | see `figma-handoff.md` |
 | `/studio`, `/concepts/*` | Older experiments (a 3D fold studio, a "commonplace book" concept). Not part of the product. | |
 
@@ -195,6 +198,58 @@ The Studio's fonts are in [`components/cutout/fonts.ts`](../frontend/components/
 
 They're all clear `<button>`s laid over the paper, with an `aria-label`, keyboard support and a visible focus ring.
 
+## Diorama Studio
+
+**Diorama Studio (`/diorama`) is a second, separate design tool**, for picture-book scenes that the camera travels into. It doesn't share a model with Cutout Studio, and nothing in the 2026 story reads its files yet. It's dev-only, like the other tools.
+
+### The idea
+
+A **book** is one 3D world and one continuous camera move.
+
+- **Layers** are flat pieces of paper standing in the world at different depths: a piece cut from an illustration, a whole plate, or a plain paper card.
+- **Screens** are moments on the timeline where the camera rests. Moving between them is a **travel** down the camera path (`glide` along a curve, or `zoom` straight into the next focal plane), so every layer gets parallax for free. A deeper screen can sit behind a hole cut in the one before it.
+- Units: a world unit is one CSS px on the phone frame when a plane sits exactly `focal` in front of the camera. The camera looks down −z.
+
+The model, with comments on every field, is [`components/diorama/model.ts`](../frontend/components/diorama/model.ts).
+
+### Where things live
+
+| Thing | Where |
+| --- | --- |
+| The editor | [`components/diorama/`](../frontend/components/diorama): `Studio.tsx` (shell and shortcuts), `Stage.tsx` (the WebGL world), `Timeline.tsx`, `Inspector.tsx`, `LayersPanel.tsx`, `Library.tsx`, `Adjust.tsx` |
+| Camera path and timeline math | `world.ts`, `anim.ts` |
+| Editor state and undo | `store.ts` (zustand) |
+| The cutting table | `cut/CutTable.tsx`, with smart selection in `cut/segment.worker.ts` |
+| Plates to cut from | `public/diorama/plates/` (`<n>.webp`, `thumbs/<n>.webp`, `manifest.json`): 110 illustrations from the "Images" section of the Figma file |
+| Saved books | `designs/diorama/<book id>.json` |
+| Dropped or pasted images | `public/diorama/uploads/<hash>.<ext>` |
+| Save / upload APIs (dev only) | `app/api/diorama/route.ts`, `app/api/diorama/upload/route.ts` |
+
+### Saving, and getting your work into git
+
+- Every edit saves to the browser's **IndexedDB** at once. In development it's also written to **`designs/diorama/<id>.json`**. On load, the newer copy of each book wins ([`persist.ts`](../frontend/components/diorama/persist.ts)).
+- A book stores only each cut's **mask** (a PNG data URL at the plate's resolution), not the cut image. The piece is rebuilt from plate + mask, which is why book files can still be a few hundred KB.
+- Images you drop or paste (⌘V takes images, files and image links) are saved to `public/diorama/uploads/`, named by a hash of their contents. The book refers to them by that path.
+- **Unlike Cutout Studio, nothing commits Diorama files for you.** The `.githooks` only cover Cutout designs. After a session, commit the book and any new uploads yourself:
+
+  ```bash
+  git status                 # look for designs/diorama/ and public/diorama/uploads/
+  git add frontend/designs/diorama/<id>.json frontend/public/diorama/uploads/<new files>
+  git commit -m "Save the latest Diorama Studio book"
+  ```
+
+  Commit the uploads in the same commit as the book that uses them, or the book will show missing images. Uploads end up in `public/`, so they're public by direct URL once deployed: only paste images you're happy to publish.
+
+### Using it
+
+- **Views:** `1` screen (what the phone sees), `2` split, `3` an orbiting 3D view of the whole world.
+- **Library:** pick a plate or an upload to place it. Double-click a plate layer to open it on the **cutting table**. Saving the cut swaps the layer for the piece, keeping the art where it was.
+- **Cutting table:** smart select (SlimSAM, run in the browser through transformers.js on WebGPU or WASM; the model downloads once from Hugging Face, no key), magic wand, magnetic lasso, edge-aware brush and eraser (`X` swaps), paper knock-out and ink-only. `[` `]` brush size, `Q` cycles overlay / piece / plate, `F` fits, `Enter` applies, `⌘Enter` saves, `Esc` leaves.
+- **Timeline:** `Space` plays (on release, so holding it to drag-pan doesn't); `,` `.` step a frame; `⌥←` `⌥→` hop between screens. `M` marks a screen where the camera is, `N` adds one after this one. `K` keys a layer's position, depth, scale and rotation; `R` records every change as a key.
+- **Layers:** arrows nudge (`Shift` ×10); `[` `]` push back or pull forward in depth while keeping the size on screen; `H` hides; `Delete` removes.
+- **Look:** `C` opens Adjust: brightness, contrast, highlights, shadows, fade, saturation, warmth, tint and hue for the selected layers, or a grade over the whole book when nothing's selected. Hold `\` to compare with the original. Layers also have soft shadows, with a Softness slider.
+- **Camera:** `F` flies the camera freely; `P` presents the book full-screen (arrows or Space to step, `A` autoplays, `Esc` leaves).
+
 ## Where to make common changes
 
 | I want to… | Change |
@@ -206,6 +261,8 @@ They're all clear `<button>`s laid over the paper, with an `aria-label`, keyboar
 | Change a control (ribbons, doors…) | `Controls` in `components/wrapped26/Story26.tsx`. |
 | Change the start page | `components/wrapped26/Start26.tsx` (the paper is the `gw26-start` screen). The fetching logic is in `app/make/page.tsx`. |
 | Change how paper moves | `components/cutout/Player.tsx`. It affects every story and the Studio player too. Read the comments on the timing constants first. |
+| Work on a Diorama Studio book | Open `/diorama` in dev. Commit `designs/diorama/` and any new `public/diorama/uploads/` files yourself afterwards. |
+| Make a new route public | Add it to `PUBLIC` in `proxy.ts`. Only do this at launch, or for something meant for everyone. |
 | Change how screens reflow on phones | `components/cutout/adapt.ts`. This also affects every screen, so check a few in `/cutout/play` at phone and desktop sizes. |
 
 ## Conventions

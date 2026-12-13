@@ -12,6 +12,7 @@
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
     "@vercel/analytics": "^1.6.1",
     "dialkit": "^2.2.1",
     "framer-motion": "^12.23.25",
@@ -22,7 +23,9 @@
     "react": "19.2.0",
     "react-dom": "19.2.0",
     "sentiment": "^5.0.2",
-    "three": "^0.187.0"
+    "sonner": "^2.0.8",
+    "three": "^0.187.0",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

@@ -1,0 +1,249 @@
+/**
+ * Diorama Studio: picture-book scenes you travel *into*.
+ *
+ * The whole book is one 3D world and one continuous camera move. Pieces cut
+ * from old illustrations stand in that world as paper planes at different
+ * depths; screens are moments on the timeline where the camera rests. Moving
+ * between screens is a flight down the camera path, so every layer gets its
+ * parallax for free, and deeper screens sit *behind* holes cut in the ones
+ * before them.
+ *
+ * Units: world units are CSS px on the phone frame when a plane sits exactly
+ * one focal distance (`focal`) in front of the camera. The camera looks down −z.
+ */
+
+export type Vec3 = { x: number; y: number; z: number };
+
+/** An illustration to cut from: one of the library's plates, or something dropped in. */
+export type Asset = {
+  id: string;
+  kind: 'plate' | 'upload';
+  name: string;
+  /** URL to load it from. Uploads are blob: URLs rebuilt from IndexedDB on load. */
+  src: string;
+  w: number;
+  h: number;
+};
+
+/**
+ * A piece cut from an asset. The mask lives at the asset's full resolution,
+ * cropped to `bbox`; the visible piece is rebuilt from asset + mask whenever
+ * it's needed, so only the mask is ever stored.
+ */
+export type Cutout = {
+  id: string;
+  name: string;
+  assetId: string;
+  /** Asset-pixel rectangle the mask covers */
+  bbox: { x: number; y: number; w: number; h: number };
+  /** Cropped alpha mask as a PNG data URL (grey = alpha) */
+  mask: string;
+  /** Bumped on every save so textures know to rebuild */
+  rev: number;
+  createdAt: number;
+};
+
+export type EaseId =
+  | 'linear'
+  | 'ease'
+  | 'out-quad'
+  | 'out-cubic'
+  | 'out-quart'
+  | 'out-quint'
+  | 'out-expo'
+  | 'in-out-quad'
+  | 'in-out-cubic'
+  | 'in-out-quart'
+  | 'in-out-quint'
+  | 'in-out-expo'
+  | 'hold'
+  | 'custom';
+
+export type Easing = { id: EaseId; /** cubic-bezier control points when id = custom */ bezier?: [number, number, number, number] };
+
+/**
+ * A keyframe. Keys either sit at a time on the timeline, or belong to a
+ * screen — then they hold for the screen's whole rest and move when the
+ * screen is retimed (that's how "the layer is here on screen 3" works).
+ */
+export type Key = { id: string; t?: number; screen?: string; v: number; ease: Easing };
+
+export const ANIMATABLE = ['x', 'y', 'z', 'scale', 'rotation', 'tiltX', 'tiltY', 'opacity'] as const;
+export type Prop = (typeof ANIMATABLE)[number];
+
+export type Idle = 'none' | 'sway' | 'float' | 'breathe' | 'flutter' | 'drift';
+export type Pivot = 'center' | 'bottom' | 'top' | 'left' | 'right';
+
+export type Layer = {
+  id: string;
+  name: string;
+  /** What it shows: a cut piece, a whole plate, or a plain sheet of paper */
+  source: { kind: 'cutout'; id: string } | { kind: 'asset'; id: string } | { kind: 'paper'; w: number; h: number; color: string };
+  /** The screen it was made on, for grouping in the layers list. Every layer lives in the one shared world. */
+  screen: string | null;
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  /** Roll, degrees */
+  rotation: number;
+  /** Hinge angles, degrees: tiltX folds it back like a pop-up flap, tiltY turns it like a door */
+  tiltX: number;
+  tiltY: number;
+  opacity: number;
+  pivot: Pivot;
+  hidden: boolean;
+  locked: boolean;
+  /** Die-cut paper margin around the piece, px of the source image */
+  border: number;
+  borderColor: string;
+  /** Drop shadow onto whatever is behind, 0–1 */
+  shadow: number;
+  /** How far the shadow blurs, 0 (hard cut paper) – 1 (very soft). Unset means the soft default. */
+  softness?: number;
+  /** Colour adjustments, in slider units (see ADJUSTMENTS) */
+  adjust?: Adjust;
+  /** Loop it keeps up all the time */
+  idle: { type: Idle; amount: number; period: number };
+  /** Keyframes per property. A property with keys is driven by them. */
+  tracks: Partial<Record<Prop, Key[]>>;
+};
+
+export type CameraPose = { x: number; y: number; z: number; roll: number };
+
+/** How the camera gets *to* a screen from the one before it */
+export type Travel = {
+  ease: Easing;
+  /**
+   * zoom: distance to the destination closes geometrically, so pushing into a
+   * scene reads as a steady dive (infinite-zoom feel). glide: plain spline.
+   */
+  mode: 'zoom' | 'glide';
+  /** Extra roll added along the way, degrees */
+  twist: number;
+};
+
+export type Screen = {
+  id: string;
+  name: string;
+  /** When the camera arrives here, seconds from the start */
+  t: number;
+  /** How long it rests here */
+  hold: number;
+  camera: CameraPose;
+  travel: Travel;
+};
+
+export type FramePreset = { id: string; label: string; w: number; h: number };
+export const FRAMES: FramePreset[] = [
+  { id: 'phone', label: 'Phone · 390 × 844', w: 390, h: 844 },
+  { id: 'story', label: 'Story · 9:16', w: 405, h: 720 },
+  { id: 'square', label: 'Square', w: 600, h: 600 },
+  { id: 'wide', label: 'Wide · 16:9', w: 960, h: 540 },
+];
+
+export type Project = {
+  version: 1;
+  id: string;
+  name: string;
+  frame: { w: number; h: number };
+  /** Distance from the camera at which 1 world unit = 1 frame px */
+  focal: number;
+  background: string;
+  /** Far layers fade toward the background colour, 0–1 */
+  haze: number;
+  /** A colour grade over the whole book, applied after each layer's own adjustments */
+  grade?: Adjust;
+  assets: Asset[];
+  cutouts: Cutout[];
+  layers: Layer[];
+  screens: Screen[];
+  createdAt: number;
+  updatedAt: number;
+};
+
+/** Colour adjustments. Values are slider units: −100…100, hue in degrees, fade 0…100. 0 is untouched. */
+export const ADJUSTMENTS = [
+  { id: 'brightness', label: 'Brightness', group: 'Light', min: -100, max: 100 },
+  { id: 'contrast', label: 'Contrast', group: 'Light', min: -100, max: 100 },
+  { id: 'highlights', label: 'Highlights', group: 'Light', min: -100, max: 100 },
+  { id: 'shadows', label: 'Shadows', group: 'Light', min: -100, max: 100 },
+  { id: 'fade', label: 'Fade', group: 'Light', min: 0, max: 100 },
+  { id: 'saturation', label: 'Saturation', group: 'Colour', min: -100, max: 100 },
+  { id: 'warmth', label: 'Warmth', group: 'Colour', min: -100, max: 100 },
+  { id: 'tint', label: 'Tint', group: 'Colour', min: -100, max: 100 },
+  { id: 'hue', label: 'Hue', group: 'Colour', min: -180, max: 180 },
+] as const;
+export type AdjustId = (typeof ADJUSTMENTS)[number]['id'];
+export type Adjust = Partial<Record<AdjustId, number>>;
+export const SOFTNESS = 0.6;
+
+export const uid = (p = '') => `${p}${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`;
+
+export const EASE_OUT: Easing = { id: 'out-quart' };
+export const EASE_TRAVEL: Easing = { id: 'in-out-cubic' };
+
+export function newScreen(partial: Partial<Screen> = {}): Screen {
+  return {
+    id: uid('s_'),
+    name: 'Screen',
+    t: 0,
+    hold: 1.2,
+    camera: { x: 0, y: 0, z: 0, roll: 0 },
+    travel: { ease: EASE_TRAVEL, mode: 'zoom', twist: 0 },
+    ...partial,
+  };
+}
+
+export function newLayer(partial: Partial<Layer> & Pick<Layer, 'source' | 'name'>): Layer {
+  return {
+    id: uid('l_'),
+    screen: null,
+    x: 0,
+    y: 0,
+    z: -1000,
+    scale: 1,
+    rotation: 0,
+    tiltX: 0,
+    tiltY: 0,
+    opacity: 1,
+    pivot: 'center',
+    hidden: false,
+    locked: false,
+    border: 0,
+    borderColor: '#f4ecdc',
+    shadow: 0.35,
+    idle: { type: 'none', amount: 0.5, period: 4 },
+    tracks: {},
+    ...partial,
+  };
+}
+
+export function newProject(name = 'Untitled book'): Project {
+  const now = Date.now();
+  return {
+    version: 1,
+    id: uid('p_'),
+    name,
+    frame: { w: 390, h: 844 },
+    focal: 1000,
+    background: '#1b1915',
+    haze: 0.35,
+    assets: [],
+    cutouts: [],
+    layers: [],
+    screens: [newScreen({ name: 'Cover', t: 0, hold: 1.5 })],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export const PAPER_SWATCHES = ['#f4ecdc', '#fffaf0', '#e9dcc0', '#d8c7a3', '#2b2620', '#7a2e2a', '#33476b', '#5a6b3a', '#c99b3b'];
+
+/** Total running time: the last screen's arrival plus its rest. */
+export function duration(p: Pick<Project, 'screens'>) {
+  const last = p.screens[p.screens.length - 1];
+  return last ? last.t + last.hold : 0;
+}
+
+export const sortScreens = (screens: Screen[]) => [...screens].sort((a, b) => a.t - b.t);

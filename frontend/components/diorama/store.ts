@@ -1,0 +1,400 @@
+'use client';
+
+import { create } from 'zustand';
+import { cameraAt, keyAt, locate, poseAt } from './anim';
+import { sourceSize } from './assets';
+import {
+  ANIMATABLE,
+  duration,
+  EASE_OUT,
+  newLayer,
+  newProject,
+  newScreen,
+  sortScreens,
+  uid,
+  type CameraPose,
+  type Key,
+  type Layer,
+  type Project,
+  type Prop,
+  type Screen,
+} from './model';
+
+export type View = 'screen' | 'split' | '3d';
+export type Selection =
+  | { kind: 'none' }
+  | { kind: 'layers'; ids: string[] }
+  | { kind: 'screen'; id: string }
+  | { kind: 'travel'; id: string } // the screen the travel arrives at
+  | { kind: 'key'; layer: string; prop: Prop; key: string };
+
+export type CutTarget = { assetId: string; cutoutId: string | null; /** layer to update when done */ layerId?: string };
+
+type HistoryEntry = { project: Project; selection: Selection };
+
+type State = {
+  project: Project;
+  selection: Selection;
+  time: number;
+  playing: boolean;
+  loop: boolean;
+  speed: number;
+  view: View;
+  /** Free camera: flying around the world, detached from the timeline */
+  fly: CameraPose | null;
+  /** Auto-key every edit, even on properties that aren't animated yet */
+  record: boolean;
+  leftTab: 'layers' | 'library';
+  cut: CutTarget | null;
+  present: boolean;
+  /** The colour adjustment panel: for the selected layers, or the whole book's grade */
+  adjust: null | 'layers' | 'book';
+  /** Screen-view board: zoom of the frame and pan, in screen px */
+  board: { zoom: number; x: number; y: number };
+  past: HistoryEntry[];
+  future: HistoryEntry[];
+  /** For merging a drag's many edits into one undo step */
+  lastTag: string | null;
+  lastAt: number;
+  hydrated: boolean;
+};
+
+type Actions = {
+  load(project: Project): void;
+  /** Change the project. tag merges rapid edits with the same tag into one undo step. */
+  edit(fn: (p: Project) => Project, tag?: string): void;
+  undo(): void;
+  redo(): void;
+  select(sel: Selection): void;
+  setTime(t: number): void;
+  setPlaying(v: boolean): void;
+  set<K extends keyof State>(key: K, value: State[K]): void;
+
+  updateLayer(id: string, patch: Partial<Layer>, tag?: string): void;
+  /** Animatable edits: keyed when the property is animated (or record is on), otherwise base values. */
+  setLayerProps(id: string, values: Partial<Record<Prop, number>>, tag?: string): void;
+  addLayer(layer: Layer): void;
+  removeLayers(ids: string[]): void;
+  duplicateLayers(ids: string[]): void;
+  reorderLayer(id: string, z: number): void;
+
+  toggleKey(layerId: string, prop: Prop): void;
+  removeKey(layerId: string, prop: Prop, keyId: string): void;
+  updateKey(layerId: string, prop: Prop, keyId: string, patch: Partial<Key>, tag?: string): void;
+
+  addScreenAfter(fromId?: string | null, through?: string | null): string;
+  markScreenHere(): string;
+  updateScreen(id: string, patch: Partial<Screen>, tag?: string): void;
+  removeScreen(id: string): void;
+  retime(id: string, t: number, tag?: string): void;
+  goToScreen(id: string): void;
+  /** The camera the editor is looking through right now */
+  camera(): CameraPose;
+  /** The screen the playhead rests on, if any */
+  restingScreen(): Screen | null;
+};
+
+const cloneProject = (p: Project): Project => structuredClone(p);
+
+export const useStudio = create<State & Actions>((set, get) => ({
+  project: newProject(),
+  selection: { kind: 'none' },
+  time: 0,
+  playing: false,
+  loop: true,
+  speed: 1,
+  view: 'screen',
+  fly: null,
+  record: false,
+  leftTab: 'library',
+  cut: null,
+  present: false,
+  adjust: null,
+  board: { zoom: 0, x: 0, y: 0 },
+  past: [],
+  future: [],
+  lastTag: null,
+  lastAt: 0,
+  hydrated: false,
+
+  load(project) {
+    set({ project, past: [], future: [], selection: { kind: 'none' }, time: 0, fly: null, hydrated: true });
+  },
+
+  edit(fn, tag) {
+    const { project, selection, past, lastTag, lastAt } = get();
+    const next = fn(project);
+    if (next === project) return;
+    next.updatedAt = Date.now();
+    const now = performance.now();
+    const merge = tag != null && tag === lastTag && now - lastAt < 1200;
+    set({
+      project: next,
+      past: merge ? past : [...past.slice(-120), { project, selection }],
+      future: [],
+      lastTag: tag ?? null,
+      lastAt: now,
+    });
+  },
+
+  undo() {
+    const { past, future, project, selection } = get();
+    const prev = past[past.length - 1];
+    if (!prev) return;
+    set({ project: prev.project, selection: prev.selection, past: past.slice(0, -1), future: [{ project, selection }, ...future], lastTag: null });
+  },
+
+  redo() {
+    const { past, future, project, selection } = get();
+    const next = future[0];
+    if (!next) return;
+    set({ project: next.project, selection: next.selection, future: future.slice(1), past: [...past, { project, selection }], lastTag: null });
+  },
+
+  select(selection) {
+    set({ selection });
+  },
+
+  setTime(t) {
+    const end = duration(get().project);
+    set({ time: Math.min(Math.max(0, t), end), fly: null });
+  },
+
+  setPlaying(v) {
+    const { time, project } = get();
+    if (v && time >= duration(project) - 1e-3) set({ time: 0 });
+    set({ playing: v, fly: v ? null : get().fly });
+  },
+
+  set(key, value) {
+    set({ [key]: value } as Partial<State>);
+  },
+
+  updateLayer(id, patch, tag) {
+    get().edit((p) => ({ ...p, layers: p.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)) }), tag);
+  },
+
+  setLayerProps(id, values, tag) {
+    const { time, record } = get();
+    get().edit((p) => {
+      const screens = p.screens;
+      const where = locate(screens, time);
+      const resting = 'rest' in where ? where.rest : null;
+      return {
+        ...p,
+        layers: p.layers.map((l) => {
+          if (l.id !== id) return l;
+          const next: Layer = { ...l, tracks: { ...l.tracks } };
+          for (const [prop, v] of Object.entries(values) as [Prop, number][]) {
+            if (!ANIMATABLE.includes(prop) || v == null || Number.isNaN(v)) continue;
+            const keys = l.tracks[prop];
+            if (keys?.length || record) {
+              const list = [...(keys ?? [])];
+              // First key on a property: pin its current value at the start too, so it travels from somewhere
+              if (!list.length && record) {
+                const base = l[prop];
+                if (!(resting && resting.id === screens[0]?.id) && time > 0)
+                  list.push({ id: uid('k_'), screen: screens[0]?.id, v: base, ease: EASE_OUT });
+              }
+              const hit = keyAt(list, screens, time);
+              if (hit) list[list.indexOf(hit)] = { ...hit, v };
+              else list.push(resting ? { id: uid('k_'), screen: resting.id, v, ease: EASE_OUT } : { id: uid('k_'), t: time, v, ease: EASE_OUT });
+              next.tracks[prop] = list;
+            } else {
+              (next as Record<Prop, number>)[prop] = v;
+            }
+          }
+          return next;
+        }),
+      };
+    }, tag);
+  },
+
+  addLayer(layer) {
+    get().edit((p) => ({ ...p, layers: [...p.layers, layer] }));
+    set({ selection: { kind: 'layers', ids: [layer.id] }, leftTab: get().leftTab });
+  },
+
+  removeLayers(ids) {
+    get().edit((p) => ({ ...p, layers: p.layers.filter((l) => !ids.includes(l.id)) }));
+    set({ selection: { kind: 'none' } });
+  },
+
+  duplicateLayers(ids) {
+    const copies: Layer[] = [];
+    get().edit((p) => {
+      const add = p.layers.filter((l) => ids.includes(l.id)).map((l) => {
+        const c = { ...structuredClone(l), id: uid('l_'), name: `${l.name} copy`, x: l.x + 24, y: l.y - 24 };
+        copies.push(c);
+        return c;
+      });
+      return { ...p, layers: [...p.layers, ...add] };
+    });
+    set({ selection: { kind: 'layers', ids: copies.map((c) => c.id) } });
+  },
+
+  reorderLayer(id, z) {
+    get().updateLayer(id, { z });
+  },
+
+  toggleKey(layerId, prop) {
+    const { time, project } = get();
+    const layer = project.layers.find((l) => l.id === layerId);
+    if (!layer) return;
+    const keys = layer.tracks[prop] ?? [];
+    const hit = keyAt(keys, project.screens, time);
+    if (hit) {
+      get().removeKey(layerId, prop, hit.id);
+      return;
+    }
+    // Key the value you're currently seeing
+    const where = locate(project.screens, time);
+    const resting = 'rest' in where ? where.rest : null;
+    const v = poseAt(layer, project.screens, time, false)[prop];
+    const key: Key = resting ? { id: uid('k_'), screen: resting.id, v, ease: EASE_OUT } : { id: uid('k_'), t: time, v, ease: EASE_OUT };
+    get().edit((p) => ({
+      ...p,
+      layers: p.layers.map((l) => (l.id === layerId ? { ...l, tracks: { ...l.tracks, [prop]: [...keys, key] } } : l)),
+    }));
+  },
+
+  removeKey(layerId, prop, keyId) {
+    get().edit((p) => ({
+      ...p,
+      layers: p.layers.map((l) => {
+        if (l.id !== layerId) return l;
+        const keys = (l.tracks[prop] ?? []).filter((k) => k.id !== keyId);
+        const tracks = { ...l.tracks, [prop]: keys };
+        // The last key going away leaves the property at the value it had
+        const next = { ...l, tracks };
+        if (!keys.length) {
+          delete tracks[prop];
+          const gone = l.tracks[prop]?.find((k) => k.id === keyId);
+          if (gone) (next as Record<Prop, number>)[prop] = gone.v;
+        }
+        return next;
+      }),
+    }));
+  },
+
+  updateKey(layerId, prop, keyId, patch, tag) {
+    get().edit(
+      (p) => ({
+        ...p,
+        layers: p.layers.map((l) =>
+          l.id !== layerId ? l : { ...l, tracks: { ...l.tracks, [prop]: (l.tracks[prop] ?? []).map((k) => (k.id === keyId ? { ...k, ...patch } : k)) } },
+        ),
+      }),
+      tag,
+    );
+  },
+
+  addScreenAfter(fromId, through) {
+    const { project } = get();
+    const screens = sortScreens(project.screens);
+    const from = screens.find((s) => s.id === fromId) ?? screens[screens.length - 1];
+    const F = project.focal;
+    let camera: CameraPose = { x: 0, y: 0, z: 0, roll: 0 };
+    if (from) {
+      // Deeper in: halfway to the nearest thing ahead (a 2× zoom), so the next screen is never empty
+      const ahead = project.layers
+        .filter((l) => !l.hidden && (l.screen === from.id || l.screen == null))
+        .map((l) => from.camera.z - poseAt(l, screens, from.t, false).z)
+        .filter((d) => d > F * 0.1);
+      const near = ahead.length ? Math.min(...ahead) : Infinity;
+      camera = { ...from.camera, z: from.camera.z - Math.min(F * 1.6, near * 0.5) };
+    }
+    // Travelling *into* a layer: frame it. If it already fills the frame, zoom 2× into its middle
+    const portal = through ? project.layers.find((l) => l.id === through) : null;
+    if (portal && from) {
+      const p = poseAt(portal, screens, from.t, false);
+      const size = sourceSize(portal, project);
+      const dNow = from.camera.z - p.z;
+      // Close enough that it fits the frame with a little air round it
+      const fit = F * 1.15 * Math.max((size.w * p.scale) / project.frame.w, (size.h * p.scale) / project.frame.h);
+      const d = dNow > 0 && fit > dNow * 0.8 ? dNow * 0.5 : Math.max(F * 0.1, fit);
+      camera = { x: p.x, y: p.y, z: p.z + d, roll: from.camera.roll };
+    }
+    const idx = from ? screens.indexOf(from) : -1;
+    const t = from ? from.t + from.hold + 1.6 : 0;
+    const screen = newScreen({ name: `Screen ${screens.length + 1}`, t, camera });
+    get().edit((p) => {
+      // Push the screens after it later to make room
+      const shift = idx >= 0 && idx < screens.length - 1 ? screen.hold + 1.6 : 0;
+      const moved = p.screens.map((s) => (from && s.t > from.t ? { ...s, t: s.t + shift } : s));
+      return { ...p, screens: sortScreens([...moved, screen]) };
+    });
+    set({ time: screen.t, fly: null, selection: { kind: 'screen', id: screen.id } });
+    return screen.id;
+  },
+
+  markScreenHere() {
+    const { time, project, fly } = get();
+    const camera = fly ?? cameraAt(project, time);
+    const where = locate(sortScreens(project.screens), time);
+    // Marking while resting on a screen re-captures that screen instead
+    if ('rest' in where && where.rest && Math.abs(time - where.rest.t) < 0.05 && !fly) return where.rest.id;
+    if ('rest' in where && where.rest && fly) {
+      get().updateScreen(where.rest.id, { camera });
+      set({ fly: null });
+      return where.rest.id;
+    }
+    const screen = newScreen({ name: `Screen ${project.screens.length + 1}`, t: time, camera, hold: 1 });
+    get().edit((p) => ({ ...p, screens: sortScreens([...p.screens.map((s) => (s.t >= time ? { ...s, t: s.t + screen.hold } : s)), screen]) }));
+    set({ fly: null, selection: { kind: 'screen', id: screen.id } });
+    return screen.id;
+  },
+
+  updateScreen(id, patch, tag) {
+    get().edit((p) => ({ ...p, screens: sortScreens(p.screens.map((s) => (s.id === id ? { ...s, ...patch } : s))) }), tag);
+  },
+
+  removeScreen(id) {
+    const { project } = get();
+    if (project.screens.length <= 1) return;
+    get().edit((p) => ({
+      ...p,
+      screens: p.screens.filter((s) => s.id !== id),
+      layers: p.layers.map((l) => {
+        const tracks = { ...l.tracks };
+        for (const prop of Object.keys(tracks) as Prop[]) tracks[prop] = tracks[prop]!.filter((k) => k.screen !== id);
+        return { ...l, screen: l.screen === id ? null : l.screen, tracks };
+      }),
+    }));
+    set({ selection: { kind: 'none' } });
+  },
+
+  retime(id, t, tag) {
+    const { project } = get();
+    const screens = sortScreens(project.screens);
+    const i = screens.findIndex((s) => s.id === id);
+    if (i < 0) return;
+    const prev = screens[i - 1];
+    const next = screens[i + 1];
+    const lo = prev ? prev.t + prev.hold + 0.1 : 0;
+    const hi = next ? next.t - screens[i].hold - 0.1 : Infinity;
+    const clamped = i === 0 ? 0 : Math.min(hi, Math.max(lo, t));
+    get().updateScreen(id, { t: Math.round(clamped * 100) / 100 }, tag);
+  },
+
+  goToScreen(id) {
+    const s = get().project.screens.find((x) => x.id === id);
+    if (s) set({ time: s.t, fly: null, playing: false });
+  },
+
+  camera() {
+    const { fly, project, time } = get();
+    return fly ?? cameraAt(project, time);
+  },
+
+  restingScreen() {
+    const { project, time, fly } = get();
+    if (fly) return null;
+    const where = locate(project.screens, time);
+    return 'rest' in where ? where.rest : null;
+  },
+}));
+
+export const selectedLayerIds = (s: Selection) => (s.kind === 'layers' ? s.ids : s.kind === 'key' ? [s.layer] : []);
+
+export { cloneProject, newLayer };
