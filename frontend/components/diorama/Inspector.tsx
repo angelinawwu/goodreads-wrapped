@@ -1,13 +1,14 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Copy, Eye, EyeOff, Lock, LockOpen, Scissors, Trash2, Crosshair, Navigation } from 'lucide-react';
+import { Copy, Eye, EyeOff, Lock, LockOpen, Scissors, SlidersHorizontal, Trash2, Crosshair, Navigation } from 'lucide-react';
 import { bezierOf, EASES, ease, keyAt, locate, poseAt } from './anim';
-import { FRAMES, PAPER_SWATCHES, uid, type Easing, type Idle, type Key, type Layer, type Pivot, type Prop, type Screen } from './model';
+import { FRAMES, PAPER_SWATCHES, SOFTNESS, uid, type Easing, type Idle, type Key, type Layer, type Pivot, type Prop, type Screen } from './model';
 import { atDistance } from './place';
 import { eyeOf } from './Stage';
 import { selectedLayerIds, useStudio } from './store';
 import { Slider, Toggle } from './cut/CutTable';
+import AdjustPanel from './Adjust';
 import s from './diorama.module.css';
 
 export default function Inspector() {
@@ -17,8 +18,10 @@ export default function Inspector() {
   const ids = selectedLayerIds(selection);
   const layers = project.layers.filter((l) => ids.includes(l.id));
 
+  const adjust = useStudio((st) => st.adjust);
   let body: React.ReactNode;
-  if (selection.kind === 'key') body = <KeyPanel />;
+  if (adjust) body = <AdjustPanel />;
+  else if (selection.kind === 'key') body = <KeyPanel />;
   else if (selection.kind === 'travel') body = <TravelPanel id={selection.id} />;
   else if (selection.kind === 'screen') body = <ScreenPanel id={selection.id} />;
   else if (layers.length === 1) body = <LayerPanel layer={layers[0]} />;
@@ -180,6 +183,7 @@ function LayerPanel({ layer }: { layer: Layer }) {
               <Scissors size={13} /> {cutout ? 'Edit the cut' : 'Cut a piece from it'}
             </button>
           )}
+          <AdjustButton active={!!layer.adjust} onClick={() => st.set('adjust', 'layers')} />
         </div>
         <div className={s.iconRow}>
           <button className={s.iconBtn} onClick={() => st.updateLayer(layer.id, { hidden: !layer.hidden })} title="Hide (H)">
@@ -241,6 +245,16 @@ function LayerPanel({ layer }: { layer: Layer }) {
         <Slider label="Die-cut margin" value={layer.border} min={0} max={60} onChange={(v) => st.updateLayer(layer.id, { border: v }, `border-${layer.id}`)} />
         {layer.border > 0 && <Swatches value={layer.borderColor} onChange={(c) => st.updateLayer(layer.id, { borderColor: c }, `bc-${layer.id}`)} />}
         <Slider label="Shadow" value={Math.round(layer.shadow * 100)} min={0} max={100} unit="%" onChange={(v) => st.updateLayer(layer.id, { shadow: v / 100 }, `shadow-${layer.id}`)} />
+        {layer.shadow > 0.01 && (
+          <Slider
+            label="Softness"
+            value={Math.round((layer.softness ?? SOFTNESS) * 100)}
+            min={0}
+            max={100}
+            unit="%"
+            onChange={(v) => st.updateLayer(layer.id, { softness: v / 100 }, `soft-${layer.id}`)}
+          />
+        )}
         {layer.source.kind === 'paper' && (
           <Swatches
             value={layer.source.color}
@@ -384,6 +398,7 @@ function MultiPanel({ layers }: { layers: Layer[] }) {
       <button className={s.btnWide} onClick={spread} title="Pushes them apart in depth without changing how this screen looks: instant parallax">
         Spread in depth
       </button>
+      <AdjustButton wide active={layers.some((l) => !!l.adjust)} onClick={() => st.set('adjust', 'layers')} />
       <div className={s.grid2}>
         <button className={s.btn} onClick={() => st.duplicateLayers(layers.map((l) => l.id))}>
           Duplicate
@@ -634,6 +649,7 @@ function BookPanel() {
           title="Focal distance. Shorter = wide angle: deeper parallax and a faster-feeling dive. Longer = flatter, like a telephoto."
           onChange={(v, tag) => st.edit((q) => ({ ...q, focal: v }), tag ?? 'focal')}
         />
+        <AdjustButton wide label="Colour grade" active={!!p.grade} onClick={() => st.set('adjust', 'book')} />
         <span className={s.label}>Backdrop</span>
         <Swatches value={p.background} onChange={(c) => st.edit((q) => ({ ...q, background: c }), 'bg')} />
         <Slider label="Haze with depth" value={Math.round(p.haze * 100)} min={0} max={100} unit="%" onChange={(v) => st.edit((q) => ({ ...q, haze: v / 100 }), 'haze')} />
@@ -666,10 +682,24 @@ function BookPanel() {
           <dd>Scrub time</dd>
           <dt>P</dt>
           <dd>Present</dd>
+          <dt>C</dt>
+          <dd>Adjust colour (selection, or the whole book)</dd>
+          <dt>\</dt>
+          <dd>Hold to compare without adjustments</dd>
           <dt>⌘V</dt>
           <dd>Paste an image or image link onto the screen</dd>
         </dl>
       </Section>
     </>
+  );
+}
+
+/** Opens the colour adjustment panel. A dot shows when something is already adjusted. */
+function AdjustButton({ onClick, active, wide, label = 'Adjust' }: { onClick: () => void; active: boolean; wide?: boolean; label?: string }) {
+  return (
+    <button className={wide ? s.btnWide : s.btn} onClick={onClick} title="Brightness, contrast, colour… (C)">
+      <SlidersHorizontal size={13} /> {label}
+      {active && <span className={s.adjustDot} />}
+    </button>
   );
 }

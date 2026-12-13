@@ -99,6 +99,10 @@ export type Layer = {
   borderColor: string;
   /** Drop shadow onto whatever is behind, 0–1 */
   shadow: number;
+  /** How far the shadow blurs, 0 (hard cut paper) – 1 (very soft). Unset means the soft default. */
+  softness?: number;
+  /** Colour adjustments, in slider units (see ADJUSTMENTS) */
+  adjust?: Adjust;
   /** Loop it keeps up all the time */
   idle: { type: Idle; amount: number; period: number };
   /** Keyframes per property. A property with keys is driven by them. */
@@ -148,6 +152,8 @@ export type Project = {
   background: string;
   /** Far layers fade toward the background colour, 0–1 */
   haze: number;
+  /** A colour grade over the whole book, applied after each layer's own adjustments */
+  grade?: Adjust;
   assets: Asset[];
   cutouts: Cutout[];
   layers: Layer[];
@@ -155,6 +161,22 @@ export type Project = {
   createdAt: number;
   updatedAt: number;
 };
+
+/** Colour adjustments. Values are slider units: −100…100, hue in degrees, fade 0…100. 0 is untouched. */
+export const ADJUSTMENTS = [
+  { id: 'brightness', label: 'Brightness', group: 'Light', min: -100, max: 100 },
+  { id: 'contrast', label: 'Contrast', group: 'Light', min: -100, max: 100 },
+  { id: 'highlights', label: 'Highlights', group: 'Light', min: -100, max: 100 },
+  { id: 'shadows', label: 'Shadows', group: 'Light', min: -100, max: 100 },
+  { id: 'fade', label: 'Fade', group: 'Light', min: 0, max: 100 },
+  { id: 'saturation', label: 'Saturation', group: 'Colour', min: -100, max: 100 },
+  { id: 'warmth', label: 'Warmth', group: 'Colour', min: -100, max: 100 },
+  { id: 'tint', label: 'Tint', group: 'Colour', min: -100, max: 100 },
+  { id: 'hue', label: 'Hue', group: 'Colour', min: -180, max: 180 },
+] as const;
+export type AdjustId = (typeof ADJUSTMENTS)[number]['id'];
+export type Adjust = Partial<Record<AdjustId, number>>;
+export const SOFTNESS = 0.6;
 
 export const uid = (p = '') => `${p}${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`;
 

@@ -47,6 +47,8 @@ type State = {
   leftTab: 'layers' | 'library';
   cut: CutTarget | null;
   present: boolean;
+  /** The colour adjustment panel: for the selected layers, or the whole book's grade */
+  adjust: null | 'layers' | 'book';
   /** Screen-view board: zoom of the frame and pan, in screen px */
   board: { zoom: number; x: number; y: number };
   past: HistoryEntry[];
@@ -107,6 +109,7 @@ export const useStudio = create<State & Actions>((set, get) => ({
   leftTab: 'library',
   cut: null,
   present: false,
+  adjust: null,
   board: { zoom: 0, x: 0, y: 0 },
   past: [],
   future: [],

@@ -10,6 +10,7 @@ import { atDistance, framePoint, placeCutout } from './place';
 import { addUpload, boardFor, eyeOf, stage } from './Stage';
 import { selectedLayerIds, useStudio, type View } from './store';
 import { sam } from './cut/segment';
+import { setCompare } from './Adjust';
 import Stage from './Stage';
 import Timeline from './Timeline';
 import Inspector from './Inspector';
@@ -524,8 +525,16 @@ function useShortcuts() {
           else if (st.selection.kind === 'key') st.removeKey(st.selection.layer, st.selection.prop, st.selection.key);
           else return;
           break;
+        case 'c':
+        case 'C':
+          st.set('adjust', st.adjust ? null : ids.length ? 'layers' : 'book');
+          break;
+        case '\\':
+          setCompare(true);
+          break;
         case 'Escape':
-          if (st.fly) useStudio.setState({ fly: null });
+          if (st.adjust) st.set('adjust', null);
+          else if (st.fly) useStudio.setState({ fly: null });
           else st.select({ kind: 'none' });
           break;
         default:
@@ -533,8 +542,14 @@ function useShortcuts() {
       }
       e.preventDefault();
     };
-    const up = (e: KeyboardEvent) => held.delete(e.code);
-    const blur = () => held.clear();
+    const up = (e: KeyboardEvent) => {
+      held.delete(e.code);
+      if (e.key === '\\') setCompare(false);
+    };
+    const blur = () => {
+      held.clear();
+      setCompare(false);
+    };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', blur);

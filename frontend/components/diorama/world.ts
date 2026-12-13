@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { cameraAt, poseAt, samplePath } from './anim';
 import { buildPiece, pieceKey, sourceSize, type Piece } from './assets';
-import type { CameraPose, Layer, Project } from './model';
+import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
 
 /**
  * The world, drawn with one WebGL context into one canvas that spans the
@@ -25,16 +25,82 @@ uniform vec3 haze;
 uniform float hazeAmt;
 uniform float shadow;
 uniform float ready;
+// Colour adjustments, normalised: (brightness, contrast, highlights) (shadows, saturation, warmth) (tint, hue, fade)
+uniform vec3 adjA;
+uniform vec3 adjB;
+uniform vec3 adjC;
+uniform vec3 gradeA;
+uniform vec3 gradeB;
+uniform vec3 gradeC;
+// Soft shadow: the shadow plane is padded by padUv around the piece and blurred by blurUv
+uniform vec2 padUv;
+uniform vec2 blurUv;
+uniform float blurBias;
 varying vec2 vUv;
+
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+vec3 adjust(vec3 c, vec3 a, vec3 b, vec3 d) {
+  c *= exp2(a.x * 1.2);
+  float l = luma(c);
+  c += c * b.x * 0.9 * (1.0 - smoothstep(0.0, 0.55, l));
+  c += a.z * 0.45 * smoothstep(0.45, 1.0, l) * (a.z > 0.0 ? (1.0 - c) : c);
+  c = (c - 0.5) * (1.0 + a.y * (a.y > 0.0 ? 1.2 : 0.85)) + 0.5;
+  // Saturation before warmth and tint, so a black-and-white piece can still be warmed into sepia
+  c = mix(vec3(luma(c)), c, 1.0 + b.y);
+  c += vec3(b.z * 0.09, b.z * 0.02, -b.z * 0.1);
+  c += vec3(d.x * 0.05, -d.x * 0.08, d.x * 0.05);
+  if (abs(d.y) > 0.0) {
+    const vec3 k = vec3(0.57735);
+    float ca = cos(d.y);
+    c = c * ca + cross(k, c) * sin(d.y) + k * dot(k, c) * (1.0 - ca);
+  }
+  c = c * (1.0 - d.z * 0.28) + d.z * 0.16;
+  return clamp(c, 0.0, 1.0);
+}
+
+float alphaAt(vec2 uv) {
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0;
+  return texture2D(map, uv, blurBias).a;
+}
+
 void main() {
-  vec4 c = ready > 0.5 ? texture2D(map, vUv) : vec4(0.86, 0.82, 0.74, 0.25);
   if (shadow > 0.0) {
-    gl_FragColor = vec4(0.07, 0.045, 0.03, c.a * shadow * opacity);
+    vec2 uv = vUv * (1.0 + 2.0 * padUv) - padUv;
+    float a = 0.0;
+    if (ready < 0.5) a = 0.0;
+    else if (blurUv.x <= 0.0) a = alphaAt(uv);
+    else {
+      // A golden-angle disc of samples from a blurrier mip level: soft, even falloff
+      for (int i = 0; i < 28; i++) {
+        float fi = float(i);
+        float r = sqrt((fi + 0.5) / 28.0);
+        float th = fi * 2.39996;
+        a += alphaAt(uv + vec2(cos(th), sin(th)) * r * blurUv);
+      }
+      a /= 28.0;
+    }
+    gl_FragColor = vec4(0.07, 0.045, 0.03, a * shadow * opacity);
   } else {
-    gl_FragColor = vec4(mix(c.rgb, haze, hazeAmt), c.a * opacity);
+    vec4 c = ready > 0.5 ? texture2D(map, vUv) : vec4(0.86, 0.82, 0.74, 0.25);
+    vec3 rgb = adjust(c.rgb, adjA, adjB, adjC);
+    rgb = adjust(rgb, gradeA, gradeB, gradeC);
+    gl_FragColor = vec4(mix(rgb, haze, hazeAmt), c.a * opacity);
   }
   if (gl_FragColor.a < 0.004) discard;
 }`;
+
+/** Slider units to the shader's normalised (a, b, c) triples. */
+function packAdjust(a: Adjust | undefined, out: [THREE.Vector3, THREE.Vector3, THREE.Vector3]) {
+  const v = (k: keyof Adjust) => (a?.[k] ?? 0) / 100;
+  out[0].set(v('brightness'), v('contrast'), v('highlights'));
+  out[1].set(v('shadows'), v('saturation'), v('warmth'));
+  out[2].set(v('tint'), ((a?.hue ?? 0) * Math.PI) / 180, v('fade'));
+}
+
+const SHADOW_PAD = 0.1;
+/** Just behind its piece: layers on one page sit 1.5 apart, so the shadow must land in front of the next one back */
+const SHADOW_Z = -0.25;
 
 type LayerNode = {
   id: string;
@@ -67,6 +133,15 @@ function makeMaterial(shadow: number) {
       hazeAmt: { value: 0 },
       shadow: { value: shadow },
       ready: { value: 0 },
+      adjA: { value: new THREE.Vector3() },
+      adjB: { value: new THREE.Vector3() },
+      adjC: { value: new THREE.Vector3() },
+      gradeA: { value: new THREE.Vector3() },
+      gradeB: { value: new THREE.Vector3() },
+      gradeC: { value: new THREE.Vector3() },
+      padUv: { value: new THREE.Vector2() },
+      blurUv: { value: new THREE.Vector2() },
+      blurBias: { value: 0 },
     },
     transparent: true,
     depthWrite: false,
@@ -112,6 +187,8 @@ export class World {
   private live = new THREE.Group(); // the camera you're looking through, shown in 3D
   private proxy = new THREE.Object3D(); // what the gizmo moves
   private project: Project | null = null;
+  /** Held while comparing: draws every layer without its colour adjustments or the book's grade */
+  compare = false;
   private orbitDom: HTMLElement | null = null;
   private orbitAimed = false;
   onPieceReady: (() => void) | null = null;
@@ -235,16 +312,19 @@ export class World {
 
   private resize(node: LayerNode) {
     const { w, h } = node.size;
-    for (const m of [node.mesh, node.shadow]) {
-      m.geometry.dispose();
-      m.geometry = new THREE.PlaneGeometry(w, h);
-    }
+    // The shadow plane is bigger than the piece, so its blur has room to fall off
+    const pad = Math.max(w, h) * SHADOW_PAD;
+    node.mesh.geometry.dispose();
+    node.mesh.geometry = new THREE.PlaneGeometry(w, h);
+    node.shadow.geometry.dispose();
+    node.shadow.geometry = new THREE.PlaneGeometry(w + pad * 2, h + pad * 2);
+    node.shadow.material.uniforms.padUv.value.set(pad / w, pad / h);
     node.outline.scale.set(w, h, 1);
     // Hinge sits at the pivot; the paper hangs off it
     const off = { center: [0, 0], bottom: [0, -h / 2], top: [0, h / 2], left: [-w / 2, 0], right: [w / 2, 0] }[node.pivot];
     node.hinge.position.set(off[0], off[1], 0);
     for (const o of [node.mesh, node.outline]) o.position.set(-off[0], -off[1], 0);
-    node.shadow.position.set(-off[0] + Math.max(w, h) * 0.012, -off[1] - Math.max(w, h) * 0.016, -1.5);
+    node.shadow.position.set(-off[0], -off[1], SHADOW_Z);
   }
 
   private syncPath(project: Project) {
@@ -346,8 +426,22 @@ export class World {
         m.uniforms.haze.value = bg;
         m.uniforms.hazeAmt.value = hazeAmt;
       }
-      node.shadow.material.uniforms.shadow.value = layer.shadow;
+      const sm = node.shadow.material.uniforms;
+      sm.shadow.value = layer.shadow;
       node.shadow.visible = layer.shadow > 0.01;
+      if (node.size.w) {
+        // Softer shadows fall further: the paper is lifted higher off the page
+        const soft = layer.softness ?? SOFTNESS;
+        const m = Math.max(node.size.w, node.size.h);
+        const r = m * 0.075 * soft;
+        sm.blurUv.value.set(r / node.size.w, r / node.size.h);
+        sm.blurBias.value = soft * 2.5;
+        const off = { center: [0, 0], bottom: [0, -node.size.h / 2], top: [0, node.size.h / 2], left: [-node.size.w / 2, 0], right: [node.size.w / 2, 0] }[node.pivot];
+        node.shadow.position.set(-off[0] + m * (0.01 + 0.012 * soft), -off[1] - m * (0.014 + 0.02 * soft), SHADOW_Z);
+      }
+      const mm = node.mesh.material.uniforms;
+      packAdjust(this.compare ? undefined : layer.adjust, [mm.adjA.value, mm.adjB.value, mm.adjC.value]);
+      packAdjust(this.compare ? undefined : project.grade, [mm.gradeA.value, mm.gradeB.value, mm.gradeC.value]);
       node.outline.visible = selected.includes(layer.id);
     }
   }
