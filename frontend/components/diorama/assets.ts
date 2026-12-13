@@ -1,0 +1,298 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import type { Asset, Cutout, Layer, Project } from './model';
+
+/* ----------------------------------------------------------------- plates -- */
+
+type ManifestItem = { id: string; n: number; w: number; h: number };
+let platesPromise: Promise<Asset[]> | null = null;
+
+export function loadPlates(): Promise<Asset[]> {
+  platesPromise ??= fetch('/diorama/plates/manifest.json')
+    .then((r) => r.json() as Promise<ManifestItem[]>)
+    .then((items) =>
+      items.map((it) => ({ id: it.id, kind: 'plate' as const, name: `Plate ${it.n}`, src: `/diorama/plates/${it.n}.webp`, w: it.w, h: it.h })),
+    )
+    .catch(() => []);
+  return platesPromise;
+}
+
+export const thumbOf = (a: Asset) => (a.kind === 'plate' ? a.src.replace('/plates/', '/plates/thumbs/') : a.src);
+
+export function usePlates() {
+  const [plates, setPlates] = useState<Asset[]>([]);
+  useEffect(() => {
+    let live = true;
+    loadPlates().then((p) => live && setPlates(p));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return plates;
+}
+
+let plateIndex: Map<string, Asset> | null = null;
+loadPlates().then((p) => (plateIndex = new Map(p.map((a) => [a.id, a]))));
+
+export function findAsset(project: Pick<Project, 'assets'>, id: string): Asset | null {
+  return project.assets.find((a) => a.id === id) ?? plateIndex?.get(id) ?? null;
+}
+
+export async function findAssetAsync(project: Pick<Project, 'assets'>, id: string): Promise<Asset | null> {
+  const own = project.assets.find((a) => a.id === id);
+  if (own) return own;
+  const plates = await loadPlates();
+  return plates.find((p) => p.id === id) ?? null;
+}
+
+/* ----------------------------------------------------------------- images -- */
+
+const images = new Map<string, Promise<HTMLImageElement>>();
+
+export function loadImage(src: string): Promise<HTMLImageElement> {
+  let p = images.get(src);
+  if (!p) {
+    p = new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.decoding = 'async';
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error(`Couldn't load ${src}`));
+      img.src = src;
+    });
+    images.set(src, p);
+    p.catch(() => images.delete(src));
+  }
+  return p;
+}
+
+export function makeCanvas(w: number, h: number) {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w));
+  c.height = Math.max(1, Math.round(h));
+  return c;
+}
+
+/* ------------------------------------------------------------------ masks -- */
+
+export type Mask = { data: Uint8Array; w: number; h: number };
+
+/** Encodes the part of a full-size mask inside bbox as a grey PNG. */
+export function encodeMask(mask: Mask, bbox: Cutout['bbox']): string {
+  const c = makeCanvas(bbox.w, bbox.h);
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(c.width, c.height);
+  for (let y = 0; y < c.height; y++) {
+    const row = (y + bbox.y) * mask.w + bbox.x;
+    for (let x = 0; x < c.width; x++) {
+      const v = mask.data[row + x];
+      const o = (y * c.width + x) * 4;
+      img.data[o] = img.data[o + 1] = img.data[o + 2] = v;
+      img.data[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return c.toDataURL('image/png');
+}
+
+/** Expands a cutout's stored mask back into a full-size mask for its asset. */
+export async function decodeMask(cutout: Cutout, w: number, h: number): Promise<Mask> {
+  const img = await loadImage(cutout.mask);
+  const c = makeCanvas(img.width, img.height);
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0);
+  const src = ctx.getImageData(0, 0, c.width, c.height).data;
+  const data = new Uint8Array(w * h);
+  const { x: bx, y: by } = cutout.bbox;
+  for (let y = 0; y < c.height; y++) {
+    const yy = y + by;
+    if (yy < 0 || yy >= h) continue;
+    for (let x = 0; x < c.width; x++) {
+      const xx = x + bx;
+      if (xx < 0 || xx >= w) continue;
+      data[yy * w + xx] = src[(y * c.width + x) * 4];
+    }
+  }
+  return { data, w, h };
+}
+
+export function maskBounds(mask: Mask, pad = 2): Cutout['bbox'] | null {
+  let x0 = mask.w, y0 = mask.h, x1 = -1, y1 = -1;
+  const { data, w, h } = mask;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      if (data[row + x] > 8) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  if (x1 < 0) return null;
+  x0 = Math.max(0, x0 - pad);
+  y0 = Math.max(0, y0 - pad);
+  x1 = Math.min(w - 1, x1 + pad);
+  y1 = Math.min(h - 1, y1 + pad);
+  return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
+/* ------------------------------------------------------------ cut pieces -- */
+
+/** A piece ready to draw: its image, its size in source px, and a small alpha map for hit testing. */
+export type Piece = { canvas: HTMLCanvasElement; w: number; h: number; alpha: { data: Uint8ClampedArray; w: number; h: number }; key: string };
+
+const pieces = new Map<string, Promise<Piece>>();
+
+/** Draws `alphaSrc`'s alpha grown outward by r px, filled with colour. A cheap dilation: many offset copies. */
+function drawBorder(ctx: CanvasRenderingContext2D, alphaSrc: CanvasImageSource, x: number, y: number, r: number, color: string) {
+  if (r <= 0) return;
+  const tmp = makeCanvas(ctx.canvas.width, ctx.canvas.height);
+  const t = tmp.getContext('2d')!;
+  const steps = Math.max(12, Math.min(48, Math.round(r * 2)));
+  for (let ring = 1; ring <= 2; ring++) {
+    const rr = (r * ring) / 2;
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * Math.PI * 2;
+      t.drawImage(alphaSrc, x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+  }
+  t.globalCompositeOperation = 'source-in';
+  t.fillStyle = color;
+  t.fillRect(0, 0, tmp.width, tmp.height);
+  ctx.drawImage(tmp, 0, 0);
+}
+
+function finish(canvas: HTMLCanvasElement, key: string): Piece {
+  const s = Math.min(1, 192 / Math.max(canvas.width, canvas.height));
+  const small = makeCanvas(canvas.width * s, canvas.height * s);
+  const sctx = small.getContext('2d', { willReadFrequently: true })!;
+  sctx.drawImage(canvas, 0, 0, small.width, small.height);
+  const px = sctx.getImageData(0, 0, small.width, small.height).data;
+  const alpha = new Uint8ClampedArray(small.width * small.height);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = px[i * 4 + 3];
+  return { canvas, w: canvas.width, h: canvas.height, alpha: { data: alpha, w: small.width, h: small.height }, key };
+}
+
+/** Max texture edge: keeps GPU memory sane with dozens of plates in a scene. */
+const MAX_EDGE = 2048;
+
+export function pieceKey(layer: Layer, project: Pick<Project, 'cutouts'>) {
+  const src = layer.source;
+  const b = `${Math.round(layer.border)}|${layer.borderColor}`;
+  if (src.kind === 'cutout') {
+    const c = project.cutouts.find((x) => x.id === src.id);
+    return `c:${src.id}:${c?.rev ?? 0}|${b}`;
+  }
+  if (src.kind === 'asset') return `a:${src.id}|${b}`;
+  return `p:${src.w}x${src.h}:${src.color}`;
+}
+
+export function buildPiece(layer: Layer, project: Pick<Project, 'cutouts' | 'assets'>): Promise<Piece> {
+  const key = pieceKey(layer, project);
+  let p = pieces.get(key);
+  if (p) return p;
+  p = (async () => {
+    const src = layer.source;
+    if (src.kind === 'paper') {
+      const c = makeCanvas(src.w, src.h);
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = src.color;
+      ctx.fillRect(0, 0, c.width, c.height);
+      paperGrain(ctx, c.width, c.height);
+      return finish(c, key);
+    }
+    const border = Math.max(0, layer.border);
+    const pad = Math.ceil(border) + 2;
+    if (src.kind === 'asset') {
+      const asset = await findAssetAsync(project, src.id);
+      if (!asset) throw new Error('Missing asset');
+      const img = await loadImage(asset.src);
+      const s = Math.min(1, MAX_EDGE / Math.max(img.width, img.height));
+      const w = img.width * s, h = img.height * s;
+      const c = makeCanvas(w + pad * 2 * s, h + pad * 2 * s);
+      const ctx = c.getContext('2d')!;
+      if (border > 0) {
+        ctx.fillStyle = layer.borderColor;
+        ctx.fillRect((pad - border) * s, (pad - border) * s, w + border * 2 * s, h + border * 2 * s);
+      }
+      ctx.drawImage(img, pad * s, pad * s, w, h);
+      return finish(c, key);
+    }
+    const cutout = project.cutouts.find((x) => x.id === src.id);
+    if (!cutout) throw new Error('Missing cutout');
+    const asset = await findAssetAsync(project, cutout.assetId);
+    if (!asset) throw new Error('Missing asset');
+    const [img, maskImg] = await Promise.all([loadImage(asset.src), loadImage(cutout.mask)]);
+    const { bbox } = cutout;
+    const s = Math.min(1, MAX_EDGE / Math.max(bbox.w + pad * 2, bbox.h + pad * 2));
+    const W = (bbox.w + pad * 2) * s, H = (bbox.h + pad * 2) * s;
+    // Mask as alpha
+    const alpha = makeCanvas(bbox.w * s, bbox.h * s);
+    const actx = alpha.getContext('2d', { willReadFrequently: true })!;
+    actx.drawImage(maskImg, 0, 0, alpha.width, alpha.height);
+    const md = actx.getImageData(0, 0, alpha.width, alpha.height);
+    for (let i = 0; i < md.data.length; i += 4) {
+      md.data[i + 3] = md.data[i];
+      md.data[i] = md.data[i + 1] = md.data[i + 2] = 255;
+    }
+    actx.putImageData(md, 0, 0);
+    // The art, clipped by the mask
+    const art = makeCanvas(alpha.width, alpha.height);
+    const art2 = art.getContext('2d')!;
+    art2.drawImage(img, bbox.x, bbox.y, bbox.w, bbox.h, 0, 0, art.width, art.height);
+    art2.globalCompositeOperation = 'destination-in';
+    art2.drawImage(alpha, 0, 0);
+    const c = makeCanvas(W, H);
+    const ctx = c.getContext('2d')!;
+    drawBorder(ctx, alpha, pad * s, pad * s, border * s, layer.borderColor);
+    ctx.drawImage(art, pad * s, pad * s);
+    return finish(c, key);
+  })();
+  pieces.set(key, p);
+  p.catch(() => pieces.delete(key));
+  return p;
+}
+
+/** Faint fibres so plain paper doesn't read as a flat fill. */
+function paperGrain(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (rnd() - 0.5) * 10;
+    d[i] += n;
+    d[i + 1] += n;
+    d[i + 2] += n;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+/** Size of a layer's piece in world units at scale 1, before it's built (from source data alone). */
+export function sourceSize(layer: Layer, project: Pick<Project, 'cutouts' | 'assets'>): { w: number; h: number } {
+  const src = layer.source;
+  const pad = (Math.ceil(Math.max(0, layer.border)) + 2) * 2;
+  if (src.kind === 'paper') return { w: src.w, h: src.h };
+  if (src.kind === 'asset') {
+    const a = findAsset(project, src.id);
+    return a ? { w: a.w + pad, h: a.h + pad } : { w: 400, h: 400 };
+  }
+  const c = project.cutouts.find((x) => x.id === src.id);
+  return c ? { w: c.bbox.w + pad, h: c.bbox.h + pad } : { w: 200, h: 200 };
+}
+
+/* ---------------------------------------------------------------- uploads -- */
+
+export async function readImageFile(file: File): Promise<{ dataUrl: string; w: number; h: number }> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+  const img = await loadImage(dataUrl);
+  return { dataUrl, w: img.width, h: img.height };
+}
