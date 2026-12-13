@@ -493,18 +493,8 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
       <svg className={s.overlay} width={rect.w} height={rect.h}>
         {portal && (
           <g className={s.portal}>
-            <polygon
-              points={portal.pts.map((p) => `${p.x},${p.y}`).join(' ')}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                (e.currentTarget as Element).setPointerCapture(e.pointerId);
-                if (e.detail >= 2) {
-                  useStudio.getState().goToScreen(next!.id);
-                  return;
-                }
-                drag.current = { kind: 'portal', id: next!.id, x: e.clientX, y: e.clientY, cam: next!.camera, d: portal!.d };
-              }}
-            />
+            {/* The outline only shows; aiming the next screen takes its label, so panning across it can't reframe it */}
+            <polygon points={portal.pts.map((p) => `${p.x},${p.y}`).join(' ')} />
             <rect
               x={portal.pts[2].x - 5}
               y={portal.pts[2].y - 5}
@@ -518,8 +508,21 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
                 drag.current = { kind: 'portal-zoom', id: next!.id, cx: p.c.x, cy: p.c.y, r0: Math.hypot(p.pts[2].x - p.c.x, p.pts[2].y - p.c.y), cam: next!.camera, d: p.d };
               }}
             />
-            <text x={portal.pts[0].x + 6} y={portal.pts[0].y - 7} className={s.portalLabel}>
-              Next · {next!.name} — drag to aim, corner to set depth, double-click to go
+            <text
+              x={portal.pts[0].x + 6}
+              y={portal.pts[0].y - 7}
+              className={s.portalLabel}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                (e.currentTarget as Element).setPointerCapture(e.pointerId);
+                if (e.detail >= 2) {
+                  useStudio.getState().goToScreen(next!.id);
+                  return;
+                }
+                drag.current = { kind: 'portal', id: next!.id, x: e.clientX, y: e.clientY, cam: next!.camera, d: portal!.d };
+              }}
+            >
+              Next · {next!.name} — drag this label to aim, corner to set depth, double-click to go
             </text>
           </g>
         )}

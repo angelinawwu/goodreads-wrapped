@@ -359,6 +359,8 @@ function useShortcuts() {
   useEffect(() => {
     const held = new Set<string>();
     let raf = 0;
+    /** Space is held: a tap plays, a hold with a drag pans */
+    let space: { panned: boolean } | null = null;
     // WASD / QE flying while Explore is on
     const fly = () => {
       raf = 0;
@@ -433,7 +435,8 @@ function useShortcuts() {
 
       switch (e.key) {
         case ' ':
-          st.setPlaying(!st.playing);
+          // Play on release, so holding Space to drag-pan the board doesn't set the camera moving
+          if (!e.repeat) space = { panned: false };
           break;
         case 'ArrowRight':
         case 'ArrowLeft': {
@@ -545,11 +548,21 @@ function useShortcuts() {
     const up = (e: KeyboardEvent) => {
       held.delete(e.code);
       if (e.key === '\\') setCompare(false);
+      if (e.key === ' ' && space) {
+        const st = useStudio.getState();
+        if (!space.panned && !st.present && !st.cut) st.setPlaying(!st.playing);
+        space = null;
+      }
+    };
+    const pointer = () => {
+      if (space) space.panned = true;
     };
     const blur = () => {
       held.clear();
       setCompare(false);
+      space = null;
     };
+    window.addEventListener('pointerdown', pointer, true);
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', blur);
@@ -557,6 +570,7 @@ function useShortcuts() {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', blur);
+      window.removeEventListener('pointerdown', pointer, true);
       if (raf) cancelAnimationFrame(raf);
     };
   }, []);
