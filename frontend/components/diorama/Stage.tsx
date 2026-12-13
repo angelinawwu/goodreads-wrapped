@@ -377,7 +377,7 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
       if (l?.source.kind === 'cutout') {
         const c = st.project.cutouts.find((x) => x.id === (l.source as { id: string }).id);
         if (c) st.set('cut', { assetId: c.assetId, cutoutId: c.id, layerId: l.id });
-      } else if (l?.source.kind === 'asset') st.set('cut', { assetId: l.source.id, cutoutId: null });
+      } else if (l?.source.kind === 'asset') st.set('cut', { assetId: l.source.id, cutoutId: null, layerId: l.id });
       return;
     }
     drag.current = {

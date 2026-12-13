@@ -17,7 +17,7 @@ import {
   Scissors,
 } from 'lucide-react';
 import { decodeMask, encodeMask, findAssetAsync, loadImage, maskBounds, type Mask } from '../assets';
-import { uid, type Asset, type Cutout } from '../model';
+import { uid, type Asset, type Cutout, type Key, type Layer } from '../model';
 import { useStudio } from '../store';
 import s from '../diorama.module.css';
 import * as M from './maskops';
@@ -650,11 +650,32 @@ export default function CutTable() {
     const cutout: Cutout = existing
       ? { ...existing, name, bbox, mask, rev: existing.rev + 1 }
       : { id: uid('c_'), name, assetId: asset.id, bbox, mask, rev: 1, createdAt: Date.now() };
-    edit((p) => ({ ...p, cutouts: existing ? p.cutouts.map((c) => (c.id === cutout.id ? cutout : c)) : [...p.cutouts, cutout] }));
+    const centre = (b: { x: number; y: number; w: number; h: number }) => [b.x + b.w / 2, b.y + b.h / 2];
+    const [nx, ny] = centre(bbox);
+    edit((p) => ({
+      ...p,
+      cutouts: existing ? p.cutouts.map((c) => (c.id === cutout.id ? cutout : c)) : [...p.cutouts, cutout],
+      layers: p.layers.map((l) => {
+        // Layers already showing this piece: the new cut's box may have moved
+        if (existing && l.source.kind === 'cutout' && l.source.id === existing.id) {
+          const [ox, oy] = centre(existing.bbox);
+          return reanchor(l, nx - ox, ny - oy);
+        }
+        // The layer the table was opened from, still showing the whole plate: it becomes the piece
+        if (l.id === target?.layerId && l.source.kind === 'asset' && l.source.id === asset.id) {
+          const moved = reanchor(l, nx - m.w / 2, ny - m.h / 2);
+          return { ...moved, source: { kind: 'cutout', id: cutout.id }, name: l.name === asset.name ? name : l.name };
+        }
+        return l;
+      }),
+    }));
     setCutoutId(cutout.id);
     historyRef.current.past = [];
     rerender();
-    toast.success(existing ? 'Piece updated' : 'Piece saved', { description: existing ? 'Every layer using it has been re-cut.' : 'Find it under Library → Pieces.' });
+    const swapped = !!target?.layerId && project.layers.some((l) => l.id === target.layerId && l.source.kind === 'asset');
+    toast.success(existing ? 'Piece updated' : 'Piece saved', {
+      description: swapped ? 'The layer now shows the cut piece.' : existing ? 'Every layer using it has been re-cut.' : 'Find it under Library → Pieces.',
+    });
     if (place) {
       window.dispatchEvent(new CustomEvent('diorama:place-cutout', { detail: { cutoutId: cutout.id } }));
       close();
@@ -1052,4 +1073,21 @@ export function Toggle({ label, value, onChange }: { label: string; value: boole
       <span>{label}</span>
     </label>
   );
+}
+
+/**
+ * Moves a layer so its art stays put when its piece's centre shifts by (dx, dy) source pixels,
+ * e.g. a whole plate swapped for a piece cut from it. Keyframed x/y move by the same amount.
+ */
+function reanchor(l: Layer, dx: number, dy: number): Layer {
+  if (!dx && !dy) return l;
+  const a = (l.rotation * Math.PI) / 180;
+  // Image y runs down, world y up
+  const wx = (dx * Math.cos(a) + dy * Math.sin(a)) * l.scale;
+  const wy = (dx * Math.sin(a) - dy * Math.cos(a)) * l.scale;
+  const shift = (keys: Key[] | undefined, d: number) => keys?.map((k) => ({ ...k, v: k.v + d }));
+  const tracks = { ...l.tracks };
+  if (tracks.x) tracks.x = shift(tracks.x, wx);
+  if (tracks.y) tracks.y = shift(tracks.y, wy);
+  return { ...l, x: l.x + wx, y: l.y + wy, tracks };
 }
