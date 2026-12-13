@@ -26,6 +26,10 @@
   inset: 0;
   display: grid;
   grid-template-rows: 44px minmax(0, 1fr) 232px;
+  /* Without an explicit column the implicit one is `auto` and grows to the
+     widest child's min-content (the timeline tracks), pushing the inspector
+     off-screen. */
+  grid-template-columns: minmax(0, 1fr);
   background: var(--ui-bg);
   color: var(--ui-fg);
   font-family: var(--font-sans), system-ui, sans-serif;
