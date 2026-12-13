@@ -22,14 +22,15 @@ import { useStudio } from '../store';
 import s from '../diorama.module.css';
 import * as M from './maskops';
 import { sam, type SamStatus } from './segment';
+import { edgeMap, pathLength, snapToEdge, Wire } from './livewire';
 
 type Tool = 'smart' | 'wand' | 'lasso' | 'brush' | 'eraser' | 'hand';
 type ViewMode = 'overlay' | 'piece' | 'plate';
 
 const TOOLS: { id: Tool; label: string; key: string; icon: typeof Brush; hint: string }[] = [
-  { id: 'smart', label: 'Smart select', key: 'S', icon: Sparkles, hint: 'Hover to preview an object · click to take it · ⇧-click to refine it · ⌥-click to cut it away · drag a box around something' },
+  { id: 'smart', label: 'Object select', key: 'S', icon: Sparkles, hint: 'Hover to see the object under the pointer · click to take it · drag across several things to take every object inside the drag · ⇧-click refines the last object (⇧⌥ leaves a part out) · ⌥ cuts away' },
   { id: 'wand', label: 'Magic wand', key: 'W', icon: WandSparkles, hint: 'Click a colour · drag left/right while holding to loosen or tighten · ⌥ subtracts' },
-  { id: 'lasso', label: 'Lasso', key: 'L', icon: Lasso, hint: 'Drag to draw freehand · or click point to point (magnetic snaps to edges) · click the start or press ↵ to close' },
+  { id: 'lasso', label: 'Lasso', key: 'L', icon: Lasso, hint: 'Magnetic: click once, then trace round the edge (button up or down): the line clings to it and drops its own anchors · click to pin one · ⌫ takes the last back · double-click, ↵ or the start point closes. Off: drag freehand, or click point to point' },
   { id: 'brush', label: 'Brush back', key: 'B', icon: Brush, hint: 'Paint parts back in · [ ] size · X swaps with the eraser · ⌥ erases' },
   { id: 'eraser', label: 'Eraser', key: 'E', icon: Eraser, hint: 'Paint parts away · [ ] size · X swaps with the brush · edge-aware keeps to one colour' },
   { id: 'hand', label: 'Pan', key: 'H', icon: Hand, hint: 'Drag to pan · hold space anywhere · pinch or ⌘-scroll to zoom' },
@@ -56,7 +57,9 @@ export default function CutTable() {
   const [view, setView] = useState<ViewMode>('overlay');
   const [brush, setBrush] = useState({ size: 40, hardness: 0.7, edgeAware: false, tol: 14 });
   const [wandOpts, setWandOpts] = useState({ tol: 16, contiguous: true });
-  const [magnetic, setMagnetic] = useState(true);
+  const [lassoOpts, setLassoOpts] = useState({ magnetic: true, width: 14, frequency: 60 });
+  const [objShape, setObjShape] = useState<'box' | 'lasso'>('box');
+  const [busy, setBusy] = useState<string | null>(null);
   const [paperTol, setPaperTol] = useState(10);
   const [name, setName] = useState('');
   const [cutoutId, setCutoutId] = useState<string | null>(target?.cutoutId ?? null);
@@ -81,8 +84,14 @@ export default function CutTable() {
   const altRef = useRef(false);
   /** An open smart-select prompt: points/box, and the mask it builds on */
   const sessionRef = useRef<{ base: Uint8Array; points: [number, number][]; labels: number[]; box: [number, number, number, number] | null; mode: M.Mode } | null>(null);
-  const lassoRef = useRef<{ points: [number, number][]; anchors: number[]; live: [number, number][] } | null>(null);
-  const hoverReq = useRef(0);
+  /**
+   * A lasso in progress: the path laid so far, which points of it are anchors,
+   * and the live stretch from the last anchor to the pointer. Magnetic lassos
+   * carry the wire (shortest-path search) from their last anchor.
+   */
+  const lassoRef = useRef<{ points: [number, number][]; anchors: number[]; live: [number, number][]; wire: Wire | null } | null>(null);
+  /** Object select's freeform region while dragging in lasso shape */
+  const regionPathRef = useRef<[number, number][] | null>(null);
   const raf = useRef(0);
 
   const key = asset?.id ?? '';
@@ -234,19 +243,53 @@ export default function CutTable() {
       // Lasso in progress
       const lasso = lassoRef.current;
       if (lasso && (lasso.points.length || lasso.live.length)) {
+        // Dark under light, so the line reads on any plate
+        const trace = (pts: [number, number][]) => {
+          ctx.beginPath();
+          pts.forEach(([px, py], i) => (i ? ctx.lineTo(px + 0.5, py + 0.5) : ctx.moveTo(px + 0.5, py + 0.5)));
+        };
+        ctx.lineJoin = 'round';
+        trace(lasso.points);
+        ctx.lineWidth = 3 / scale;
+        ctx.strokeStyle = 'rgba(20,12,6,0.55)';
+        ctx.stroke();
         ctx.lineWidth = 1.5 / scale;
         ctx.strokeStyle = '#ffd6a0';
-        ctx.setLineDash([5 / scale, 4 / scale]);
-        ctx.beginPath();
-        const all = [...lasso.points, ...lasso.live];
-        all.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
         ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = '#ffd6a0';
+        if (lasso.live.length) {
+          trace(lasso.live);
+          ctx.lineWidth = 3 / scale;
+          ctx.strokeStyle = 'rgba(20,12,6,0.55)';
+          ctx.stroke();
+          ctx.lineWidth = 1.5 / scale;
+          ctx.strokeStyle = '#7fd4a8';
+          ctx.setLineDash([4 / scale, 3 / scale]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
         for (const ai of lasso.anchors) {
           const p = lasso.points[ai];
-          if (p) ctx.fillRect(p[0] - 3 / scale, p[1] - 3 / scale, 6 / scale, 6 / scale);
+          if (!p) continue;
+          const r = (ai === 0 ? 4 : 2.5) / scale;
+          ctx.fillStyle = '#141312';
+          ctx.fillRect(p[0] + 0.5 - r - 1 / scale, p[1] + 0.5 - r - 1 / scale, 2 * r + 2 / scale, 2 * r + 2 / scale);
+          ctx.fillStyle = ai === 0 ? '#7fd4a8' : '#ffd6a0';
+          ctx.fillRect(p[0] + 0.5 - r, p[1] + 0.5 - r, 2 * r, 2 * r);
         }
+      }
+      // Object select's freeform region
+      const region = regionPathRef.current;
+      if (region && region.length > 1) {
+        ctx.beginPath();
+        region.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(255,214,160,0.08)';
+        ctx.fill();
+        ctx.lineWidth = 1.5 / scale;
+        ctx.setLineDash([4 / scale, 3 / scale]);
+        ctx.strokeStyle = '#ffd6a0';
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
       // Smart-select prompts
       const sess = sessionRef.current;
@@ -269,6 +312,8 @@ export default function CutTable() {
       }
       const drag = boxDragRef.current;
       if (drag) {
+        ctx.fillStyle = 'rgba(255,214,160,0.08)';
+        ctx.fillRect(drag.x0, drag.y0, drag.x1 - drag.x0, drag.y1 - drag.y0);
         ctx.lineWidth = 1.5 / scale;
         ctx.setLineDash([4 / scale, 3 / scale]);
         ctx.strokeStyle = '#ffd6a0';
@@ -279,6 +324,16 @@ export default function CutTable() {
       // Brush cursor
       const t = toolRef.current;
       const pt = pointerRef.current;
+      if (t === 'lasso' && lassoOptsRef.current.magnetic && pt.inside && !spaceRef.current) {
+        // The magnetic lasso's reach: edges inside this ring pull the line
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, lassoOptsRef.current.width, 0, Math.PI * 2);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       if ((t === 'brush' || t === 'eraser') && pt.inside && !spaceRef.current) {
         const r = (brushRef.current.size / 2) * scale;
         ctx.beginPath();
@@ -313,6 +368,14 @@ export default function CutTable() {
     modeRef.current = mode;
     draw();
   }, [tool, view, brush, mode, draw]);
+
+  // The lasso's edge map takes a moment on a big plate: build it as soon as the lasso is picked
+  useEffect(() => {
+    if (tool !== 'lasso' || !ready || !pxRef.current) return;
+    const px = pxRef.current;
+    const t = setTimeout(() => edgeMap(px), 30);
+    return () => clearTimeout(t);
+  }, [tool, ready]);
 
   const fit = useCallback(() => {
     const vp = viewportRef.current, img = imgRef.current;
@@ -381,7 +444,7 @@ export default function CutTable() {
 
   const effectiveMode = (e: { altKey: boolean; shiftKey: boolean }): M.Mode => (e.altKey ? 'subtract' : modeRef.current);
 
-  /* ----------------------------------------------------------- smart select */
+  /* ---------------------------------------------------------- object select */
 
   const runSession = async () => {
     const sess = sessionRef.current, m = maskRef.current;
@@ -393,11 +456,121 @@ export default function CutTable() {
   };
 
   const hover = async (ix: number, iy: number) => {
-    if (!key || !sam.isReady(key)) return;
-    const id = ++hoverReq.current;
-    const res = await sam.decode(key, [[ix, iy]], [1]);
-    if (id !== hoverReq.current || !res) return;
+    if (!key || !sam.isReady(key) || busyRef.current) return;
+    if (ix < 0 || iy < 0 || ix >= (maskRef.current?.w ?? 0) || iy >= (maskRef.current?.h ?? 0)) {
+      sam.cancelHover();
+      setPreview(null);
+      return;
+    }
+    const res = await sam.hover(key, ix, iy);
+    // Stale by the time it came back: the pointer left, a drag began, or the tool changed
+    if (!res || toolRef.current !== 'smart' || downRef.current || !pointerRef.current.inside || busyRef.current) return;
     setPreview(res.alpha, altRef.current ? [240, 122, 106] : [255, 196, 120], 0.38);
+  };
+
+  /** Takes every object inside a dragged box or freeform region. */
+  const takeRegion = async (polygon: [number, number][], md: M.Mode) => {
+    const m = maskRef.current;
+    if (!m || !key) return;
+    sessionRef.current = null;
+    busyRef.current = true;
+    setBusy('Finding the objects in your drag…');
+    setPreview(null);
+    const base = Uint8Array.from(m.data);
+    const res = await sam.region(key, polygon);
+    busyRef.current = false;
+    setBusy(null);
+    if (!res) {
+      toast('Nothing found there', { description: 'Drag a little wider round the things you want.' });
+      return;
+    }
+    snapshot();
+    m.data = M.combine(base, res.alpha, md);
+    refreshMask();
+    if (res.found === 0) toast('No separate objects found', { description: 'Took the closest thing to your drag instead. Click objects one at a time for more control.' });
+    else toast(`${res.found} ${res.found === 1 ? 'object' : 'objects'} ${md === 'subtract' ? 'cut away' : 'selected'}`);
+  };
+
+  /* ---------------------------------------------------------------- lasso */
+
+  /** Image px for a distance on screen */
+  const imgPx = (screen: number) => screen / xfRef.current.scale;
+
+  const wireFrom = (p: [number, number]) => {
+    const px = pxRef.current!;
+    const reach = Math.max(200, Math.min(480, imgPx(lassoOptsRef.current.frequency) * 3));
+    return new Wire(px, p, reach);
+  };
+
+  const startLasso = (ix: number, iy: number) => {
+    const px = pxRef.current;
+    if (!px) return;
+    const magnetic = lassoOptsRef.current.magnetic;
+    const p = magnetic ? snapToEdge(px, ix, iy, imgPx(lassoOptsRef.current.width)) : ([ix, iy] as [number, number]);
+    const start: [number, number] = magnetic ? [Math.round(p[0]), Math.round(p[1])] : p;
+    lassoRef.current = { points: [start], anchors: [0], live: [], wire: magnetic ? wireFrom(start) : null };
+  };
+
+  /** Lays the live stretch down and drops an anchor at its end. */
+  const pinLive = (upTo?: number) => {
+    const l = lassoRef.current;
+    if (!l || !l.live.length) return;
+    const n = upTo ?? l.live.length - 1;
+    l.points.push(...l.live.slice(1, n + 1));
+    l.anchors.push(l.points.length - 1);
+    const end = l.points[l.points.length - 1];
+    l.live = [];
+    if (l.wire) l.wire = wireFrom(end);
+  };
+
+  /** Magnetic tracking: the wire from the last anchor to the strongest edge near the pointer, anchoring itself as it goes. */
+  const trackMagnetic = (ix: number, iy: number) => {
+    const l = lassoRef.current, px = pxRef.current;
+    if (!l || !l.wire || !px) return;
+    const target = snapToEdge(px, ix, iy, imgPx(lassoOptsRef.current.width));
+    // Left the anchor's search window: pin what we have and carry on from there
+    if (!l.wire.contains(target[0], target[1]) && l.live.length > 1) pinLive();
+    l.live = l.wire.pathTo(target[0], target[1]);
+    // Path "cools" behind the pointer: once the live stretch is long, the part well behind it is settled, so pin it
+    const freq = Math.max(8, imgPx(lassoOptsRef.current.frequency));
+    for (let guard = 0; guard < 8 && pathLength(l.live) > freq; guard++) {
+      let acc = 0, k = 0;
+      for (k = 1; k < l.live.length; k++) {
+        acc += Math.hypot(l.live[k][0] - l.live[k - 1][0], l.live[k][1] - l.live[k - 1][1]);
+        if (acc >= freq * 0.6) break;
+      }
+      pinLive(Math.min(k, l.live.length - 1));
+      l.live = l.wire!.pathTo(target[0], target[1]);
+    }
+  };
+
+  /** ⌫: takes the last anchor (and the path to it) back. */
+  const unpinLasso = () => {
+    const l = lassoRef.current;
+    if (!l) return;
+    if (l.anchors.length <= 1) {
+      lassoRef.current = null;
+      draw();
+      return;
+    }
+    l.anchors.pop();
+    const keep = l.anchors[l.anchors.length - 1];
+    l.points.length = keep + 1;
+    l.live = [];
+    if (l.wire) l.wire = wireFrom(l.points[keep]);
+    const pt = pointerRef.current;
+    if (pt.inside && l.wire) {
+      const [ix, iy] = toImage(pt.x + viewportRef.current!.getBoundingClientRect().left, pt.y + viewportRef.current!.getBoundingClientRect().top);
+      trackMagnetic(ix, iy);
+    }
+    draw();
+  };
+
+  const nearLassoStart = (ix: number, iy: number) => {
+    const l = lassoRef.current;
+    if (!l || l.points.length + l.live.length < 4) return false;
+    const [sx, sy] = l.points[0];
+    return Math.hypot(sx - ix, sy - iy) * xfRef.current.scale < 10;
   };
 
   /* ---------------------------------------------------------------- brush */
@@ -451,6 +624,7 @@ export default function CutTable() {
   const panRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
   const wandRef = useRef<{ x: number; y: number; cx: number; base: Uint8Array; mode: M.Mode; tol: number } | null>(null);
   const downRef = useRef<{ x: number; y: number; ix: number; iy: number; moved: boolean; shift: boolean; alt: boolean } | null>(null);
+  const busyRef = useRef(false);
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (!ready) return;
@@ -476,22 +650,26 @@ export default function CutTable() {
       refreshMask();
     } else if (tool === 'lasso') {
       const l = lassoRef.current;
-      if (l && l.points.length) {
-        // Polygon mode: add a point (closing if near the start)
-        const [sx, sy] = l.points[0];
-        if (Math.hypot(sx - ix, sy - iy) * xfRef.current.scale < 10 && l.points.length > 2) {
-          finishLasso(e);
-          return;
-        }
-        l.points.push(...(l.live.length ? l.live.slice(1) : [[ix, iy] as [number, number]]));
+      if (!l) {
+        startLasso(ix, iy);
+      } else if (nearLassoStart(ix, iy)) {
+        finishLasso(e);
+      } else if (l.wire) {
+        // Magnetic: a click pins the line where it is
+        trackMagnetic(ix, iy);
+        pinLive();
+      } else {
+        // Polygon: a straight side to here
+        l.points.push([ix, iy]);
         l.anchors.push(l.points.length - 1);
         l.live = [];
-        draw();
-      } else {
-        lassoRef.current = { points: [[ix, iy]], anchors: [0], live: [] };
       }
+      draw();
     } else if (tool === 'smart') {
       boxDragRef.current = null;
+      sam.cancelHover();
+      setPreview(null);
+      if (objShape === 'lasso') regionPathRef.current = [[ix, iy]];
     }
   };
 
@@ -522,21 +700,29 @@ export default function CutTable() {
         m.data = M.combine(w.base, M.wand(px, w.x, w.y, tol, wandOptsRef.current.contiguous), w.mode);
         refreshMask();
       });
-    } else if (tool === 'lasso' && lassoRef.current) {
+    } else if (tool === 'lasso') {
       const l = lassoRef.current;
-      if (down && down.moved) {
+      if (l?.wire) {
+        // Magnetic follows the pointer whether the button is down or not
+        trackMagnetic(ix, iy);
+      } else if (l && down?.moved) {
         // Freehand
         const last = l.points[l.points.length - 1];
         if (Math.hypot(last[0] - ix, last[1] - iy) > 1.5 / xfRef.current.scale) l.points.push([ix, iy]);
         l.live = [];
-      } else if (!down) {
-        const last = l.points[l.points.length - 1];
-        l.live = magneticRef.current && pxRef.current ? M.liveWire(pxRef.current, last, [ix, iy]) : [last, [ix, iy]];
+      } else if (l && !down) {
+        l.live = [l.points[l.points.length - 1], [ix, iy]];
       }
       draw();
     } else if (tool === 'smart') {
       if (down && down.moved) {
-        boxDragRef.current = { x0: Math.min(down.ix, ix), y0: Math.min(down.iy, iy), x1: Math.max(down.ix, ix), y1: Math.max(down.iy, iy) };
+        if (objShape === 'lasso' && regionPathRef.current) {
+          const r = regionPathRef.current;
+          const last = r[r.length - 1];
+          if (Math.hypot(last[0] - ix, last[1] - iy) > 2 / xfRef.current.scale) r.push([ix, iy]);
+        } else {
+          boxDragRef.current = { x0: Math.min(down.ix, ix), y0: Math.min(down.iy, iy), x1: Math.max(down.ix, ix), y1: Math.max(down.iy, iy) };
+        }
         draw();
       } else if (!down && !e.shiftKey) {
         hover(ix, iy);
@@ -546,11 +732,11 @@ export default function CutTable() {
 
   const wandRaf = useRef(0);
   const wandOptsRef = useRef(wandOpts);
-  const magneticRef = useRef(magnetic);
+  const lassoOptsRef = useRef(lassoOpts);
   useEffect(() => {
     wandOptsRef.current = wandOpts;
-    magneticRef.current = magnetic;
-  }, [wandOpts, magnetic]);
+    lassoOptsRef.current = lassoOpts;
+  }, [wandOpts, lassoOpts]);
 
   const onPointerUp = async (e: React.PointerEvent) => {
     const down = downRef.current;
@@ -565,29 +751,44 @@ export default function CutTable() {
     } else if (tool === 'wand') {
       wandRef.current = null;
     } else if (tool === 'lasso' && lassoRef.current && down?.moved) {
-      finishLasso(e);
+      // Freehand closes when you let go; magnetic carries on unless you let go on the start
+      if (!lassoRef.current.wire || nearLassoStart(ix, iy)) finishLasso(e);
     } else if (tool === 'smart' && down) {
       const m = maskRef.current;
-      if (!m) return;
+      const box = boxDragRef.current, path = regionPathRef.current;
+      boxDragRef.current = null;
+      regionPathRef.current = null;
+      draw();
+      if (!m || busyRef.current) return;
       if (!sam.isReady(key)) {
-        toast('Smart select is still waking up', { description: 'The model loads once, then every plate takes a second or two.' });
+        toast('Object select is still waking up', { description: sam.device === 'webgpu' ? 'The model loads once, then each plate takes a second or two.' : 'Running on the CPU here: each plate takes about ten seconds to read.' });
         return;
       }
-      setPreview(null);
-      if (down.moved && boxDragRef.current) {
-        const b = boxDragRef.current;
-        boxDragRef.current = null;
-        snapshot();
-        sessionRef.current = { base: Uint8Array.from(m.data), points: [], labels: [], box: [b.x0, b.y0, b.x1, b.y1], mode: effectiveMode({ altKey: down.alt, shiftKey: down.shift }) };
+      const md = effectiveMode({ altKey: down.alt, shiftKey: down.shift });
+      if (down.moved && objShape === 'lasso' && path && path.length > 2) {
+        await takeRegion(path, md);
+      } else if (down.moved && box && box.x1 - box.x0 > 3 && box.y1 - box.y0 > 3) {
+        await takeRegion(
+          [
+            [box.x0, box.y0],
+            [box.x1, box.y0],
+            [box.x1, box.y1],
+            [box.x0, box.y1],
+          ],
+          md,
+        );
       } else if (down.shift && sessionRef.current) {
         // Refine the object you just took: ⇧ adds a point to it, ⇧⌥ marks a part to leave out
+        setPreview(null);
         sessionRef.current.points.push([ix, iy]);
         sessionRef.current.labels.push(down.alt ? 0 : 1);
+        await runSession();
       } else {
+        setPreview(null);
         snapshot();
-        sessionRef.current = { base: Uint8Array.from(m.data), points: [[ix, iy]], labels: [1], box: null, mode: effectiveMode({ altKey: down.alt, shiftKey: down.shift }) };
+        sessionRef.current = { base: Uint8Array.from(m.data), points: [[ix, iy]], labels: [1], box: null, mode: md };
+        await runSession();
       }
-      await runSession();
       draw();
     }
   };
@@ -595,12 +796,25 @@ export default function CutTable() {
   const finishLasso = (e?: { altKey: boolean; shiftKey: boolean }) => {
     const l = lassoRef.current, m = maskRef.current;
     lassoRef.current = null;
-    if (!l || !m || l.points.length < 3) {
+    if (!l || !m) {
+      draw();
+      return;
+    }
+    // Magnetic: the last stretch clings to the edge back to where you started
+    let pts = [...l.points, ...l.live.slice(1)];
+    if (l.wire && pts.length > 2) {
+      const [sx, sy] = l.points[0];
+      const end = pts[pts.length - 1];
+      const back = new Wire(pxRef.current!, end, Math.max(200, Math.ceil(Math.hypot(end[0] - sx, end[1] - sy)) + 40));
+      if (back.contains(sx, sy)) pts = [...pts, ...back.pathTo(sx, sy).slice(1)];
+    }
+    if (pts.length < 3) {
       draw();
       return;
     }
     snapshot();
-    const poly = M.polygon(l.points, m.w, m.h);
+    // Wire paths run through pixel centres
+    const poly = M.polygon(l.wire ? pts.map(([x, y]) => [x + 0.5, y + 0.5] as [number, number]) : pts, m.w, m.h);
     m.data = M.combine(m.data, poly, e ? effectiveMode(e) : modeRef.current);
     refreshMask();
   };
@@ -763,6 +977,11 @@ export default function CutTable() {
         } else close();
         return;
       }
+      if ((e.key === 'Backspace' || e.key === 'Delete') && lassoRef.current) {
+        e.preventDefault();
+        unpinLasso();
+        return;
+      }
       if (e.key === 'Enter') {
         if (lassoRef.current) finishLasso();
         else save(false);
@@ -806,7 +1025,7 @@ export default function CutTable() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [historyRef.current.past.length, cutoutId, ready]);
   const hint = TOOLS.find((t) => t.id === tool)!.hint;
-  const cursor = tool === 'hand' ? 'grab' : tool === 'brush' || tool === 'eraser' ? 'none' : 'crosshair';
+  const cursor = busy ? 'progress' : tool === 'hand' ? 'grab' : tool === 'brush' || tool === 'eraser' ? 'none' : 'crosshair';
 
   if (!target) return null;
 
@@ -873,7 +1092,7 @@ export default function CutTable() {
         onPointerUp={onPointerUp}
         onPointerLeave={() => {
           pointerRef.current.inside = false;
-          hoverReq.current++;
+          sam.cancelHover();
           if (toolRef.current === 'smart') setPreview(null);
           draw();
         }}
@@ -896,14 +1115,36 @@ export default function CutTable() {
               ))}
             </div>
           )}
-          {tool === 'smart' && <SamBadge status={samStatus} />}
+          {tool === 'smart' && (
+            <>
+              <div className={s.seg} role="radiogroup" aria-label="Drag shape">
+                <button className={s.segItem} data-on={objShape === 'box'} onClick={() => setObjShape('box')} title="Drag a rectangle round the objects">
+                  Box
+                </button>
+                <button className={s.segItem} data-on={objShape === 'lasso'} onClick={() => setObjShape('lasso')} title="Draw loosely round the objects">
+                  Lasso
+                </button>
+              </div>
+              <SamBadge status={samStatus} busy={busy} />
+            </>
+          )}
           {tool === 'wand' && (
             <>
               <Slider label="Tolerance" value={wandOpts.tol} min={1} max={80} onChange={(v) => setWandOpts((o) => ({ ...o, tol: v }))} />
               <Toggle label="Contiguous" value={wandOpts.contiguous} onChange={(v) => setWandOpts((o) => ({ ...o, contiguous: v }))} />
             </>
           )}
-          {tool === 'lasso' && <Toggle label="Magnetic (snaps to edges)" value={magnetic} onChange={setMagnetic} />}
+          {tool === 'lasso' && (
+            <>
+              <Toggle label="Magnetic (clings to edges)" value={lassoOpts.magnetic} onChange={(v) => setLassoOpts((o) => ({ ...o, magnetic: v }))} />
+              {lassoOpts.magnetic && (
+                <>
+                  <Slider label="Width" value={lassoOpts.width} min={4} max={40} unit="px" onChange={(v) => setLassoOpts((o) => ({ ...o, width: v }))} />
+                  <Slider label="Anchor every" value={lassoOpts.frequency} min={20} max={200} unit="px" onChange={(v) => setLassoOpts((o) => ({ ...o, frequency: v }))} />
+                </>
+              )}
+            </>
+          )}
           {(tool === 'brush' || tool === 'eraser') && (
             <>
               <Slider label="Size" value={brush.size} min={2} max={600} onChange={(v) => setBrush((b) => ({ ...b, size: v }))} />
@@ -1001,19 +1242,22 @@ function union(a: { x: number; y: number; w: number; h: number }, b: { x: number
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
 }
 
-function SamBadge({ status }: { status: SamStatus }) {
-  const text =
-    status.state === 'downloading'
+function SamBadge({ status, busy }: { status: SamStatus; busy: string | null }) {
+  const text = busy
+    ? busy
+    : status.state === 'downloading'
       ? `Downloading the selection model… ${Math.round(status.progress)}% (once only)`
       : status.state === 'encoding'
-        ? 'Reading the plate…'
+        ? sam.device === 'webgpu'
+          ? 'Reading the plate…'
+          : 'Reading the plate on the CPU (about ten seconds)…'
         : status.state === 'ready'
           ? `Ready · ${status.device === 'webgpu' ? 'GPU' : 'CPU'}`
           : status.state === 'error'
             ? `Unavailable: ${status.error}`
             : 'Waking up…';
   return (
-    <div className={s.samBadge} data-state={status.state}>
+    <div className={s.samBadge} data-state={busy ? 'encoding' : status.state}>
       <span className={s.samDot} />
       {text}
       {status.state === 'downloading' && <span className={s.samBar} style={{ transform: `scaleX(${status.progress / 100})` }} />}

@@ -4,7 +4,7 @@
  */
 import type { Mask } from '../assets';
 
-export type Pixels = { rgba: Uint8ClampedArray; w: number; h: number; lab: Float32Array; grad?: Float32Array };
+export type Pixels = { rgba: Uint8ClampedArray; w: number; h: number; lab: Float32Array };
 
 /* ------------------------------------------------------------------ colour -- */
 
@@ -327,108 +327,7 @@ export function clean(m: Uint8Array, w: number, h: number, minArea: number, maxH
   return out;
 }
 
-/* ------------------------------------------------------------- live wire -- */
-
-/** Edge strength per pixel (Sobel on luminance), 0–1. */
-export function gradient(px: Pixels): Float32Array {
-  if (px.grad) return px.grad;
-  const { w, h, lab } = px;
-  const g = new Float32Array(w * h);
-  let max = 1e-6;
-  const L = (x: number, y: number) => lab[(Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))) * 3];
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const gx = L(x + 1, y - 1) + 2 * L(x + 1, y) + L(x + 1, y + 1) - L(x - 1, y - 1) - 2 * L(x - 1, y) - L(x - 1, y + 1);
-      const gy = L(x - 1, y + 1) + 2 * L(x, y + 1) + L(x + 1, y + 1) - L(x - 1, y - 1) - 2 * L(x, y - 1) - L(x + 1, y - 1);
-      const v = Math.hypot(gx, gy);
-      g[y * w + x] = v;
-      if (v > max) max = v;
-    }
-  for (let i = 0; i < g.length; i++) g[i] = Math.min(1, g[i] / (max * 0.5));
-  px.grad = g;
-  return g;
-}
-
-/**
- * Cheapest path between two points that hugs strong edges (intelligent
- * scissors). Searches only a window around the two points, so it keeps up
- * with the pointer.
- */
-export function liveWire(px: Pixels, from: [number, number], to: [number, number]): [number, number][] {
-  const g = gradient(px);
-  const { w, h } = px;
-  const fx = Math.round(from[0]), fy = Math.round(from[1]), tx = Math.round(to[0]), ty = Math.round(to[1]);
-  const span = Math.max(Math.abs(tx - fx), Math.abs(ty - fy));
-  if (span > 420 || span < 2) return [from, to];
-  const pad = 24 + span * 0.25;
-  const x0 = Math.max(0, Math.floor(Math.min(fx, tx) - pad)), x1 = Math.min(w - 1, Math.ceil(Math.max(fx, tx) + pad));
-  const y0 = Math.max(0, Math.floor(Math.min(fy, ty) - pad)), y1 = Math.min(h - 1, Math.ceil(Math.max(fy, ty) + pad));
-  const W = x1 - x0 + 1, H = y1 - y0 + 1;
-  const N = W * H;
-  const dist = new Float32Array(N).fill(Infinity);
-  const prev = new Int32Array(N).fill(-1);
-  const done = new Uint8Array(N);
-  // Binary heap of node indices keyed by dist
-  const heap = new Int32Array(N * 4);
-  let size = 0;
-  const push = (n: number) => {
-    let i = size++;
-    heap[i] = n;
-    while (i > 0) {
-      const p = (i - 1) >> 1;
-      if (dist[heap[p]] <= dist[heap[i]]) break;
-      [heap[p], heap[i]] = [heap[i], heap[p]];
-      i = p;
-    }
-  };
-  const pop = () => {
-    const top = heap[0];
-    heap[0] = heap[--size];
-    let i = 0;
-    for (;;) {
-      const l = i * 2 + 1, r = l + 1;
-      let m = i;
-      if (l < size && dist[heap[l]] < dist[heap[m]]) m = l;
-      if (r < size && dist[heap[r]] < dist[heap[m]]) m = r;
-      if (m === i) break;
-      [heap[m], heap[i]] = [heap[i], heap[m]];
-      i = m;
-    }
-    return top;
-  };
-  const start = (fy - y0) * W + (fx - x0), goal = (ty - y0) * W + (tx - x0);
-  dist[start] = 0;
-  push(start);
-  while (size && size < heap.length - 8) {
-    const n = pop();
-    if (done[n]) continue;
-    done[n] = 1;
-    if (n === goal) break;
-    const x = n % W, y = (n / W) | 0;
-    for (let dy = -1; dy <= 1; dy++)
-      for (let dx = -1; dx <= 1; dx++) {
-        if (!dx && !dy) continue;
-        const xx = x + dx, yy = y + dy;
-        if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
-        const m = yy * W + xx;
-        if (done[m]) continue;
-        const edge = g[(yy + y0) * w + (xx + x0)];
-        const step = (dx && dy ? Math.SQRT2 : 1) * (0.08 + Math.pow(1 - edge, 2));
-        const nd = dist[n] + step;
-        if (nd < dist[m]) {
-          dist[m] = nd;
-          prev[m] = n;
-          push(m);
-        }
-      }
-  }
-  if (prev[goal] === -1 && goal !== start) return [from, to];
-  const path: [number, number][] = [];
-  for (let n = goal; n !== -1; n = prev[n]) path.push([(n % W) + x0, ((n / W) | 0) + y0]);
-  path.reverse();
-  // Thin it out: every 3rd point is plenty for a polygon
-  return path.filter((_, i) => i % 3 === 0 || i === path.length - 1);
-}
+/* ---------------------------------------------------------------- polygon -- */
 
 /** Fills a polygon (asset px) into a fresh mask, antialiased. */
 export function polygon(points: [number, number][], w: number, h: number): Uint8Array {
