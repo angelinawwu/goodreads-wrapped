@@ -666,6 +666,8 @@ function BookPanel() {
           <dd>Scrub time</dd>
           <dt>P</dt>
           <dd>Present</dd>
+          <dt>⌘V</dt>
+          <dd>Paste an image or image link onto the screen</dd>
         </dl>
       </Section>
     </>

@@ -22,3 +22,26 @@ export async function POST(req: Request) {
   await writeFile(path.join(DIR, name), bytes);
   return Response.json({ src: `/diorama/uploads/${name}` });
 }
+
+/**
+ * Fetches an image from another site for a paste, so a copied image URL
+ * works even when that site doesn't allow the browser to read it. Dev only.
+ */
+export async function GET(req: Request) {
+  if (process.env.NODE_ENV !== 'development') return Response.json({ error: 'Only in dev' }, { status: 403 });
+  const raw = new URL(req.url).searchParams.get('url');
+  let url: URL;
+  try {
+    url = new URL(raw ?? '');
+  } catch {
+    return Response.json({ error: 'Not a URL' }, { status: 400 });
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return Response.json({ error: 'Only http(s)' }, { status: 400 });
+  const r = await fetch(url, { headers: { accept: 'image/*', 'user-agent': 'Mozilla/5.0 (Diorama Studio image paste)' }, signal: AbortSignal.timeout(15000) }).catch(() => null);
+  if (!r?.ok) return Response.json({ error: 'Couldn’t fetch that image' }, { status: 502 });
+  const type = (r.headers.get('content-type') ?? '').split(';')[0].trim();
+  if (!TYPES[type]) return Response.json({ error: 'That link isn’t a PNG, JPEG, WebP or GIF' }, { status: 415 });
+  const bytes = await r.arrayBuffer();
+  if (bytes.byteLength > 40 * 1024 * 1024) return Response.json({ error: 'Too large' }, { status: 413 });
+  return new Response(bytes, { headers: { 'content-type': type } });
+}

@@ -6,8 +6,8 @@ import { BookOpen, ChevronDown, Copy, FilePlus2, Pencil, Play, Redo2, Trash2, Un
 import { locate, poseAt } from './anim';
 import { newProject, uid, type Project } from './model';
 import { disk, loadBooks, local } from './persist';
-import { atDistance, placeCutout } from './place';
-import { eyeOf } from './Stage';
+import { atDistance, framePoint, placeCutout } from './place';
+import { addUpload, boardFor, eyeOf, stage } from './Stage';
 import { selectedLayerIds, useStudio, type View } from './store';
 import { sam } from './cut/segment';
 import Stage from './Stage';
@@ -69,6 +69,7 @@ export default function Studio() {
   }, []);
 
   useShortcuts();
+  usePaste();
 
   if (!hydrated)
     return (
@@ -348,7 +349,7 @@ function useAutosave(setBooks: (fn: (b: Project[]) => Project[]) => void) {
 
 /* ============================================================= shortcuts */
 
-const typing = (e: KeyboardEvent) => {
+const typing = (e: Event) => {
   const t = e.target as HTMLElement | null;
   return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
 };
@@ -542,6 +543,75 @@ function useShortcuts() {
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', blur);
       if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+}
+
+/* ================================================================= paste */
+
+const IMAGE_URL = /^(https?:\/\/\S+|data:image\/[a-z+]+;base64,\S+)$/i;
+
+/** A pasted URL as an image file: straight from the site if it allows it, else through the dev server. */
+async function fileFromUrl(url: string): Promise<File | null> {
+  const tryFetch = async (u: string) => {
+    const r = await fetch(u).catch(() => null);
+    if (!r?.ok) return null;
+    const blob = await r.blob();
+    return blob.type.startsWith('image/') ? blob : null;
+  };
+  const blob = (await tryFetch(url)) ?? (url.startsWith('http') ? await tryFetch(`/api/diorama/upload?url=${encodeURIComponent(url)}`) : null);
+  if (!blob) return null;
+  const name = url.startsWith('data:') ? 'Pasted image' : decodeURIComponent(new URL(url).pathname.split('/').pop() || 'Pasted image');
+  return new File([blob], name, { type: blob.type });
+}
+
+/**
+ * ⌘V puts an image on the screen: copied images, screenshots, image
+ * files, or a copied image link. It lands under the pointer when that's
+ * over the screen, otherwise in the middle.
+ */
+function usePaste() {
+  useEffect(() => {
+    const pointer = { x: -1, y: -1 };
+    const move = (e: PointerEvent) => {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+    };
+    const paste = async (e: ClipboardEvent) => {
+      const st = useStudio.getState();
+      if (st.cut || st.present || typing(e) || !e.clipboardData) return;
+      const data = e.clipboardData;
+      let files = [...data.files].filter((f) => f.type.startsWith('image/'));
+      let link: string | null = null;
+      if (!files.length) {
+        // Copying an image on many sites gives HTML with an <img>, or just its address
+        const html = data.getData('text/html');
+        const src = html ? new DOMParser().parseFromString(html, 'text/html').querySelector('img')?.getAttribute('src') : null;
+        const text = data.getData('text/plain').trim();
+        link = src ?? (IMAGE_URL.test(text) ? text : null);
+        if (!link) return;
+      }
+      e.preventDefault();
+      const rect = stage.screenRect();
+      const over = rect && pointer.x >= rect.left && pointer.x <= rect.right && pointer.y >= rect.top && pointer.y <= rect.bottom;
+      const at = over && rect ? framePoint(pointer.x, pointer.y, rect, boardFor(st, { w: rect.width, h: rect.height })) : undefined;
+      if (link) {
+        const id = toast.loading('Fetching the image…');
+        const file = await fileFromUrl(link);
+        toast.dismiss(id);
+        if (!file) {
+          toast.error('Couldn’t paste that image', { description: disk.writable ? 'The link didn’t lead to a PNG, JPEG, WebP or GIF.' : 'That site won’t share it. Copy the image itself instead of its link.' });
+          return;
+        }
+        files = [file];
+      }
+      for (const f of files) await addUpload(f.name === 'image.png' ? new File([f], 'Pasted image', { type: f.type }) : f, at);
+    };
+    window.addEventListener('pointermove', move, { passive: true });
+    window.addEventListener('paste', paste);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('paste', paste);
     };
   }, []);
 }

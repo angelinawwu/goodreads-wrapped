@@ -224,7 +224,7 @@ function Yours() {
       <button className={s.dropZone} onClick={() => input.current?.click()}>
         <Upload size={16} />
         <span>Add images</span>
-        <span className={s.faint}>or drop them anywhere on the screen</span>
+        <span className={s.faint}>or paste (⌘V) or drop them onto the screen</span>
       </button>
       <input
         ref={input}
