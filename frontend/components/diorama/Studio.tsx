@@ -1,0 +1,547 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { Toaster, toast } from 'sonner';
+import { BookOpen, ChevronDown, Copy, FilePlus2, Pencil, Play, Redo2, Trash2, Undo2, X } from 'lucide-react';
+import { locate, poseAt } from './anim';
+import { newProject, uid, type Project } from './model';
+import { disk, loadBooks, local } from './persist';
+import { atDistance, placeCutout } from './place';
+import { eyeOf } from './Stage';
+import { selectedLayerIds, useStudio, type View } from './store';
+import { sam } from './cut/segment';
+import Stage from './Stage';
+import Timeline from './Timeline';
+import Inspector from './Inspector';
+import LayersPanel from './LayersPanel';
+import Library from './Library';
+import CutTable from './cut/CutTable';
+import { fontVariables } from '../cutout/fonts';
+import s from './diorama.module.css';
+
+const LAST = 'last-book';
+
+export default function Studio() {
+  const hydrated = useStudio((st) => st.hydrated);
+  const present = useStudio((st) => st.present);
+  const cut = useStudio((st) => st.cut);
+  const leftTab = useStudio((st) => st.leftTab);
+  const [books, setBooks] = useState<Project[]>([]);
+
+  /* ---------------------------------------------------------- load */
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const all = await loadBooks();
+      const last = await local.getMeta<string>(LAST);
+      if (!alive) return;
+      const pick = all.find((b) => b.id === last) ?? all[0];
+      if (pick) useStudio.getState().load(pick);
+      else {
+        const p = newProject('My first book');
+        useStudio.getState().load(p);
+        all.push(p);
+      }
+      setBooks(all);
+    })();
+    // Start fetching the segmentation model now, so the first cut is quick
+    const idle = window.setTimeout(() => sam.warm(), 1500);
+    return () => {
+      alive = false;
+      window.clearTimeout(idle);
+    };
+  }, []);
+
+  /* ------------------------------------------------------ autosave */
+  useAutosave(setBooks);
+
+  /* ------------------------------------------- pieces from the table */
+  useEffect(() => {
+    const place = (e: Event) => {
+      const { cutoutId } = (e as CustomEvent<{ cutoutId: string }>).detail;
+      const st = useStudio.getState();
+      const c = st.project.cutouts.find((x) => x.id === cutoutId);
+      if (!c) return;
+      st.addLayer(placeCutout(st.project, c, eyeOf(), st.restingScreen()?.id ?? null));
+    };
+    window.addEventListener('diorama:place-cutout', place);
+    return () => window.removeEventListener('diorama:place-cutout', place);
+  }, []);
+
+  useShortcuts();
+
+  if (!hydrated)
+    return (
+      <div className={`${s.studio} ${fontVariables}`} data-loading>
+        <div className={s.boot}>Opening the studio…</div>
+      </div>
+    );
+
+  return (
+    <div className={`${s.studio} ${fontVariables}`} data-present={present}>
+      {!present && <TopBar books={books} setBooks={setBooks} />}
+      <div className={s.body}>
+        {!present && (
+          <aside className={s.left}>
+            <div className={s.leftTabs}>
+              <button className={s.leftTab} data-on={leftTab === 'library'} onClick={() => useStudio.getState().set('leftTab', 'library')}>
+                Library
+              </button>
+              <button className={s.leftTab} data-on={leftTab === 'layers'} onClick={() => useStudio.getState().set('leftTab', 'layers')}>
+                Layers
+              </button>
+            </div>
+            <div className={s.leftBody}>{leftTab === 'library' ? <Library /> : <LayersPanel />}</div>
+          </aside>
+        )}
+        <main className={s.center}>
+          <Stage />
+          {present && <PresentChrome />}
+        </main>
+        {!present && <Inspector />}
+      </div>
+      {!present && <Timeline />}
+      {cut && <CutTable />}
+      <Toaster theme="dark" position="bottom-center" toastOptions={{ className: s.toast }} />
+    </div>
+  );
+}
+
+/* ================================================================ top bar */
+
+function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]) => void }) {
+  const project = useStudio((st) => st.project);
+  const view = useStudio((st) => st.view);
+  const canUndo = useStudio((st) => st.past.length > 0);
+  const canRedo = useStudio((st) => st.future.length > 0);
+  const st = useStudio.getState();
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => !menu.current?.contains(e.target as Node) && setOpen(false);
+    window.addEventListener('pointerdown', close);
+    return () => window.removeEventListener('pointerdown', close);
+  }, [open]);
+
+  const openBook = (b: Project) => {
+    st.load(b);
+    local.setMeta(LAST, b.id);
+    setOpen(false);
+  };
+  const create = () => {
+    const p = newProject();
+    setBooks([p, ...books]);
+    openBook(p);
+  };
+  const duplicate = () => {
+    const p: Project = { ...structuredClone(project), id: uid('p_'), name: `${project.name} copy`, createdAt: Date.now(), updatedAt: Date.now() };
+    setBooks([p, ...books]);
+    openBook(p);
+    toast.success('Duplicated', { description: 'You’re in the copy now. The original is untouched.' });
+  };
+  const rename = () => {
+    const name = window.prompt('Name this book', project.name)?.trim();
+    if (name) st.edit((p) => ({ ...p, name }));
+  };
+  const remove = async () => {
+    if (!window.confirm(`Delete “${project.name}”? This removes it from this browser${disk.writable ? ' and from designs/diorama' : ''}.`)) return;
+    await Promise.all([local.remove(project.id), disk.remove(project.id)]);
+    const rest = books.filter((b) => b.id !== project.id);
+    if (!rest.length) rest.push(newProject());
+    setBooks(rest);
+    openBook(rest[0]);
+  };
+
+  return (
+    <header className={s.topbar}>
+      <div className={s.brand}>
+        <BookOpen size={15} />
+        <span>Diorama</span>
+      </div>
+      <div className={s.bookPicker} ref={menu}>
+        <button className={s.bookBtn} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          <span className={s.bookName}>{project.name}</span>
+          <ChevronDown size={13} />
+        </button>
+        {open && (
+          <div className={s.menu} role="menu">
+            <div className={s.menuList}>
+              {books.map((b) => (
+                <button key={b.id} className={s.menuItem} data-on={b.id === project.id} onClick={() => openBook(b.id === project.id ? project : b)}>
+                  <span>{b.id === project.id ? project.name : b.name}</span>
+                  <span className={s.faint}>{(b.id === project.id ? project : b).screens.length} screens</span>
+                </button>
+              ))}
+            </div>
+            <div className={s.menuSep} />
+            <button className={s.menuItem} onClick={create}>
+              <FilePlus2 size={13} /> New book
+            </button>
+            <button className={s.menuItem} onClick={duplicate}>
+              <Copy size={13} /> Duplicate this book
+            </button>
+            <button className={s.menuItem} onClick={rename}>
+              <Pencil size={13} /> Rename
+            </button>
+            <button className={s.menuItem} data-danger onClick={remove}>
+              <Trash2 size={13} /> Delete
+            </button>
+          </div>
+        )}
+      </div>
+      <SaveStatus />
+      <div className={s.spacer} />
+      <div className={s.iconRow}>
+        <button className={s.iconBtn} disabled={!canUndo} onClick={() => st.undo()} title="Undo (⌘Z)">
+          <Undo2 size={14} />
+        </button>
+        <button className={s.iconBtn} disabled={!canRedo} onClick={() => st.redo()} title="Redo (⇧⌘Z)">
+          <Redo2 size={14} />
+        </button>
+      </div>
+      <div className={s.seg}>
+        {(
+          [
+            ['screen', 'Screen', '1'],
+            ['split', 'Split', '2'],
+            ['3d', '3D', '3'],
+          ] as [View, string, string][]
+        ).map(([v, label, key]) => (
+          <button key={v} className={s.segItem} data-on={view === v} onClick={() => st.set('view', v)} title={`${label} view (${key})`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <button className={`${s.btn} ${s.btnPrimary}`} onClick={() => startPresent()} title="Present (P)">
+        <Play size={13} /> Present
+      </button>
+    </header>
+  );
+}
+
+function SaveStatus() {
+  const updatedAt = useStudio((st) => st.project.updatedAt);
+  const [saved, setSaved] = useState(updatedAt);
+  useEffect(() => {
+    const on = (e: Event) => setSaved((e as CustomEvent<number>).detail);
+    window.addEventListener('diorama:saved', on);
+    return () => window.removeEventListener('diorama:saved', on);
+  }, []);
+  const pending = saved < updatedAt;
+  return (
+    <span className={s.saveStatus} data-pending={pending} title={disk.writable ? 'Saved in this browser and to designs/diorama' : 'Saved in this browser'}>
+      <span className={s.saveDot} />
+      {pending ? 'Saving' : disk.writable ? 'Saved to designs/' : 'Saved'}
+    </span>
+  );
+}
+
+/* =============================================================== present */
+
+let loopBefore = true;
+
+function startPresent() {
+  loopBefore = useStudio.getState().loop;
+  useStudio.setState({ present: true, fly: null, selection: { kind: 'none' }, time: 0, playing: false, view: 'screen', board: { zoom: 0, x: 0, y: 0 } });
+  document.documentElement.requestFullscreen?.().catch(() => {});
+}
+
+function stopPresent() {
+  useStudio.setState({ present: false, playing: false, loop: loopBefore });
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+
+/** Tap-through: click, → or Space travel to the next screen; ← goes back; A plays it all; Esc leaves. */
+function PresentChrome() {
+  useEffect(() => {
+    const onFs = () => !document.fullscreenElement && useStudio.getState().present && stopPresent();
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
+  return (
+    <div className={s.presentLayer} onClick={() => step(1)}>
+      <button
+        className={s.presentClose}
+        onClick={(e) => {
+          e.stopPropagation();
+          stopPresent();
+        }}
+        aria-label="Stop presenting"
+      >
+        <X size={16} />
+      </button>
+    </div>
+  );
+}
+
+/** Travel to the next (or previous) screen, playing the flight between. */
+function step(dir: 1 | -1) {
+  const st = useStudio.getState();
+  const screens = st.project.screens;
+  const where = locate(screens, st.time);
+  const idx = 'rest' in where ? where.index : screens.findIndex((x) => x.t > st.time) - (dir > 0 ? 1 : 0);
+  const target = screens[Math.max(0, Math.min(screens.length - 1, idx + dir))];
+  if (!target) return;
+  if (dir < 0) {
+    useStudio.setState({ time: target.t, playing: false });
+    return;
+  }
+  // Play forward until the target screen arrives, then stop there
+  useStudio.setState({ playing: true, loop: false });
+  const stopAt = target.t;
+  const unsub = useStudio.subscribe((s2) => {
+    if (s2.time >= stopAt || !s2.playing) {
+      unsub();
+      if (s2.playing) useStudio.setState({ playing: false, time: stopAt });
+    }
+  });
+}
+
+/* ============================================================== autosave */
+
+function useAutosave(setBooks: (fn: (b: Project[]) => Project[]) => void) {
+  useEffect(() => {
+    let idbTimer = 0, diskTimer = 0;
+    let lastDisk = 0;
+    let warnedConflict = false;
+    const unsub = useStudio.subscribe((st, prev) => {
+      if (!st.hydrated || st.project === prev.project) return;
+      const p = st.project;
+      window.clearTimeout(idbTimer);
+      idbTimer = window.setTimeout(async () => {
+        await local.put(p).catch(() => {});
+        local.setMeta(LAST, p.id);
+        setBooks((bs) => (bs.some((b) => b.id === p.id) ? bs.map((b) => (b.id === p.id ? p : b)) : [p, ...bs]));
+        if (!disk.writable) window.dispatchEvent(new CustomEvent('diorama:saved', { detail: p.updatedAt }));
+      }, 400);
+      if (disk.writable) {
+        window.clearTimeout(diskTimer);
+        diskTimer = window.setTimeout(async () => {
+          const cur = useStudio.getState().project;
+          if (cur.updatedAt === lastDisk) return;
+          const ok = await disk.put(cur).catch(() => false);
+          if (ok) {
+            lastDisk = cur.updatedAt;
+            window.dispatchEvent(new CustomEvent('diorama:saved', { detail: cur.updatedAt }));
+          } else if (!warnedConflict) {
+            warnedConflict = true;
+            toast.error('Couldn’t write to designs/diorama', { description: 'It’s still saved in this browser. A newer copy on disk may exist; reload to pick it up.' });
+          }
+        }, 1500);
+      }
+    });
+    const flush = () => {
+      const p = useStudio.getState().project;
+      if (useStudio.getState().hydrated) local.put(p).catch(() => {});
+    };
+    window.addEventListener('pagehide', flush);
+    return () => {
+      unsub();
+      window.removeEventListener('pagehide', flush);
+      window.clearTimeout(idbTimer);
+      window.clearTimeout(diskTimer);
+    };
+  }, [setBooks]);
+}
+
+/* ============================================================= shortcuts */
+
+const typing = (e: KeyboardEvent) => {
+  const t = e.target as HTMLElement | null;
+  return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+};
+
+function useShortcuts() {
+  useEffect(() => {
+    const held = new Set<string>();
+    let raf = 0;
+    // WASD / QE flying while Explore is on
+    const fly = () => {
+      raf = 0;
+      const st = useStudio.getState();
+      if (!st.fly || !held.size) return;
+      const F = st.project.focal;
+      const v = (held.has('KeyW') ? 1 : 0) - (held.has('KeyS') ? 1 : 0);
+      const h = (held.has('KeyD') ? 1 : 0) - (held.has('KeyA') ? 1 : 0);
+      const u = (held.has('KeyE') ? 1 : 0) - (held.has('KeyQ') ? 1 : 0);
+      const k = held.has('ShiftLeft') || held.has('ShiftRight') ? 3 : 1;
+      useStudio.setState({ fly: { ...st.fly, z: st.fly.z - v * F * 0.012 * k, x: st.fly.x + h * 6 * k, y: st.fly.y + u * 6 * k } });
+      raf = requestAnimationFrame(fly);
+    };
+
+    const down = (e: KeyboardEvent) => {
+      const st = useStudio.getState();
+      if (st.cut || typing(e)) return;
+      const mod = e.metaKey || e.ctrlKey;
+      const ids = selectedLayerIds(st.selection);
+
+      if (st.present) {
+        if (e.key === 'Escape') stopPresent();
+        else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') step(1);
+        else if (e.key === 'ArrowLeft') step(-1);
+        else if (e.key === 'a' || e.key === 'A') useStudio.setState({ playing: !st.playing, loop: true });
+        else return;
+        e.preventDefault();
+        return;
+      }
+
+      if (st.fly && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'].includes(e.code) && !mod) {
+        held.add(e.code);
+        if (!raf) raf = requestAnimationFrame(fly);
+        e.preventDefault();
+        return;
+      }
+      if (e.key === 'Shift') held.add(e.code);
+
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) st.redo();
+        else st.undo();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        st.redo();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        if (ids.length) st.duplicateLayers(ids);
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        const r = st.restingScreen();
+        st.select({ kind: 'layers', ids: st.project.layers.filter((l) => !l.hidden && !l.locked && (!r || l.screen === r.id)).map((l) => l.id) });
+        return;
+      }
+      if (mod) return;
+
+      const screens = st.project.screens;
+      const where = locate(screens, st.time);
+      const restIdx = 'rest' in where ? where.index : -1;
+      const nudge = (dx: number, dy: number) => {
+        for (const id of ids) {
+          const l = st.project.layers.find((x) => x.id === id);
+          if (l && !l.locked) st.setLayerProps(id, { x: l.x + dx, y: l.y + dy }, `nudge-${id}`);
+        }
+      };
+
+      switch (e.key) {
+        case ' ':
+          st.setPlaying(!st.playing);
+          break;
+        case 'ArrowRight':
+        case 'ArrowLeft': {
+          const dir = e.key === 'ArrowRight' ? 1 : -1;
+          if (ids.length && !e.altKey) nudge(dir * (e.shiftKey ? 10 : 1), 0);
+          else {
+            // ⌥← / ⌥→, or nothing selected: hop between screens
+            const after = screens.findIndex((x) => x.t > st.time);
+            const i = restIdx >= 0 ? restIdx + dir : dir > 0 ? after : (after < 0 ? screens.length : after) - 1;
+            const sc = screens[Math.max(0, Math.min(screens.length - 1, i))];
+            if (sc) st.goToScreen(sc.id);
+          }
+          break;
+        }
+        case 'ArrowUp':
+        case 'ArrowDown':
+          if (!ids.length) return;
+          nudge(0, (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1));
+          break;
+        case ',':
+        case '.':
+          st.setTime(st.time + (e.key === '.' ? 1 : -1) / 30);
+          break;
+        case 'f':
+        case 'F':
+          useStudio.setState({ fly: st.fly ? null : eyeOf(), playing: false });
+          break;
+        case 'm':
+        case 'M':
+          st.markScreenHere();
+          toast.success('Marked a screen here');
+          break;
+        case 'n':
+        case 'N':
+          st.addScreenAfter(st.restingScreen()?.id ?? null, ids[0] ?? null);
+          break;
+        case 'k':
+        case 'K':
+          // Key every transform property of the selection at this moment
+          for (const id of ids) {
+            const l = st.project.layers.find((x) => x.id === id);
+            if (!l) continue;
+            for (const prop of ['x', 'y', 'z', 'scale', 'rotation'] as const) if (!l.tracks[prop]?.length) st.toggleKey(id, prop);
+          }
+          if (ids.length) toast('Keyed position, depth, scale and rotation');
+          break;
+        case 'r':
+        case 'R':
+          st.set('record', !st.record);
+          break;
+        case 'p':
+        case 'P':
+          startPresent();
+          break;
+        case '1':
+          st.set('view', 'screen');
+          break;
+        case '2':
+          st.set('view', 'split');
+          break;
+        case '3':
+          st.set('view', '3d');
+          break;
+        case 'h':
+        case 'H':
+          for (const id of ids) {
+            const l = st.project.layers.find((x) => x.id === id);
+            if (l) st.updateLayer(id, { hidden: !l.hidden });
+          }
+          break;
+        case '[':
+        case ']': {
+          // Push back / pull forward in depth, keeping the on-screen size
+          const k = e.key === ']' ? 0.85 : 1 / 0.85;
+          const eye = eyeOf();
+          for (const id of ids) {
+            const l = st.project.layers.find((x) => x.id === id);
+            if (!l || l.locked) continue;
+            const p = useStudio.getState().project;
+            const d = eye.z - poseAt(l, p.screens, st.time, false).z;
+            st.setLayerProps(id, atDistance(l, p, eye, st.time, d * k, true), `depth-${id}`);
+          }
+          break;
+        }
+        case 'Backspace':
+        case 'Delete':
+          if (ids.length) st.removeLayers(ids);
+          else if (st.selection.kind === 'screen' && screens.length > 1) st.removeScreen(st.selection.id);
+          else if (st.selection.kind === 'key') st.removeKey(st.selection.layer, st.selection.prop, st.selection.key);
+          else return;
+          break;
+        case 'Escape':
+          if (st.fly) useStudio.setState({ fly: null });
+          else st.select({ kind: 'none' });
+          break;
+        default:
+          return;
+      }
+      e.preventDefault();
+    };
+    const up = (e: KeyboardEvent) => held.delete(e.code);
+    const blur = () => held.clear();
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', blur);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+}
