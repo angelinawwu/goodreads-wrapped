@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import { BookOpen, ChevronDown, Copy, FilePlus2, Pencil, Play, Redo2, Trash2, Undo2, X } from 'lucide-react';
 import { locate, poseAt } from './anim';
-import { newProject, uid, type Project } from './model';
+import { newProject, uid, type Layer, type Project } from './model';
 import { disk, loadBooks, local } from './persist';
-import { atDistance, framePoint, placeCutout } from './place';
+import { atDistance, framePoint, placeCutout, slotDistance, stackAround } from './place';
 import { addUpload, boardFor, eyeOf, stage } from './Stage';
 import { selectedLayerIds, useStudio, type View } from './store';
 import { sam } from './cut/segment';
@@ -375,6 +375,34 @@ function useShortcuts() {
       raf = requestAnimationFrame(fly);
     };
 
+    /**
+     * `]` / `[` move the selection one place up / down its screen's stack (the Layers panel order);
+     * with ⌘ / Ctrl, all the way to the front / back. The stack is depth, so a layer slots in
+     * halfway between its new neighbours and keeps its size on screen.
+     */
+    const restack = (dir: 1 | -1, all: boolean) => {
+      const st = useStudio.getState();
+      const t = st.time;
+      const eye = eyeOf();
+      const zOf = (l: Layer) => poseAt(l, st.project.screens, t, false).z;
+      // Step the leading layer first so a run moves together; send the trailing one first so a run keeps its order
+      const lead = all ? -dir : dir;
+      const layers = selectedLayerIds(st.selection)
+        .map((id) => st.project.layers.find((l) => l.id === id))
+        .filter((l): l is Layer => !!l && !l.locked)
+        .sort((a, b) => lead * (zOf(b) - zOf(a)));
+      for (const { id } of layers) {
+        const p = useStudio.getState().project;
+        const l = p.layers.find((x) => x.id === id)!;
+        const others = stackAround(l, p, t);
+        const z = poseAt(l, p.screens, t, false).z;
+        const at = others.filter((o) => poseAt(o, p.screens, t, false).z > z).length;
+        const to = all ? (dir > 0 ? 0 : others.length) : Math.max(0, Math.min(others.length, at - dir));
+        if (to === at) continue;
+        st.setLayerProps(id, atDistance(l, p, eye, t, slotDistance(others, to, p, eye, t), true), `stack-${id}`);
+      }
+    };
+
     const down = (e: KeyboardEvent) => {
       const st = useStudio.getState();
       if (st.cut || typing(e)) return;
@@ -419,6 +447,11 @@ function useShortcuts() {
         e.preventDefault();
         const r = st.restingScreen();
         st.select({ kind: 'layers', ids: st.project.layers.filter((l) => !l.hidden && !l.locked && (!r || l.screen === r.id)).map((l) => l.id) });
+        return;
+      }
+      if (e.key === '[' || e.key === ']') {
+        e.preventDefault();
+        restack(e.key === ']' ? 1 : -1, mod);
         return;
       }
       if (mod) return;
@@ -507,20 +540,6 @@ function useShortcuts() {
             if (l) st.updateLayer(id, { hidden: !l.hidden });
           }
           break;
-        case '[':
-        case ']': {
-          // Push back / pull forward in depth, keeping the on-screen size
-          const k = e.key === ']' ? 0.85 : 1 / 0.85;
-          const eye = eyeOf();
-          for (const id of ids) {
-            const l = st.project.layers.find((x) => x.id === id);
-            if (!l || l.locked) continue;
-            const p = useStudio.getState().project;
-            const d = eye.z - poseAt(l, p.screens, st.time, false).z;
-            st.setLayerProps(id, atDistance(l, p, eye, st.time, d * k, true), `depth-${id}`);
-          }
-          break;
-        }
         case 'Backspace':
         case 'Delete':
           if (ids.length) st.removeLayers(ids);

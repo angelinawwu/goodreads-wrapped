@@ -246,7 +246,7 @@ The model, with comments on every field, is [`components/diorama/model.ts`](../f
 - **Library:** pick a plate or an upload to place it. Double-click a plate layer to open it on the **cutting table**. Saving the cut swaps the layer for the piece, keeping the art where it was.
 - **Cutting table:** smart select (SlimSAM, run in the browser through transformers.js on WebGPU or WASM; the model downloads once from Hugging Face, no key), magic wand, magnetic lasso, edge-aware brush and eraser (`X` swaps), paper knock-out and ink-only. `[` `]` brush size, `Q` cycles overlay / piece / plate, `F` fits, `Enter` applies, `⌘Enter` saves, `Esc` leaves.
 - **Timeline:** `Space` plays (on release, so holding it to drag-pan doesn't); `,` `.` step a frame; `⌥←` `⌥→` hop between screens. `M` marks a screen where the camera is, `N` adds one after this one. `K` keys a layer's position, depth, scale and rotation; `R` records every change as a key.
-- **Layers:** arrows nudge (`Shift` ×10); `[` `]` push back or pull forward in depth while keeping the size on screen; `H` hides; `Delete` removes.
+- **Layers:** arrows nudge (`Shift` ×10); `]` `[` move up or down one place in the screen's stack (`⌘]` `⌘[` all the way to the front or back), slotting between the new neighbours in depth while keeping the size on screen; `H` hides; `Delete` removes.
 - **Look:** `C` opens Adjust: brightness, contrast, highlights, shadows, fade, saturation, warmth, tint and hue for the selected layers, or a grade over the whole book when nothing's selected. Hold `\` to compare with the original. Layers also have soft shadows, with a Softness slider.
 - **Camera:** `F` flies the camera freely; `P` presents the book full-screen (arrows or Space to step, `A` autoplays, `Esc` leaves).
 

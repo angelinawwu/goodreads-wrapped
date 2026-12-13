@@ -5,7 +5,7 @@ import { ChevronRight, Eye, EyeOff, Lock, LockOpen, Navigation } from 'lucide-re
 import { poseAt } from './anim';
 import { findAsset, thumbOf } from './assets';
 import type { Layer } from './model';
-import { atDistance } from './place';
+import { atDistance, slotDistance } from './place';
 import { eyeOf } from './Stage';
 import { selectedLayerIds, useStudio } from './store';
 import { PieceThumb } from './cut/CutTable';
@@ -55,12 +55,7 @@ export default function LayersPanel() {
     setDragId(null);
     setDropAt(null);
     if (!g || !layer) return;
-    const others = g.layers.filter((l) => l.id !== layer.id);
-    const above = others[index - 1], below = others[index];
-    const d = (l?: Layer) => (l ? eye.z - poseAt(l, project.screens, time, false).z : null);
-    const da = d(above), db = d(below);
-    const F = project.focal;
-    const target = da != null && db != null ? (da + db) / 2 : da != null ? da * 1.15 + F * 0.02 : db != null ? Math.max(F * 0.08, db * 0.87) : F;
+    const target = slotDistance(g.layers.filter((l) => l.id !== layer.id), index, project, eye, time);
     st.edit((p) => ({ ...p, layers: p.layers.map((l) => (l.id === layer.id ? { ...l, screen: groupId === '_' ? null : groupId } : l)) }));
     st.setLayerProps(layer.id, atDistance(layer, useStudio.getState().project, eye, time, target, true));
   };
