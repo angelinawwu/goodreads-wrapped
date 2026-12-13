@@ -49,8 +49,13 @@ type State = {
   present: boolean;
   /** The colour adjustment panel: for the selected layers, or the whole book's grade */
   adjust: null | 'layers' | 'book';
-  /** Screen-view board: zoom of the frame and pan, in screen px */
+  /** Screen-view board: zoom of the frame and pan, in screen px. Zoom 0 fits the frame to the pane. */
   board: { zoom: number; x: number; y: number };
+  /**
+   * The one screen whose camera can be aimed by eye (3D arrows, the dashed "Next" frame,
+   * Explore + M), switched on from the inspector. Every other screen's framing is locked.
+   */
+  reframe: string | null;
   past: HistoryEntry[];
   future: HistoryEntry[];
   /** For merging a drag's many edits into one undo step */
@@ -69,6 +74,8 @@ type Actions = {
   setTime(t: number): void;
   setPlaying(v: boolean): void;
   set<K extends keyof State>(key: K, value: State[K]): void;
+  /** Switch views; the board refits, since its pan and zoom were for the old pane's size */
+  setView(view: View): void;
 
   updateLayer(id: string, patch: Partial<Layer>, tag?: string): void;
   /** Animatable edits: keyed when the property is animated (or record is on), otherwise base values. */
@@ -111,6 +118,7 @@ export const useStudio = create<State & Actions>((set, get) => ({
   present: false,
   adjust: null,
   board: { zoom: 0, x: 0, y: 0 },
+  reframe: null,
   past: [],
   future: [],
   lastTag: null,
@@ -118,7 +126,7 @@ export const useStudio = create<State & Actions>((set, get) => ({
   hydrated: false,
 
   load(project) {
-    set({ project, past: [], future: [], selection: { kind: 'none' }, time: 0, fly: null, hydrated: true });
+    set({ project, past: [], future: [], selection: { kind: 'none' }, time: 0, fly: null, reframe: null, hydrated: true });
   },
 
   edit(fn, tag) {
@@ -152,7 +160,9 @@ export const useStudio = create<State & Actions>((set, get) => ({
   },
 
   select(selection) {
-    set({ selection });
+    // Reframing ends as soon as you pick something other than that screen
+    const { reframe } = get();
+    set({ selection, reframe: reframe && selection.kind === 'screen' && selection.id === reframe ? reframe : null });
   },
 
   setTime(t) {
@@ -168,6 +178,10 @@ export const useStudio = create<State & Actions>((set, get) => ({
 
   set(key, value) {
     set({ [key]: value } as Partial<State>);
+  },
+
+  setView(view) {
+    if (view !== get().view) set({ view, board: { zoom: 0, x: 0, y: 0 } });
   },
 
   updateLayer(id, patch, tag) {
@@ -332,15 +346,22 @@ export const useStudio = create<State & Actions>((set, get) => ({
     const { time, project, fly } = get();
     const camera = fly ?? cameraAt(project, time);
     const where = locate(sortScreens(project.screens), time);
-    // Marking while resting on a screen re-captures that screen instead
-    if ('rest' in where && where.rest && Math.abs(time - where.rest.t) < 0.05 && !fly) return where.rest.id;
-    if ('rest' in where && where.rest && fly) {
-      get().updateScreen(where.rest.id, { camera });
+    const rest = 'rest' in where ? where.rest : null;
+    // Marking while resting on a screen's arrival is just that screen
+    if (rest && !fly && Math.abs(time - rest.t) < 0.05) return rest.id;
+    // Exploring from a screen only re-captures it while that screen is unlocked for reframing
+    if (rest && fly && get().reframe === rest.id) {
+      get().updateScreen(rest.id, { camera }, `reframe-${rest.id}`);
       set({ fly: null });
-      return where.rest.id;
+      return rest.id;
     }
-    const screen = newScreen({ name: `Screen ${project.screens.length + 1}`, t: time, camera, hold: 1 });
-    get().edit((p) => ({ ...p, screens: sortScreens([...p.screens.map((s) => (s.t >= time ? { ...s, t: s.t + screen.hold } : s)), screen]) }));
+    // Otherwise the new screen goes in after the one you flew from, never over it
+    const after = rest && fly;
+    const at = after ? rest.t + rest.hold + 1.6 : time;
+    const screen = newScreen({ name: `Screen ${project.screens.length + 1}`, t: at, camera, hold: 1 });
+    const shift = after ? screen.hold + 1.6 : screen.hold;
+    get().edit((p) => ({ ...p, screens: sortScreens([...p.screens.map((s) => (s.t >= at ? { ...s, t: s.t + shift } : s)), screen]) }));
+    set({ time: at });
     set({ fly: null, selection: { kind: 'screen', id: screen.id } });
     return screen.id;
   },

@@ -7,7 +7,7 @@ import { locate, poseAt } from './anim';
 import { newProject, uid, type Layer, type Project } from './model';
 import { disk, loadBooks, local } from './persist';
 import { atDistance, framePoint, placeCutout, slotDistance, stackAround } from './place';
-import { addUpload, boardFor, eyeOf, stage } from './Stage';
+import { addUpload, boardFor, eyeOf, markHere, stage } from './Stage';
 import { selectedLayerIds, useStudio, type View } from './store';
 import { sam } from './cut/segment';
 import { setCompare } from './Adjust';
@@ -211,7 +211,7 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
             ['3d', '3D', '3'],
           ] as [View, string, string][]
         ).map(([v, label, key]) => (
-          <button key={v} className={s.segItem} data-on={view === v} onClick={() => st.set('view', v)} title={`${label} view (${key})`}>
+          <button key={v} className={s.segItem} data-on={view === v} onClick={() => st.setView(v)} title={`${label} view (${key})`}>
             {label}
           </button>
         ))}
@@ -499,8 +499,7 @@ function useShortcuts() {
           break;
         case 'm':
         case 'M':
-          st.markScreenHere();
-          toast.success('Marked a screen here');
+          markHere();
           break;
         case 'n':
         case 'N':
@@ -525,13 +524,13 @@ function useShortcuts() {
           startPresent();
           break;
         case '1':
-          st.set('view', 'screen');
+          st.setView('screen');
           break;
         case '2':
-          st.set('view', 'split');
+          st.setView('split');
           break;
         case '3':
-          st.set('view', '3d');
+          st.setView('3d');
           break;
         case 'h':
         case 'H':
@@ -557,6 +556,7 @@ function useShortcuts() {
         case 'Escape':
           if (st.adjust) st.set('adjust', null);
           else if (st.fly) useStudio.setState({ fly: null });
+          else if (st.reframe) st.set('reframe', null);
           else st.select({ kind: 'none' });
           break;
         default:

@@ -210,10 +210,15 @@ export class World {
   }
 
   /** Wires the orbit camera's controls to the element the 3D pane listens on. */
-  attachOrbit(dom: HTMLElement, onGizmo: (obj: THREE.Object3D, dragging: boolean) => void) {
-    if (this.orbitDom === dom) return;
+  attachOrbit(dom: HTMLElement, onGizmo: (obj: THREE.Object3D, dragging: boolean) => void): boolean {
+    if (this.orbitDom === dom) return false;
     this.orbit?.dispose();
-    this.gizmo?.dispose();
+    if (this.gizmo) {
+      // Take the old arrows out of the scene too, or they linger as a ghost after switching views
+      this.gizmo.detach();
+      this.scene.remove(this.gizmo.getHelper());
+      this.gizmo.dispose();
+    }
     this.orbitDom = dom;
     this.orbit = new OrbitControls(this.orbitCam, dom);
     this.orbit.enableDamping = true;
@@ -229,6 +234,7 @@ export class World {
     });
     this.gizmo.addEventListener('objectChange', () => onGizmo(this.proxy, true));
     this.scene.add(this.gizmo.getHelper());
+    return true;
   }
 
   setSize(w: number, h: number, dpr: number) {

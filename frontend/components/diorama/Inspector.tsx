@@ -19,6 +19,7 @@ export default function Inspector() {
   const layers = project.layers.filter((l) => ids.includes(l.id));
 
   const adjust = useStudio((st) => st.adjust);
+  useStudio((st) => st.reframe);
   let body: React.ReactNode;
   if (adjust) body = <AdjustPanel />;
   else if (selection.kind === 'key') body = <KeyPanel />;
@@ -421,6 +422,7 @@ function ScreenPanel({ id }: { id: string }) {
   if (!sc) return <BookPanel />;
   const i = project.screens.indexOf(sc);
   const cam = sc.camera;
+  const reframing = st.reframe === id;
   const setCam = (k: keyof Screen['camera']) => (v: number, tag?: string) => st.updateScreen(id, { camera: { ...cam, [k]: v } }, tag ?? `cam-${id}-${k}`);
   return (
     <>
@@ -430,29 +432,46 @@ function ScreenPanel({ id }: { id: string }) {
           <NumberField label="Arrives" value={sc.t} step={0.05} digits={2} suffix="s" min={0} onChange={(v, tag) => st.retime(id, v, tag ?? `retime-${id}`)} />
           <NumberField label="Rests" value={sc.hold} step={0.05} digits={2} suffix="s" min={0} onChange={(v, tag) => st.updateScreen(id, { hold: v }, tag ?? `hold-${id}`)} />
         </div>
-        <div className={s.grid2}>
-          <button className={s.btn} onClick={() => st.goToScreen(id)}>
-            <Navigation size={13} /> Go there
-          </button>
-          <button
-            className={s.btn}
-            onClick={() => st.updateScreen(id, { camera: eyeOf() })}
-            title="Point this screen's camera where you're looking now (great after Explore)"
-          >
-            <Crosshair size={13} /> Use this view
-          </button>
-        </div>
+        <button className={s.btn} onClick={() => st.goToScreen(id)}>
+          <Navigation size={13} /> Go there
+        </button>
       </Section>
       <Section title="Camera">
-        <div className={s.grid2}>
-          <NumberField label="X" value={cam.x} onChange={setCam('x')} />
-          <NumberField label="Y" value={cam.y} onChange={setCam('y')} />
-        </div>
-        <div className={s.grid2}>
-          <NumberField label="Z" value={cam.z} step={5} onChange={setCam('z')} title="Deeper is more negative" />
-          <NumberField label="Roll" value={cam.roll} suffix="°" onChange={setCam('roll')} />
-        </div>
-        <p className={s.hint}>Or aim it by eye: on the screen before this one, drag the dashed “Next” frame and its corner.</p>
+        {/* Framing is locked until you ask to change it, so no stray drag, scroll or key can move it */}
+        <button
+          className={s.btn}
+          data-on={reframing}
+          onClick={() => st.set('reframe', reframing ? null : id)}
+          title={reframing ? 'Lock this framing again' : 'Unlock this screen’s camera to change its framing'}
+        >
+          {reframing ? <LockOpen size={13} /> : <Lock size={13} />} {reframing ? 'Done reframing' : 'Reframe'}
+        </button>
+        {reframing ? (
+          <>
+            <div className={s.grid2}>
+              <NumberField label="X" value={cam.x} onChange={setCam('x')} />
+              <NumberField label="Y" value={cam.y} onChange={setCam('y')} />
+            </div>
+            <div className={s.grid2}>
+              <NumberField label="Z" value={cam.z} step={5} onChange={setCam('z')} title="Deeper is more negative" />
+              <NumberField label="Roll" value={cam.roll} suffix="°" onChange={setCam('roll')} />
+            </div>
+            <button
+              className={s.btn}
+              onClick={() => st.updateScreen(id, { camera: eyeOf() }, `reframe-${id}`)}
+              title="Point this screen's camera where you're looking now (great after Explore)"
+            >
+              <Crosshair size={13} /> Use this view
+            </button>
+            <p className={s.hint}>
+              Or by eye: drag its arrows in 3D, drag the dashed “Next” frame on the screen before, or Explore (F) from here and press M.
+            </p>
+          </>
+        ) : (
+          <p className={`${s.hint} ${s.mono}`}>
+            {cam.x.toFixed(0)}, {cam.y.toFixed(0)}, {cam.z.toFixed(0)} · {cam.roll.toFixed(0)}°
+          </p>
+        )}
       </Section>
       {i > 0 && <TravelPanel id={id} embedded />}
       {project.screens.length > 1 && (
