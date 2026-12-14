@@ -350,9 +350,20 @@ function useAutosave(setBooks: (fn: (b: Project[]) => Project[]) => void) {
 
 /* ============================================================= shortcuts */
 
+/** Inputs that take no text, such as the sliders, which keep focus after a drag */
+const NON_TEXT_INPUTS = new Set(['range', 'checkbox', 'radio', 'color', 'button', 'submit', 'reset', 'file']);
+
 const typing = (e: Event) => {
   const t = e.target as HTMLElement | null;
-  return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+  if (!t) return false;
+  if (t instanceof HTMLInputElement) return !NON_TEXT_INPUTS.has(t.type);
+  return t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable;
+};
+
+/** Focus is on a slider or other non-text control: it owns plain keys (arrows), but ⌘ shortcuts still reach the studio */
+const onControl = (e: Event) => {
+  const t = e.target as HTMLElement | null;
+  return t instanceof HTMLInputElement && NON_TEXT_INPUTS.has(t.type);
 };
 
 function useShortcuts() {
@@ -405,8 +416,8 @@ function useShortcuts() {
 
     const down = (e: KeyboardEvent) => {
       const st = useStudio.getState();
-      if (st.cut || typing(e)) return;
       const mod = e.metaKey || e.ctrlKey;
+      if (st.cut || typing(e) || (onControl(e) && !mod)) return;
       const ids = selectedLayerIds(st.selection);
 
       if (st.present) {
