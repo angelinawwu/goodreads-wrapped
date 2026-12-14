@@ -125,7 +125,7 @@ export default function LayersPanel() {
                   >
                     <LayerThumb layer={l} />
                     <span className={s.layerName}>{l.name}</span>
-                    {Object.keys(l.tracks).length > 0 && <span className={s.animDot} title="Animated" />}
+                    {(Object.keys(l.tracks).length > 0 || !!l.looks?.length) && <span className={s.animDot} title="Animated" />}
                     <span className={`${s.depthTag} ${s.mono}`} title="Distance from the camera, in pages">
                       {dist > 0 ? dist.toFixed(dist < 10 ? 2 : 0) : 'behind'}
                     </span>

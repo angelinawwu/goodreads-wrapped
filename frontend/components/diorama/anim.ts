@@ -1,4 +1,4 @@
-import type { CameraPose, Easing, EaseId, Key, Layer, Project, Prop, Screen } from './model';
+import { ADJUSTMENTS, clampAdjust, type Adjust, type AdjustId, type CameraPose, type Easing, type EaseId, type Key, type Layer, type LookKey, type Project, type Prop, type Screen } from './model';
 
 /* ----------------------------------------------------------------- easing -- */
 
@@ -159,23 +159,27 @@ export type Pose = Pick<Layer, Prop>;
 
 type Point = { t: number; v: number; ease: Easing };
 
+/** Anything placed on the timeline the way keys are: at a time, or held across a screen's rest. */
+type Timed = { t?: number; screen?: string; ease: Easing };
+
 /** A track's keys as plain timed points; a screen key holds across its rest. */
-export function keyPoints(keys: Key[], screens: Screen[]): Point[] {
+export function keyPoints<K extends Timed>(keys: K[], screens: Screen[], value: (k: K) => number = (k) => (k as unknown as Key).v): Point[] {
   const pts: Point[] = [];
   for (const k of keys) {
+    const v = value(k);
     if (k.screen) {
       const s = screens.find((x) => x.id === k.screen);
       if (!s) continue;
-      pts.push({ t: s.t, v: k.v, ease: k.ease });
-      if (s.hold > 0) pts.push({ t: s.t + s.hold, v: k.v, ease: { id: 'linear' } });
+      pts.push({ t: s.t, v, ease: k.ease });
+      if (s.hold > 0) pts.push({ t: s.t + s.hold, v, ease: { id: 'linear' } });
     } else if (k.t != null) {
-      pts.push({ t: k.t, v: k.v, ease: k.ease });
+      pts.push({ t: k.t, v, ease: k.ease });
     }
   }
   return pts.sort((a, b) => a.t - b.t);
 }
 
-export function keyTime(k: Key, screens: Screen[]) {
+export function keyTime(k: Pick<Timed, 't' | 'screen'>, screens: Screen[]) {
   if (k.screen) return screens.find((s) => s.id === k.screen)?.t ?? 0;
   return k.t ?? 0;
 }
@@ -237,7 +241,7 @@ export function poseAt(layer: Layer, screens: Screen[], t: number, idle = true):
 }
 
 /** The key on a track at this exact moment (time key within a frame, or the screen being rested on). */
-export function keyAt(keys: Key[] | undefined, screens: Screen[], t: number): Key | null {
+export function keyAt<K extends Pick<Timed, 't' | 'screen'>>(keys: K[] | undefined, screens: Screen[], t: number): K | null {
   if (!keys?.length) return null;
   const where = locate(screens, t);
   for (const k of keys) {
@@ -245,6 +249,34 @@ export function keyAt(keys: Key[] | undefined, screens: Screen[], t: number): Ke
     if (k.t != null && Math.abs(k.t - t) < 1 / 60) return k;
   }
   return null;
+}
+
+/* ------------------------------------------------------------------ looks -- */
+
+/** What a layer's (or the book's) colour keys give at time t, before anything always-on is added. */
+export function keyedLook(keys: LookKey[] | undefined, screens: Screen[], t: number): Adjust {
+  const out: Adjust = {};
+  if (!keys?.length) return out;
+  for (const { id } of ADJUSTMENTS) {
+    if (!keys.some((k) => k.v[id])) continue;
+    const v = sampleTrack(keyPoints(keys, screens, (k) => k.v[id] ?? 0), t, 0);
+    if (v) out[id] = Math.round(v * 100) / 100;
+  }
+  return out;
+}
+
+/** Keyed look plus the always-on adjustments on top, kept inside each slider's range. Undefined when untouched. */
+export function lookAt(keys: LookKey[] | undefined, always: Adjust | undefined, screens: Screen[], t: number): Adjust | undefined {
+  if (!keys?.length && !always) return undefined;
+  const sum: Adjust = keyedLook(keys, screens, t);
+  if (always) for (const [k, v] of Object.entries(always) as [AdjustId, number][]) sum[k] = (sum[k] ?? 0) + v;
+  return clampAdjust(sum);
+}
+
+/** The colour keys either side of the playhead, for stepping between them. */
+export function lookNeighbours(keys: LookKey[] | undefined, screens: Screen[], t: number) {
+  const times = [...new Set((keys ?? []).map((k) => keyTime(k, screens)))].sort((a, b) => a - b);
+  return { prev: [...times].reverse().find((x) => x < t - 1e-3) ?? null, next: times.find((x) => x > t + 1e-3) ?? null };
 }
 
 export function fmtTime(t: number) {

@@ -101,8 +101,10 @@ export type Layer = {
   shadow: number;
   /** How far the shadow blurs, 0 (hard cut paper) – 1 (very soft). Unset means the soft default. */
   softness?: number;
-  /** Colour adjustments, in slider units (see ADJUSTMENTS) */
+  /** Colour adjustments that always apply, added on top of whatever its colour keys give (slider units, see ADJUSTMENTS) */
   adjust?: Adjust;
+  /** Colour keys: whole looks at moments on the timeline, eased between like any other key */
+  looks?: LookKey[];
   /** Loop it keeps up all the time */
   idle: { type: Idle; amount: number; period: number };
   /** Keyframes per property. A property with keys is driven by them. */
@@ -152,8 +154,10 @@ export type Project = {
   background: string;
   /** Far layers fade toward the background colour, 0–1 */
   haze: number;
-  /** A colour grade over the whole book, applied after each layer's own adjustments */
+  /** A colour grade over the whole book, applied after each layer's own adjustments. Always on, added on top of gradeKeys. */
   grade?: Adjust;
+  /** The book's grade over time */
+  gradeKeys?: LookKey[];
   assets: Asset[];
   cutouts: Cutout[];
   layers: Layer[];
@@ -176,12 +180,38 @@ export const ADJUSTMENTS = [
 ] as const;
 export type AdjustId = (typeof ADJUSTMENTS)[number]['id'];
 export type Adjust = Partial<Record<AdjustId, number>>;
+
+/**
+ * A colour key: a whole look (every adjustment at once) at one moment. Like a
+ * Key it either sits at a time or is held across a screen's rest. A value it
+ * leaves out is 0.
+ */
+export type LookKey = { id: string; t?: number; screen?: string; v: Adjust; ease: Easing };
+
+/** Drops untouched (0) values; undefined when nothing is left. */
+export function tidyAdjust(a: Adjust): Adjust | undefined {
+  const out: Adjust = {};
+  for (const [k, v] of Object.entries(a)) if (v) out[k as AdjustId] = v;
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Keeps every value inside its slider's range. */
+export function clampAdjust(a: Adjust): Adjust {
+  const out: Adjust = {};
+  for (const { id, min, max } of ADJUSTMENTS) {
+    const v = a[id];
+    if (v) out[id] = Math.min(max, Math.max(min, v));
+  }
+  return out;
+}
 export const SOFTNESS = 0.6;
 
 export const uid = (p = '') => `${p}${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`;
 
 export const EASE_OUT: Easing = { id: 'out-quart' };
 export const EASE_TRAVEL: Easing = { id: 'in-out-cubic' };
+/** Colour keys ease like the camera does by default, so a look changes in step with the travel */
+export const EASE_LOOK: Easing = EASE_TRAVEL;
 
 export function newScreen(partial: Partial<Screen> = {}): Screen {
   return {

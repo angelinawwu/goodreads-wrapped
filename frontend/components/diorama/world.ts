@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { cameraAt, poseAt, samplePath } from './anim';
+import { cameraAt, lookAt, poseAt, samplePath } from './anim';
 import { buildPiece, pieceKey, sourceSize, type Piece } from './assets';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
 
@@ -412,6 +412,7 @@ export class World {
     if (!project) return;
     const F = project.focal;
     const bg = new THREE.Color(project.background);
+    const grade = this.compare ? undefined : lookAt(project.gradeKeys, project.grade, project.screens, t);
     for (const layer of project.layers) {
       const node = this.layers.get(layer.id);
       if (!node) continue;
@@ -446,8 +447,8 @@ export class World {
         node.shadow.position.set(-off[0] + m * (0.01 + 0.012 * soft), -off[1] - m * (0.014 + 0.02 * soft), SHADOW_Z);
       }
       const mm = node.mesh.material.uniforms;
-      packAdjust(this.compare ? undefined : layer.adjust, [mm.adjA.value, mm.adjB.value, mm.adjC.value]);
-      packAdjust(this.compare ? undefined : project.grade, [mm.gradeA.value, mm.gradeB.value, mm.gradeC.value]);
+      packAdjust(this.compare ? undefined : lookAt(layer.looks, layer.adjust, project.screens, t), [mm.adjA.value, mm.adjB.value, mm.adjC.value]);
+      packAdjust(grade, [mm.gradeA.value, mm.gradeB.value, mm.gradeC.value]);
       node.outline.visible = selected.includes(layer.id);
     }
   }

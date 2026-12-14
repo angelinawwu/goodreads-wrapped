@@ -19,6 +19,7 @@ import {
 import { decodeMask, encodeMask, findAssetAsync, loadImage, maskBounds, type Mask } from '../assets';
 import { uid, type Asset, type Cutout, type Key, type Layer } from '../model';
 import { useStudio } from '../store';
+import { DialSlider } from '../controls';
 import s from '../diorama.module.css';
 import * as M from './maskops';
 import { sam, type SamStatus } from './segment';
@@ -1297,16 +1298,7 @@ export function PieceThumb({ cutout }: { cutout: Cutout }) {
 }
 
 export function Slider({ label, value, min, max, step = 1, unit = '', onChange }: { label: string; value: number; min: number; max: number; step?: number; unit?: string; onChange: (v: number) => void }) {
-  return (
-    <label className={s.slider}>
-      <span>{label}</span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-      <span className={s.mono}>
-        {value}
-        {unit}
-      </span>
-    </label>
-  );
+  return <DialSlider label={label} value={value} min={min} max={max} step={step} unit={unit} signed={false} onChange={onChange} />;
 }
 
 export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {

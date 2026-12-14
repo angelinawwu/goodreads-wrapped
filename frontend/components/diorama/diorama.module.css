@@ -18,6 +18,11 @@
   --ui-select: #6aa7ff;
   --ui-key: #f2c14e;
   --ui-danger: #e5604f;
+  --ui-surface: rgba(255, 244, 228, 0.05);
+  --ui-surface-active: rgba(255, 244, 228, 0.1);
+  --ui-surface-strong: rgba(255, 244, 228, 0.14);
+  --ui-key-line: rgba(242, 193, 78, 0.5);
+  --ui-focus: var(--ui-select);
   --ui-ease: cubic-bezier(0.23, 1, 0.32, 1);
   --ui-radius: 7px;
   --mono: var(--font-mono-plex), ui-monospace, monospace;
@@ -257,23 +262,6 @@
   border-color: var(--ui-line);
 }
 
-.slider {
-  display: grid;
-  grid-template-columns: 74px 1fr 44px;
-  align-items: center;
-  gap: 8px;
-  height: 26px;
-  color: var(--ui-muted);
-}
-.slider .mono {
-  text-align: right;
-  color: var(--ui-fg);
-  font-size: 11px;
-}
-.slider input {
-  width: 100%;
-  accent-color: var(--ui-accent);
-}
 .toggle {
   display: flex;
   align-items: center;
@@ -1793,115 +1781,322 @@
   padding: 0 14px;
 }
 
-/* ------------------------------------------------------------ adjust */
+/* ------------------------------------------------- dial controls (sliders) */
 
-.adjustHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+/*
+ * The whole row is the slider (after DialKit): the fill grows from its origin,
+ * label and value sit inside. Fill and handle move by transform only and never
+ * animate; they follow the pointer exactly.
+ */
+.dial {
+  position: relative;
+  height: 32px;
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  overflow: hidden;
+  isolation: isolate;
+  flex: none;
 }
-.adjustTitle {
-  margin: 0;
-  font-family: var(--font-serif), serif;
-  font-style: italic;
-  font-weight: 400;
-  font-size: 17px;
+.dialFill {
+  position: absolute;
+  inset: 0;
+  background: var(--ui-surface-active);
+  transform-origin: left;
+  pointer-events: none;
+  transition: background-color 150ms ease;
 }
-.adjustBody {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
+.dialOrigin {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
-.adjustBody:disabled {
-  opacity: 0.4;
+.dialOrigin::after {
+  content: '';
+  position: absolute;
+  left: -0.5px;
+  top: 11px;
+  bottom: 11px;
+  width: 1px;
+  border-radius: 1px;
+  background: var(--ui-line-strong);
 }
-.adjustFoot {
-  padding: 0 14px 14px;
+.dialHandleTrack {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  right: 4px;
+  pointer-events: none;
 }
-.adjustSlider {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  row-gap: 3px;
-  padding: 2px 0;
+.dialHandle {
+  position: absolute;
+  inset: 0;
 }
-.adjustLabel {
+.dialHandle::after {
+  content: '';
+  position: absolute;
+  left: -1.5px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--ui-fg);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.dialLabel,
+.dialValue {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  white-space: nowrap;
+  transition: color 150ms ease;
+}
+.dialLabel {
+  left: 10px;
+  right: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--ui-muted);
-  cursor: default;
-  transition: color 200ms ease;
+  font-weight: 500;
 }
-.adjustSlider[data-changed='true'] .adjustLabel {
-  color: var(--ui-fg);
-}
-.adjustValue {
+.dialValue {
+  right: 10px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
   color: var(--ui-faint);
 }
-.adjustSlider[data-changed='true'] .adjustValue {
-  color: var(--ui-accent);
+.dial[data-changed='true'] .dialLabel {
+  color: var(--ui-fg);
 }
-.adjustTrack {
-  grid-column: 1 / -1;
-  position: relative;
-  height: 18px;
-  display: flex;
-  align-items: center;
+.dial[data-changed='true'] .dialValue {
+  color: var(--ui-muted);
 }
-.adjustTrack::before {
-  content: '';
+.dialInput {
   position: absolute;
-  left: 0;
-  right: 0;
-  height: 3px;
-  border-radius: 3px;
-  background: var(--ui-hover);
-}
-.adjustFill {
-  position: absolute;
-  height: 3px;
-  border-radius: 3px;
-  background: var(--ui-accent);
-}
-.adjustTrack input {
-  position: relative;
+  inset: 0;
   width: 100%;
+  height: 100%;
   margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
   appearance: none;
   -webkit-appearance: none;
   background: transparent;
-  height: 18px;
-  cursor: pointer;
 }
-.adjustTrack input::-webkit-slider-thumb {
+/* A hairline thumb, so the value under the pointer is the one drawn under it, right to the edges */
+.dialInput::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: var(--ui-fg);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  width: 1px;
+  height: 32px;
 }
-.adjustTrack input::-moz-range-thumb {
-  width: 13px;
-  height: 13px;
+.dialInput::-moz-range-thumb {
+  width: 1px;
+  height: 32px;
   border: 0;
-  border-radius: 50%;
-  background: var(--ui-fg);
 }
-.adjustTrack input:focus-visible {
-  outline: none;
+.dial:active .dialFill,
+.dial:has(.dialInput:focus-visible) .dialFill {
+  background: var(--ui-surface-strong);
 }
-.adjustTrack input:focus-visible::-webkit-slider-thumb {
-  outline: 1.5px solid var(--ui-select);
-  outline-offset: 2px;
+.dial:active .dialHandle::after,
+.dial:has(.dialInput:focus-visible) .dialHandle::after {
+  opacity: 1;
 }
-.presetGrid .btn[data-on='true'] {
-  border-color: var(--ui-accent);
-  color: var(--ui-accent) !important;
+.dial:active .dialValue,
+.dial:has(.dialInput:focus-visible) .dialValue {
+  color: var(--ui-fg);
 }
-.adjustDot {
+.dial .dialHandle[data-under-text='true']::after {
+  opacity: 0 !important;
+}
+.dial:has(.dialInput:focus-visible) {
+  outline: 1.5px solid var(--ui-focus);
+  outline-offset: 1px;
+}
+.dialGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dialGroup + .dialGroup {
+  margin-top: 6px;
+}
+/* A labelled select, sized and shaped like a dial row */
+.dialSelect {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 4px 0 10px;
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  color: var(--ui-muted);
+  font-weight: 500;
+}
+.dialSelect .select {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-fg);
+  text-align: right;
+  text-align-last: right;
+}
+
+/* ----------------------------------------------------------- folders */
+
+.folder {
+  border-bottom: 1px solid var(--ui-line);
+}
+.folderHead {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px 0 6px;
+  height: 40px;
+}
+.folderToggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 6px 0 2px;
+  border: 0;
+  border-radius: var(--ui-radius);
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+.folderCaret {
+  flex: none;
+  color: var(--ui-faint);
+  transition: transform 200ms var(--ui-ease);
+}
+.folder[data-open='true'] .folderCaret {
+  transform: rotate(90deg);
+}
+.folderTitle {
+  font-weight: 600;
+  color: var(--ui-fg);
+}
+.folderSummary {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ui-faint);
+  font-size: 11px;
+}
+.folderBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 14px 14px;
+  animation: folderIn 200ms var(--ui-ease);
+}
+@keyframes folderIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.folderBody > .seg {
+  width: 100%;
+}
+.folderBody > .hint {
+  margin: 0;
+}
+
+/* Little marks on the Keyframes / Always tabs: what's in use */
+.segDiamond,
+.segDot {
+  display: inline-block;
   width: 5px;
   height: 5px;
+  margin-left: 6px;
+  vertical-align: 1px;
+  background: var(--ui-key);
+}
+.segDiamond {
+  transform: rotate(45deg);
+}
+.segDot {
   border-radius: 50%;
-  background: var(--ui-accent);
-  margin-left: auto;
+  background: currentColor;
+}
+
+/* ◀ ◆ ▶ between colour keys */
+.keyNav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.keyNavMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 28px;
+  border: 1px dashed var(--ui-line-strong);
+  border-radius: var(--ui-radius);
+  background: transparent;
+  color: var(--ui-muted) !important;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease, transform 140ms var(--ui-ease);
+}
+.keyNavMain:active {
+  transform: scale(0.97);
+}
+.keyNavMain[data-on='true'] {
+  border-style: solid;
+  border-color: var(--ui-key-line);
+  color: var(--ui-fg) !important;
+}
+.keyNavDiamond {
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  border: 1px solid var(--ui-key);
+  flex: none;
+}
+.keyNavMain[data-on='true'] .keyNavDiamond {
+  background: var(--ui-key);
+}
+.grow {
+  flex: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dial:hover .dialFill {
+    background: var(--ui-surface-strong);
+  }
+  .dial:hover .dialHandle::after {
+    opacity: 0.7;
+  }
+  .folderToggle:hover .folderCaret,
+  .folderToggle:hover .folderSummary {
+    color: var(--ui-muted);
+  }
+  .keyNavMain:hover {
+    color: var(--ui-fg) !important;
+    background: var(--ui-surface);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .folderBody {
+    animation: fadeIn 150ms ease;
+  }
+  .keyNavMain:active {
+    transform: none;
+  }
 }

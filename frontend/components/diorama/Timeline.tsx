@@ -3,11 +3,17 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronFirst, ChevronLast, Circle, Pause, Play, Plus, Repeat } from 'lucide-react';
 import { ease, fmtTime, keyTime } from './anim';
-import { ANIMATABLE, duration, type Key, type Prop } from './model';
-import { selectedLayerIds, useStudio } from './store';
+import { ANIMATABLE, duration, type Key, type LookKey, type Prop } from './model';
+import { selectedLayerIds, useStudio, type LookOwner } from './store';
 import s from './diorama.module.css';
 
 const PROP_LABEL: Record<Prop, string> = { x: 'X', y: 'Y', z: 'Depth', scale: 'Scale', rotation: 'Rotation', tiltX: 'Fold', tiltY: 'Turn', opacity: 'Opacity' };
+
+/** A row of keys: one animated property of a layer, or the colour keys of a layer (or of the book, owner null). */
+type Row =
+  | { kind: 'prop'; owner: string; name: string; prop: Prop; keys: Key[] }
+  | { kind: 'look'; owner: LookOwner; name: string; keys: LookKey[] };
+const rowLabel = (r: Row) => (r.kind === 'prop' ? PROP_LABEL[r.prop] : r.owner ? 'Colour' : 'Grade');
 const HEAD = 168; // width of the track-name column
 
 export default function Timeline() {
@@ -26,16 +32,20 @@ export default function Timeline() {
   const screens = project.screens;
   const selIds = selectedLayerIds(selection);
 
-  // Rows: every animated property of every layer, selected layers first and with all their properties
+  // Rows: the book's grade, then every animated property and colour of every layer, selected layers first
   const rows = useMemo(() => {
-    const out: { layerId: string; name: string; prop: Prop; keys: Key[] }[] = [];
+    const out: Row[] = [];
+    if (project.gradeKeys?.length) out.push({ kind: 'look', owner: null, name: 'Book', keys: project.gradeKeys });
     const order = [...project.layers].sort((a, b) => Number(selIds.includes(b.id)) - Number(selIds.includes(a.id)));
-    for (const l of order) for (const p of ANIMATABLE) {
-      const keys = l.tracks[p];
-      if (keys?.length) out.push({ layerId: l.id, name: l.name, prop: p, keys });
+    for (const l of order) {
+      for (const p of ANIMATABLE) {
+        const keys = l.tracks[p];
+        if (keys?.length) out.push({ kind: 'prop', owner: l.id, name: l.name, prop: p, keys });
+      }
+      if (l.looks?.length) out.push({ kind: 'look', owner: l.id, name: l.name, keys: l.looks });
     }
     return out;
-  }, [project.layers, selIds]);
+  }, [project.layers, project.gradeKeys, selIds]);
 
   const toTime = (clientX: number) => {
     const r = scrollRef.current!.getBoundingClientRect();
@@ -67,7 +77,7 @@ export default function Timeline() {
     | { kind: 'scrub' }
     | { kind: 'screen'; id: string; x: number; t0: number; moved: boolean }
     | { kind: 'hold'; id: string; x: number; h0: number }
-    | { kind: 'key'; layer: string; prop: Prop; key: string; x: number; t0: number; moved: boolean }
+    | { kind: 'key'; row: Row; key: string; x: number; t0: number; moved: boolean }
     | null
   >(null);
 
@@ -105,10 +115,17 @@ export default function Timeline() {
       const t = Math.max(0, snap(d.t0 + (e.clientX - d.x) / pps, e.shiftKey));
       // Landing on a screen's rest makes it that screen's key again
       const on = screens.find((x) => t >= x.t - 1e-3 && t <= x.t + x.hold + 1e-3);
-      st.updateKey(d.layer, d.prop, d.key, on ? { screen: on.id, t: undefined } : { t, screen: undefined }, `key-${d.key}`);
+      const patch = on ? { screen: on.id, t: undefined } : { t, screen: undefined };
+      if (d.row.kind === 'prop') st.updateKey(d.row.owner, d.row.prop, d.key, patch, `key-${d.key}`);
+      else st.updateLookKey(d.row.owner, d.key, patch, `key-${d.key}`);
     }
   };
-  const onUp = () => (drag.current = null);
+  const onUp = () => {
+    const d = drag.current;
+    // A click on a key (not a drag) also brings the playhead to it, so you see what you're editing
+    if (d?.kind === 'key' && !d.moved) st.setTime(d.t0);
+    drag.current = null;
+  };
 
   const end = screens.length ? screens[screens.length - 1].t + screens[screens.length - 1].hold : 0;
   const ticks = [];
@@ -242,22 +259,24 @@ export default function Timeline() {
 
           {/* Keyframes */}
           {rows.map((r, i) => {
-            const first = i === 0 || rows[i - 1].layerId !== r.layerId;
+            const first = i === 0 || rows[i - 1].owner !== r.owner;
+            const label = rowLabel(r);
             return (
-              <div key={`${r.layerId}-${r.prop}`} className={s.trackRow} data-first={first}>
+              <div key={`${r.owner}-${r.kind === 'prop' ? r.prop : 'look'}`} className={s.trackRow} data-first={first} data-look={r.kind === 'look'}>
                 <div
                   className={s.trackHead}
-                  onClick={() => st.select({ kind: 'layers', ids: [r.layerId] })}
-                  data-on={selIds.includes(r.layerId)}
+                  onClick={() => st.select(r.owner ? { kind: 'layers', ids: [r.owner] } : { kind: 'none' })}
+                  data-on={!!r.owner && selIds.includes(r.owner)}
                 >
                   {first ? <strong className={s.ellipsis}>{r.name}</strong> : <span />}
-                  <span className={s.faint}>{PROP_LABEL[r.prop]}</span>
+                  <span className={s.faint}>{label}</span>
                 </div>
                 <div className={s.lane} style={{ width }} onPointerDown={onScrubDown}>
-                  {r.keys.map((k) => {
+                  {r.keys.map((k: Key | LookKey) => {
                     const t = keyTime(k, screens);
                     const sc = k.screen ? screens.find((x) => x.id === k.screen) : null;
-                    const on = selection.kind === 'key' && selection.key === k.id;
+                    const on = (selection.kind === 'key' || selection.kind === 'look') && selection.key === k.id;
+                    const value = r.kind === 'prop' ? `= ${(k as Key).v.toFixed(2)}` : '';
                     return (
                       <Fragment key={k.id}>
                         {sc && sc.hold > 0 && <span className={s.keyHold} style={{ transform: `translateX(${t * pps}px)`, width: sc.hold * pps }} />}
@@ -269,11 +288,10 @@ export default function Timeline() {
                           onPointerDown={(e) => {
                             e.stopPropagation();
                             (e.currentTarget as Element).setPointerCapture(e.pointerId);
-                            st.select({ kind: 'key', layer: r.layerId, prop: r.prop, key: k.id });
-                            drag.current = { kind: 'key', layer: r.layerId, prop: r.prop, key: k.id, x: e.clientX, t0: t, moved: false };
+                            st.select(r.kind === 'prop' ? { kind: 'key', layer: r.owner, prop: r.prop, key: k.id } : { kind: 'look', owner: r.owner, key: k.id });
+                            drag.current = { kind: 'key', row: r, key: k.id, x: e.clientX, t0: t, moved: false };
                           }}
-                          onDoubleClick={() => st.setTime(t)}
-                          title={`${PROP_LABEL[r.prop]} = ${k.v.toFixed(2)}${sc ? ` · held on ${sc.name}` : ` · at ${t.toFixed(2)}s`} · drag to retime · double-click to jump`}
+                          title={`${label} ${value}${sc ? `, held on ${sc.name}` : `, at ${t.toFixed(2)}s`}. Click to go there, drag to retime`}
                         />
                       </Fragment>
                     );
@@ -286,7 +304,7 @@ export default function Timeline() {
             <div className={s.trackRow}>
               <div className={s.trackHead} />
               <div className={s.laneHint}>
-                Layers ride the camera on their own. To move one between screens, select it and press ◆ beside a property in the inspector (or turn on Record and just move it).
+                Layers ride the camera on their own. To move one between screens, select it and press ◆ beside a property in the inspector (or turn on Record and just move it). To change its colour over time, use Keyframes in its Colour folder.
               </div>
             </div>
           )}

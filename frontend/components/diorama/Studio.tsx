@@ -544,18 +544,19 @@ function useShortcuts() {
           if (ids.length) st.removeLayers(ids);
           else if (st.selection.kind === 'screen' && screens.length > 1) st.removeScreen(st.selection.id);
           else if (st.selection.kind === 'key') st.removeKey(st.selection.layer, st.selection.prop, st.selection.key);
+          else if (st.selection.kind === 'look') st.removeLookKey(st.selection.owner, st.selection.key);
           else return;
           break;
         case 'c':
         case 'C':
-          st.set('adjust', st.adjust ? null : ids.length ? 'layers' : 'book');
+          // Opens (or closes) the Colour folder of whatever the inspector shows: the selection, or the book
+          st.set('colour', { ...st.colour, open: !st.colour.open });
           break;
         case '\\':
           setCompare(true);
           break;
         case 'Escape':
-          if (st.adjust) st.set('adjust', null);
-          else if (st.fly) useStudio.setState({ fly: null });
+          if (st.fly) useStudio.setState({ fly: null });
           else if (st.reframe) st.set('reframe', null);
           else st.select({ kind: 'none' });
           break;
