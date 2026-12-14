@@ -243,6 +243,7 @@ function LayerPanel({ layer }: { layer: Layer }) {
       <Section title="Paper">
         <Slider label="Die-cut margin" value={layer.border} min={0} max={60} onChange={(v) => st.updateLayer(layer.id, { border: v }, `border-${layer.id}`)} />
         {layer.border > 0 && <Swatches value={layer.borderColor} onChange={(c) => st.updateLayer(layer.id, { borderColor: c }, `bc-${layer.id}`)} />}
+        <Slider label="Soft edge" value={layer.feather ?? 0} min={0} max={60} onChange={(v) => st.updateLayer(layer.id, { feather: v }, `feather-${layer.id}`)} />
         <Slider label="Shadow" value={Math.round(layer.shadow * 100)} min={0} max={100} unit="%" onChange={(v) => st.updateLayer(layer.id, { shadow: v / 100 }, `shadow-${layer.id}`)} />
         {layer.shadow > 0.01 && (
           <Slider

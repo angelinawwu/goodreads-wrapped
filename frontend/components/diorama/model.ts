@@ -97,6 +97,8 @@ export type Layer = {
   /** Die-cut paper margin around the piece, px of the source image */
   border: number;
   borderColor: string;
+  /** Soft edge: how far the piece fades out inward from its edge, px of the source image. Unset means a crisp cut. */
+  feather?: number;
   /** Drop shadow onto whatever is behind, 0–1 */
   shadow: number;
   /** How far the shadow blurs, 0 (hard cut paper) – 1 (very soft). Unset means the soft default. */
