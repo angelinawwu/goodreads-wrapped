@@ -113,16 +113,40 @@ export type Layer = {
 
 export type CameraPose = { x: number; y: number; z: number; roll: number };
 
+/**
+ * A turn swaps scenery like a theatre's sun-and-moon wheel: while the camera
+ * holds its framing, the layers in `out` swing clockwise away about a point on
+ * the screen and the layers in `in` swing clockwise up into place behind them.
+ * Each layer turns about the spot that point covers at its own depth, so the
+ * whole wheel reads as one flat turn on the screen, parallax and all.
+ */
+export type Turn = {
+  /** Layers that swing away */
+  out: string[];
+  /** Layers that swing in, starting `swing` degrees back */
+  in: string[];
+  /** How far each one turns, degrees. 180 takes a frame-sized sky right round below the pivot. */
+  swing: number;
+  /** The point it all turns about, as a fraction of the frame from its top left */
+  pivot: { x: number; y: number };
+};
+
+export const newTurn = (): Turn => ({ out: [], in: [], swing: 180, pivot: { x: 0.5, y: 0.92 } });
+
 /** How the camera gets *to* a screen from the one before it */
 export type Travel = {
   ease: Easing;
   /**
    * zoom: distance to the destination closes geometrically, so pushing into a
    * scene reads as a steady dive (infinite-zoom feel). glide: plain spline.
+   * turn: the camera keeps (or eases straight to) its framing while `turn`
+   * swings scenery out and in.
    */
-  mode: 'zoom' | 'glide';
+  mode: 'zoom' | 'glide' | 'turn';
   /** Extra roll added along the way, degrees */
   twist: number;
+  /** What swings, when mode is turn */
+  turn?: Turn;
 };
 
 export type Screen = {

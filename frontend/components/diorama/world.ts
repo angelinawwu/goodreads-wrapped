@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { cameraAt, lookAt, poseAt, samplePath } from './anim';
+import { cameraAt, lookAt, poseAt, samplePath, turnPose } from './anim';
 import { buildPiece, pieceKey, sourceSize, type Piece } from './assets';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
 
@@ -416,7 +416,7 @@ export class World {
     for (const layer of project.layers) {
       const node = this.layers.get(layer.id);
       if (!node) continue;
-      const p = poseAt(layer, project.screens, t);
+      const p = turnPose(project, layer, poseAt(layer, project.screens, t), t);
       node.root.visible = !layer.hidden;
       node.root.position.set(p.x, p.y, p.z);
       node.root.rotation.set(0, 0, (p.rotation * Math.PI) / 180);

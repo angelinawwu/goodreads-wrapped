@@ -2,8 +2,8 @@
 
 import { useRef, useState } from 'react';
 import { Copy, Eye, EyeOff, Lock, LockOpen, Scissors, Trash2, Crosshair, Navigation } from 'lucide-react';
-import { bezierOf, EASES, ease, keyAt, locate, poseAt } from './anim';
-import { FRAMES, PAPER_SWATCHES, SOFTNESS, uid, type Easing, type Idle, type Key, type Layer, type Pivot, type Prop, type Screen } from './model';
+import { bezierOf, EASES, ease, keyAt, keyedLook, locate, poseAt } from './anim';
+import { clampAdjust, FRAMES, newTurn, PAPER_SWATCHES, SOFTNESS, tidyAdjust, uid, type Adjust, type Easing, type Idle, type Key, type Layer, type Pivot, type Prop, type Screen } from './model';
 import { atDistance } from './place';
 import { eyeOf } from './Stage';
 import { selectedLayerIds, useStudio } from './store';
@@ -517,10 +517,94 @@ function TravelPanel({ id, embedded }: { id: string; embedded?: boolean }) {
         <button className={s.segItem} data-on={to.travel.mode === 'glide'} onClick={() => setTravel({ mode: 'glide' })} title="A plain glide along the path">
           Glide
         </button>
+        <button
+          className={s.segItem}
+          data-on={to.travel.mode === 'turn'}
+          // A turn keeps the framing: this screen takes the one before it's camera
+          onClick={() => st.updateScreen(id, { camera: { ...from.camera }, travel: { ...to.travel, mode: 'turn', twist: 0, turn: to.travel.turn ?? newTurn() } })}
+          title="Hold the framing of the screen before and swing scenery out and in, like a sun-and-moon wheel"
+        >
+          Turn
+        </button>
       </div>
       <EaseEditor value={to.travel.ease} onChange={(e, tag) => setTravel({ ease: e }, tag)} />
-      <NumberField label="Twist" value={to.travel.twist} suffix="°" onChange={(v, tag) => setTravel({ twist: v }, tag ?? `twist-${id}`)} title="Rolls the camera on the way and back out, like turning a page" />
+      {to.travel.mode === 'turn' ? (
+        <TurnFields from={from} to={to} />
+      ) : (
+        <NumberField label="Twist" value={to.travel.twist} suffix="°" onChange={(v, tag) => setTravel({ twist: v }, tag ?? `twist-${id}`)} title="Rolls the camera on the way and back out, like turning a page" />
+      )}
     </Section>
+  );
+}
+
+/** Day to night, as a grade: darker, punchier, richer */
+const NIGHT: Adjust = { brightness: -30, contrast: 24, saturation: 20 };
+
+/** What a turn swings, and about where. */
+function TurnFields({ from, to }: { from: Screen; to: Screen }) {
+  const st = useStudio.getState();
+  const project = st.project;
+  const turn = to.travel.turn ?? newTurn();
+  const setTurn = (patch: Partial<typeof turn>, tag?: string) => st.updateScreen(to.id, { travel: { ...to.travel, turn: { ...turn, ...patch } } }, tag);
+  const role = (lid: string) => (turn.out.includes(lid) ? 'out' : turn.in.includes(lid) ? 'in' : null);
+  const setRole = (lid: string, r: 'out' | 'in') => {
+    const was = role(lid);
+    const outIds = turn.out.filter((x) => x !== lid);
+    const inIds = turn.in.filter((x) => x !== lid);
+    if (was !== r) (r === 'out' ? outIds : inIds).push(lid);
+    setTurn({ out: outIds, in: inIds });
+  };
+  // Nearest first, as seen from the screen the turn leaves
+  const rows = project.layers
+    .filter((l) => !l.hidden || role(l.id))
+    .map((l) => ({ l, d: from.camera.z - poseAt(l, project.screens, from.t, false).z }))
+    .filter(({ l, d }) => d > 0 || role(l.id))
+    .sort((a, b) => a.d - b.d);
+  const keyNight = () => {
+    st.edit((p) => {
+      const keys = p.gradeKeys ?? [];
+      const here = keyedLook(keys, p.screens, from.t);
+      const rest = keys.filter((k) => k.screen !== from.id && k.screen !== to.id);
+      // Hold the day look up to the turn, then ease into night in step with it
+      const day = keys.find((k) => k.screen === from.id) ?? { id: uid('c_'), screen: from.id, v: here, ease: to.travel.ease };
+      const night: Adjust = { ...here };
+      for (const [k, v] of Object.entries(NIGHT) as [keyof Adjust, number][]) night[k] = (night[k] ?? 0) + v;
+      const prev = keys.find((k) => k.screen === to.id);
+      return { ...p, gradeKeys: [...rest, day, { id: prev?.id ?? uid('c_'), screen: to.id, v: tidyAdjust(clampAdjust(night)) ?? {}, ease: to.travel.ease }] };
+    });
+  };
+  return (
+    <>
+      <NumberField label="Swing" value={turn.swing} suffix="°" min={0} max={360} onChange={(v, tag) => setTurn({ swing: v }, tag ?? `swing-${to.id}`)} title="How far each layer turns, clockwise" />
+      <div className={s.grid2}>
+        <NumberField label="Pivot X" value={turn.pivot.x * 100} suffix="%" onChange={(v, tag) => setTurn({ pivot: { ...turn.pivot, x: v / 100 } }, tag ?? `pivot-${to.id}`)} title="Across the frame, from the left" />
+        <NumberField label="Pivot Y" value={turn.pivot.y * 100} suffix="%" onChange={(v, tag) => setTurn({ pivot: { ...turn.pivot, y: v / 100 } }, tag ?? `pivot-${to.id}`)} title="Down the frame, from the top" />
+      </div>
+      <ul className={s.turnList} aria-label="What swings">
+        {rows.map(({ l }) => {
+          const r = role(l.id);
+          return (
+            <li key={l.id} className={s.turnRow}>
+              <span className={s.turnName} title={l.name}>
+                {l.name}
+              </span>
+              <span className={s.seg}>
+                <button className={s.segItem} data-on={r === 'out'} aria-pressed={r === 'out'} onClick={() => setRole(l.id, 'out')} title={`${l.name} swings away`}>
+                  Out
+                </button>
+                <button className={s.segItem} data-on={r === 'in'} aria-pressed={r === 'in'} onClick={() => setRole(l.id, 'in')} title={`${l.name} swings in`}>
+                  In
+                </button>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <button className={s.btn} onClick={keyNight} title="Keys the book's grade: the look on the screen before holds, then eases darker, punchier and richer by the time this screen arrives">
+        Key a night grade
+      </button>
+      <p className={s.hint}>Out swings clockwise away, In swings clockwise up into place. Nothing else moves; the grade eases with the swing.</p>
+    </>
   );
 }
 

@@ -121,7 +121,10 @@ function segmentPose(screens: Screen[], seg: Segment, u: number, focal: number):
   // The plane you land facing on the next screen
   const target = b.z - focal;
   const d0 = a.z - target, d1 = focal;
-  if (travel.mode === 'zoom' && d0 > 1 && Math.abs(d0 - d1) > 1) {
+  if (travel.mode === 'turn') {
+    // The scenery moves, not the camera: a straight ease, so equal framings stay perfectly still
+    pos = { x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), z: lerp(a.z, b.z, e) };
+  } else if (travel.mode === 'zoom' && d0 > 1 && Math.abs(d0 - d1) > 1) {
     const dist = Math.pow(d0, 1 - e) * Math.pow(d1, e);
     const p = (d0 - dist) / (d0 - d1);
     const c = catmull(p0, p1, p2, p3, p);
@@ -238,6 +241,45 @@ export function poseAt(layer: Layer, screens: Screen[], t: number, idle = true):
     }
   }
   return pose;
+}
+
+/**
+ * A pose as it's shown: the layer's own pose, swung by every turn it takes
+ * part in. Before a turn its incoming layers wait swung back; after it, its
+ * outgoing ones stay swung away. Kept out of poseAt so editing values never
+ * bake a swing into keys.
+ */
+export function turnPose(project: Pick<Project, 'screens' | 'focal' | 'frame'>, layer: Layer, pose: Pose, t: number): Pose {
+  const screens = project.screens;
+  let out = pose;
+  for (let i = 1; i < screens.length; i++) {
+    const to = screens[i];
+    const turn = to.travel.mode === 'turn' ? to.travel.turn : undefined;
+    if (!turn) continue;
+    const leaving = turn.out.includes(layer.id);
+    if (!leaving && !turn.in.includes(layer.id)) continue;
+    const from = screens[i - 1];
+    const start = from.t + from.hold;
+    const u = clamp((t - start) / Math.max(1e-4, to.t - start), 0, 1);
+    const e = ease(to.travel.ease, u);
+    // Clockwise on screen is negative roll (y is up)
+    const deg = leaving ? -turn.swing * e : turn.swing * (1 - e);
+    if (!deg) continue;
+    const cam = from.camera;
+    const d = cam.z - out.z;
+    if (d <= 0) continue;
+    // The pivot on the screen, then where it lands at this layer's depth
+    const ox = (turn.pivot.x - 0.5) * project.frame.w;
+    const oy = (0.5 - turn.pivot.y) * project.frame.h;
+    const r = (cam.roll * Math.PI) / 180;
+    const k = d / project.focal;
+    const px = cam.x + (ox * Math.cos(r) - oy * Math.sin(r)) * k;
+    const py = cam.y + (ox * Math.sin(r) + oy * Math.cos(r)) * k;
+    const a = (deg * Math.PI) / 180;
+    const dx = out.x - px, dy = out.y - py;
+    out = { ...out, x: px + dx * Math.cos(a) - dy * Math.sin(a), y: py + dx * Math.sin(a) + dy * Math.cos(a), rotation: out.rotation + deg };
+  }
+  return out;
 }
 
 /** The key on a track at this exact moment (time key within a frame, or the screen being rested on). */

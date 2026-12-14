@@ -2126,3 +2126,34 @@
     transform: none;
   }
 }
+
+/* A turn's pick list: each layer swings out, in, or stays */
+.turnList {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.turnRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.turnName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--ui-muted);
+}
+.turnRow .segItem {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 11px;
+}
