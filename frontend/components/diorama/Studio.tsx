@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import { BookOpen, ChevronDown, Copy, FilePlus2, Pencil, Play, Redo2, Trash2, Undo2, X } from 'lucide-react';
 import { locate, poseAt } from './anim';
-import { newProject, uid, type Layer, type Project } from './model';
+import { newProject, uid, type CameraPose, type Layer, type Project } from './model';
 import { disk, loadBooks, local } from './persist';
 import { atDistance, framePoint, placeCutout, slotDistance, stackAround } from './place';
 import { addUpload, boardFor, eyeOf, markHere, stage } from './Stage';
-import { selectedLayerIds, useStudio, type View } from './store';
+import { selectedLayerIds, useStudio, type LayerClip, type View } from './store';
 import { sam } from './cut/segment';
 import { setCompare } from './Adjust';
 import Stage from './Stage';
@@ -625,10 +625,58 @@ async function fileFromUrl(url: string): Promise<File | null> {
   return new File([blob], name, { type: blob.type });
 }
 
+/** Copied layers travel through the system clipboard as text with this mark, so they paste into another tab's book too */
+const CLIP_MARK = 'diorama-layers:';
+type Clip = LayerClip & { eye: CameraPose };
+/** Pastes so far of the clip on the clipboard from the same view, so each lands a step further off */
+let pastes = { text: '', n: 0 };
+
+function copyLayers(e: ClipboardEvent, cut: boolean) {
+  const st = useStudio.getState();
+  if (st.cut || st.present || typing(e) || !e.clipboardData) return;
+  if (window.getSelection()?.toString()) return; // copying page text
+  const ids = selectedLayerIds(st.selection);
+  const { project } = st;
+  const layers = project.layers.filter((l) => ids.includes(l.id));
+  if (!layers.length) return;
+  const cutIds = new Set(layers.flatMap((l) => (l.source.kind === 'cutout' ? [l.source.id] : [])));
+  const cutouts = project.cutouts.filter((c) => cutIds.has(c.id));
+  const assetIds = new Set([...cutouts.map((c) => c.assetId), ...layers.flatMap((l) => (l.source.kind === 'asset' ? [l.source.id] : []))]);
+  const clip: Clip = { project: project.id, layers, cutouts, assets: project.assets.filter((a) => assetIds.has(a.id)), eye: st.camera() };
+  e.preventDefault();
+  e.clipboardData.setData('text/plain', CLIP_MARK + JSON.stringify(clip));
+  // A cut pasted back on the same view lands where it was; a copy lands a step off
+  pastes = { text: '', n: cut ? -1 : 0 };
+  if (cut) st.removeLayers(layers.filter((l) => !l.locked).map((l) => l.id));
+}
+
+/** ⌘V of copied layers: they keep their place in the frame, so they land on whatever screen you're on now. */
+function pasteLayers(text: string) {
+  let clip: Clip;
+  try {
+    clip = JSON.parse(text.slice(CLIP_MARK.length));
+  } catch {
+    return false;
+  }
+  if (!Array.isArray(clip?.layers)) return false;
+  const st = useStudio.getState();
+  const eye = st.camera();
+  const shift = { x: eye.x - clip.eye.x, y: eye.y - clip.eye.y, z: eye.z - clip.eye.z };
+  const moved = Math.hypot(shift.x, shift.y, shift.z) > 1e-3;
+  // Right on top of the originals is invisible: step each paste down and to the right
+  if (pastes.text !== text) pastes = { text, n: pastes.text ? 0 : pastes.n };
+  pastes.n++;
+  const d = moved ? 0 : 24 * pastes.n;
+  const resting = st.restingScreen();
+  st.pasteLayers(clip, { x: shift.x + d, y: shift.y - d, z: shift.z }, moved || clip.project !== st.project.id ? (resting?.id ?? null) : undefined);
+  return true;
+}
+
 /**
- * ⌘V puts an image on the screen: copied images, screenshots, image
- * files, or a copied image link. It lands under the pointer when that's
- * over the screen, otherwise in the middle.
+ * ⌘C / ⌘X / ⌘V copy, cut and paste the selected layers. ⌘V also puts an
+ * image on the screen: copied images, screenshots, image files, or a
+ * copied image link. It lands under the pointer when that's over the
+ * screen, otherwise in the middle.
  */
 function usePaste() {
   useEffect(() => {
@@ -641,6 +689,12 @@ function usePaste() {
       const st = useStudio.getState();
       if (st.cut || st.present || typing(e) || !e.clipboardData) return;
       const data = e.clipboardData;
+      const plain = data.getData('text/plain');
+      if (plain.startsWith(CLIP_MARK)) {
+        e.preventDefault();
+        if (!pasteLayers(plain)) toast.error('Couldn’t paste those layers');
+        return;
+      }
       let files = [...data.files].filter((f) => f.type.startsWith('image/'));
       let link: string | null = null;
       if (!files.length) {
@@ -668,10 +722,16 @@ function usePaste() {
       for (const f of files) await addUpload(f.name === 'image.png' ? new File([f], 'Pasted image', { type: f.type }) : f, at);
     };
     window.addEventListener('pointermove', move, { passive: true });
+    const copy = (e: ClipboardEvent) => copyLayers(e, false);
+    const cut = (e: ClipboardEvent) => copyLayers(e, true);
     window.addEventListener('paste', paste);
+    window.addEventListener('copy', copy);
+    window.addEventListener('cut', cut);
     return () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('paste', paste);
+      window.removeEventListener('copy', copy);
+      window.removeEventListener('cut', cut);
     };
   }, []);
 }

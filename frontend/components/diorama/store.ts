@@ -15,7 +15,9 @@ import {
   tidyAdjust,
   uid,
   type Adjust,
+  type Asset,
   type CameraPose,
+  type Cutout,
   type Key,
   type Layer,
   type LookKey,
@@ -25,6 +27,19 @@ import {
 } from './model';
 
 export type View = 'screen' | 'split' | '3d';
+
+/** Copied layers, with the pieces and images they show so they can be pasted into another book */
+export type LayerClip = { project: string; layers: Layer[]; cutouts: Cutout[]; assets: Asset[] };
+
+/** Moves a layer through the world: its resting position and every x/y/z key */
+export function shiftLayer(l: Layer, d: { x: number; y: number; z: number }): Layer {
+  const tracks = { ...l.tracks };
+  for (const prop of ['x', 'y', 'z'] as const) {
+    const keys = tracks[prop];
+    if (keys && d[prop]) tracks[prop] = keys.map((k) => ({ ...k, v: k.v + d[prop] }));
+  }
+  return { ...l, x: l.x + d.x, y: l.y + d.y, z: l.z + d.z, tracks };
+}
 export type Selection =
   | { kind: 'none' }
   | { kind: 'layers'; ids: string[] }
@@ -94,7 +109,10 @@ type Actions = {
   setLayerProps(id: string, values: Partial<Record<Prop, number>>, tag?: string): void;
   addLayer(layer: Layer): void;
   removeLayers(ids: string[]): void;
-  duplicateLayers(ids: string[]): void;
+  /** Copies the layers and selects the copies. inPlace leaves them right on top (for ⌥-drag); tag merges with the edits after. */
+  duplicateLayers(ids: string[], opts?: { inPlace?: boolean; tag?: string }): string[];
+  /** Adds copies of clipped layers, moved by `shift`, and selects them. They join `screen`, or keep their own when it's left out. */
+  pasteLayers(clip: LayerClip, shift: { x: number; y: number; z: number }, screen?: string | null): void;
   reorderLayer(id: string, z: number): void;
 
   toggleKey(layerId: string, prop: Prop): void;
@@ -256,15 +274,46 @@ export const useStudio = create<State & Actions>((set, get) => ({
     set({ selection: { kind: 'none' } });
   },
 
-  duplicateLayers(ids) {
+  duplicateLayers(ids, opts) {
+    const copies: Layer[] = [];
+    const d = opts?.inPlace ? 0 : 24;
+    get().edit((p) => {
+      // In the order asked for, so callers can line copies up with their originals
+      for (const id of ids) {
+        const l = p.layers.find((x) => x.id === id);
+        if (l) copies.push({ ...shiftLayer(structuredClone(l), { x: d, y: -d, z: 0 }), id: uid('l_'), name: `${l.name} copy` });
+      }
+      return { ...p, layers: [...p.layers, ...copies] };
+    }, opts?.tag);
+    set({ selection: { kind: 'layers', ids: copies.map((c) => c.id) } });
+    return copies.map((c) => c.id);
+  },
+
+  pasteLayers(clip, shift, screen) {
     const copies: Layer[] = [];
     get().edit((p) => {
-      const add = p.layers.filter((l) => ids.includes(l.id)).map((l) => {
-        const c = { ...structuredClone(l), id: uid('l_'), name: `${l.name} copy`, x: l.x + 24, y: l.y - 24 };
+      // From another book, bring along whatever the layers show that this one doesn't have yet
+      const haveAsset = new Set(p.assets.map((a) => a.id));
+      const haveCut = new Set(p.cutouts.map((c) => c.id));
+      // Keys pinned to a screen this book doesn't have would point nowhere
+      const screens = new Set(p.screens.map((x) => x.id));
+      const here = (k: { screen?: string }) => !k.screen || screens.has(k.screen);
+      for (const l of clip.layers) {
+        const c = { ...shiftLayer(structuredClone(l), shift), id: uid('l_'), screen: screen === undefined ? l.screen : screen };
+        for (const prop of Object.keys(c.tracks) as Prop[]) {
+          const keys = c.tracks[prop]!.filter(here);
+          if (keys.length) c.tracks[prop] = keys;
+          else delete c.tracks[prop];
+        }
+        if (c.looks) c.looks = c.looks.filter(here);
         copies.push(c);
-        return c;
-      });
-      return { ...p, layers: [...p.layers, ...add] };
+      }
+      return {
+        ...p,
+        assets: [...p.assets, ...clip.assets.filter((a) => !haveAsset.has(a.id))],
+        cutouts: [...p.cutouts, ...clip.cutouts.filter((c) => !haveCut.has(c.id))],
+        layers: [...p.layers, ...copies],
+      };
     });
     set({ selection: { kind: 'layers', ids: copies.map((c) => c.id) } });
   },

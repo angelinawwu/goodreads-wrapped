@@ -270,7 +270,7 @@ export async function addUpload(file: File, at?: { x: number; y: number }) {
 
 type Drag =
   | { kind: 'pan'; x: number; y: number; board: Board }
-  | { kind: 'move'; x: number; y: number; starts: { id: string; x: number; y: number; d: number }[]; moved: boolean }
+  | { kind: 'move'; x: number; y: number; starts: { id: string; x: number; y: number; d: number }[]; moved: boolean; tag: string }
   | { kind: 'scale'; id: string; cx: number; cy: number; r0: number; scale: number }
   | { kind: 'rotate'; id: string; cx: number; cy: number; a0: number; rot: number }
   | { kind: 'fly'; x: number; y: number; cam: CameraPose }
@@ -400,6 +400,8 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
       x: e.clientX,
       y: e.clientY,
       moved: false,
+      // One drag is one undo step, ⌥-drag's copy included, and never merges with the drag before it
+      tag: `move-${uid()}`,
       starts: ids.flatMap((id) => {
         const l = st.project.layers.find((x) => x.id === id);
         if (!l) return [];
@@ -423,6 +425,15 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
     } else if (d.kind === 'move') {
       let dx = e.clientX - d.x, dy = e.clientY - d.y;
       if (!d.moved && Math.hypot(dx, dy) < 3) return;
+      if (!d.moved && e.altKey) {
+        // ⌥-drag drags out copies and leaves the originals where they were
+        const unlocked = d.starts.filter((s0) => !st.project.layers.find((l) => l.id === s0.id)?.locked);
+        const copies = st.duplicateLayers(
+          unlocked.map((s0) => s0.id),
+          { inPlace: true, tag: d.tag },
+        );
+        d.starts = unlocked.map((s0, i) => ({ ...s0, id: copies[i] }));
+      }
       d.moved = true;
       if (e.shiftKey) {
         if (Math.abs(dx) > Math.abs(dy)) dy = 0;
@@ -430,7 +441,7 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
       }
       for (const s0 of d.starts) {
         const v = rot((dx / board.zoom) * (s0.d / F), (dy / board.zoom) * (s0.d / F));
-        st.setLayerProps(s0.id, { x: s0.x + v.x, y: s0.y - v.y }, 'move');
+        st.setLayerProps(s0.id, { x: s0.x + v.x, y: s0.y - v.y }, d.tag);
       }
     } else if (d.kind === 'scale') {
       const r = paneRef.current!.getBoundingClientRect();
