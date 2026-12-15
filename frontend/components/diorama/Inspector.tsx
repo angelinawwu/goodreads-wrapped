@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { ChevronRight, Copy, Eye, EyeOff, Lock, LockOpen, Scissors, Trash2, Crosshair, Navigation } from 'lucide-react';
-import { bezierOf, EASES, ease, keyAt, keyEase, keyedLook, locate, poseAt } from './anim';
+import { bezierOf, EASES, ease, keyAt, keyEase, keyedAcross, keyedLook, locate, poseAt } from './anim';
 import { clampAdjust, EASE_MATCH, EASE_TRAVEL, FRAMES, newPage, newTurn, PAPER_SWATCHES, type PageCurl, SOFTNESS, tidyAdjust, uid, type Adjust, type Advance, type Easing, type Idle, type Key, type Layer, type LookKey, type Pivot, type Prop, type Screen } from './model';
 import { Choice, CoverFields, DataFields, SampleReader, ShapeFields, TextFields } from './MakeFields';
 import { atDistance } from './place';
@@ -318,6 +318,12 @@ function LayerPanel({ layer }: { layer: Layer }) {
           <>
             <Slider label="Amount" value={Math.round(layer.idle.amount * 100)} min={0} max={100} unit="%" onChange={(v) => st.updateLayer(layer.id, { idle: { ...layer.idle, amount: v / 100 } }, `idle-${layer.id}`)} />
             <Slider label="Period" value={layer.idle.period} min={0.5} max={12} step={0.1} unit="s" onChange={(v) => st.updateLayer(layer.id, { idle: { ...layer.idle, period: v } }, `idlep-${layer.id}`)} />
+          </>
+        )}
+        {layer.source.kind === 'text' && layer.screen && (
+          <>
+            <Toggle label="Only on its screen, rising in" value={layer.screenOnly !== false} onChange={(v) => st.updateLayer(layer.id, { screenOnly: v ? undefined : false })} />
+            {layer.screenOnly !== false && keyedAcross(layer) && <p className={s.hint}>Its own keys reach other screens or set its opacity, so it follows them instead.</p>}
           </>
         )}
         {Object.keys(layer.tracks).length > 0 && (

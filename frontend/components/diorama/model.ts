@@ -165,6 +165,11 @@ export type Layer = {
   feather?: number;
   /** A thread it hangs from, px long, drawn up from its top edge */
   thread?: number;
+  /**
+   * Text shows only on its own screen, rising in as the camera arrives (see
+   * screenOnly in anim.ts). False keeps it in the world like any other layer.
+   */
+  screenOnly?: false;
   /** Only drawn while the reader's data passes this */
   when?: ShowWhen;
   /** The reader's data sets its reveal */

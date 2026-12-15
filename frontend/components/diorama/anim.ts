@@ -381,6 +381,72 @@ export function turnPose(project: Pick<Project, 'screens' | 'focal' | 'frame'>, 
   return out;
 }
 
+/** Timing of a text layer's own entrance and exit on its screen (see screenOnly). */
+export const CUE = {
+  /** Seconds it rises in over, ending as the camera arrives (shorter if the travel is) */
+  rise: 0.6,
+  /** Seconds it fades out over once the camera leaves */
+  gone: 0.3,
+  /** How far below its place it starts, in frame px */
+  lift: 26,
+};
+
+/**
+ * The screen a layer belongs to alone, if it does: text shows only on the
+ * screen it was made on, rising in as the camera arrives and fading as it
+ * leaves. Not when you've said otherwise: switched off (screenOnly false),
+ * its opacity keyed, or keys of its own on another screen (text that arrives
+ * in chunks and stays for the next one).
+ */
+export function screenOnly(layer: Layer, screens: Screen[]): Screen | null {
+  if (layer.source.kind !== 'text' || layer.screenOnly === false || !layer.screen) return null;
+  if (layer.tracks.opacity?.length) return null;
+  for (const keys of Object.values(layer.tracks)) if (keys?.some((k) => k.screen && k.screen !== layer.screen)) return null;
+  return screens.find((s) => s.id === layer.screen) ?? null;
+}
+
+/** Whether screenOnly would apply but for the layer's own keys, for saying why it doesn't. */
+export function keyedAcross(layer: Layer) {
+  if (layer.tracks.opacity?.length) return true;
+  return Object.values(layer.tracks).some((keys) => keys?.some((k) => k.screen && k.screen !== layer.screen));
+}
+
+const RISE: Easing = { id: 'out-quart' };
+const FADE: Easing = { id: 'out-cubic' };
+
+/**
+ * A pose as it's shown, with its screen's entrance and exit (see screenOnly).
+ * Kept out of poseAt, like turnPose, so editing values never bakes it into keys.
+ */
+export function cuePose(project: Pick<Project, 'screens' | 'focal'>, layer: Layer, pose: Pose, t: number): Pose {
+  const screens = project.screens;
+  const s = screenOnly(layer, screens);
+  if (!s) return pose;
+  const i = screens.indexOf(s);
+  const prev = screens[i - 1], next = screens[i + 1];
+  let opacity = 1, lift = 0;
+  if (prev) {
+    const start = prev.t + prev.hold;
+    const dur = Math.min(CUE.rise, s.t - start);
+    const u = dur > 1e-3 ? clamp((t - (s.t - dur)) / dur, 0, 1) : t >= s.t ? 1 : 0;
+    opacity *= ease(FADE, u);
+    lift = 1 - ease(RISE, u);
+  }
+  if (next) {
+    const end = s.t + s.hold;
+    // A page turn carries it off printed on the leaving sheet, so it goes at once underneath
+    const dur = next.travel.mode === 'page' ? 0 : Math.min(CUE.gone, next.t - end);
+    const u = dur > 1e-3 ? clamp((t - end) / dur, 0, 1) : t > end ? 1 : 0;
+    opacity *= 1 - ease(FADE, u);
+  }
+  if (opacity >= 1 && !lift) return pose;
+  // Frame px to world units at its depth, along the screen's own up
+  const d = Math.max(0, s.camera.z - pose.z) / project.focal;
+  const r = (s.camera.roll * Math.PI) / 180;
+  const by = lift * CUE.lift * d;
+  return { ...pose, opacity: pose.opacity * opacity, x: pose.x + Math.sin(r) * by, y: pose.y - Math.cos(r) * by };
+}
+
 /** The key on a track at this exact moment (time key within a frame, or the screen being rested on). */
 export function keyAt<K extends Pick<Timed, 't' | 'screen'>>(keys: K[] | undefined, screens: Screen[], t: number): K | null {
   if (!keys?.length) return null;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { cameraAt, lookAt, poseAt, samplePath, turnPose, wipedAt, type PageTurn } from './anim';
+import { cameraAt, cuePose, lookAt, poseAt, samplePath, turnPose, wipedAt, type PageTurn } from './anim';
 import { buildPiece, pieceKey, sourceSize, type Piece } from './assets';
 import { coverBook, fillOf, passes, sampleOf } from './data';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
@@ -754,7 +754,7 @@ export class World {
     for (const layer of project.layers) {
       const node = this.layers.get(layer.id);
       if (!node) continue;
-      const p = turnPose(project, layer, poseAt(layer, project.screens, t, true, idleT), t);
+      const p = cuePose(project, layer, turnPose(project, layer, poseAt(layer, project.screens, t, true, idleT), t), t);
       // A page wipe clears what came before it from view, but keeps it in the book
       // So does the reader's data: a layer that doesn't pass its "show when", or a cover slot with no book
       const noBook = layer.source.kind === 'cover' && !coverBook(layer.source.slot, sample).title;
