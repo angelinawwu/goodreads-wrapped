@@ -1,0 +1,330 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import { AlignCenter, AlignLeft, AlignRight, DoorOpen, Plus, X } from 'lucide-react';
+import { FONTS } from '../cutout/fonts';
+import { COVER_SLOTS, SAMPLE_READERS, sampleOf, TOKENS } from './data';
+import { outline } from './make';
+import { INK_SWATCHES, uid, type CoverSource, type Hole, type HoleShape, type Layer, type PaperSource, type ShapeId, type TextSource } from './model';
+import { doorRow, SHAPES } from './place';
+import { useStudio } from './store';
+import { NumberField, Section, Swatches } from './Inspector';
+import s from './diorama.module.css';
+
+/* ================================================================== text === */
+
+const groups = [...new Set(TOKENS.map((t) => t.group))];
+
+/** Every token, grouped, for an "insert" or "pick" select */
+export function TokenOptions({ numeric }: { numeric?: boolean }) {
+  return (
+    <>
+      {groups.map((g) => {
+        const list = TOKENS.filter((t) => t.group === g && (!numeric || t.numeric));
+        if (!list.length) return null;
+        return (
+          <optgroup key={g} label={g}>
+            {list.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </optgroup>
+        );
+      })}
+    </>
+  );
+}
+
+export function TextFields({ layer }: { layer: Layer }) {
+  const st = useStudio.getState();
+  const t = layer.source as TextSource;
+  const area = useRef<HTMLTextAreaElement>(null);
+  const set = (patch: Partial<TextSource>, tag?: string) => st.updateLayer(layer.id, { source: { ...t, ...patch } }, tag ?? `text-${layer.id}`);
+  const font = FONTS.find((f) => f.id === t.font) ?? FONTS[0];
+
+  // Double-clicking the text on the screen comes here to edit it
+  useEffect(() => {
+    const go = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== layer.id || !area.current) return;
+      area.current.focus();
+      area.current.select();
+    };
+    window.addEventListener('diorama:edit-text', go);
+    return () => window.removeEventListener('diorama:edit-text', go);
+  }, [layer.id]);
+
+  const insert = (id: string) => {
+    const el = area.current;
+    const at = el ? [el.selectionStart, el.selectionEnd] : [t.text.length, t.text.length];
+    const text = `${t.text.slice(0, at[0])}{${id}}${t.text.slice(at[1])}`;
+    set({ text });
+    requestAnimationFrame(() => {
+      const pos = at[0] + id.length + 2;
+      el?.focus();
+      el?.setSelectionRange(pos, pos);
+    });
+  };
+
+  return (
+    <Section title="Text">
+      <textarea ref={area} className={s.textArea} value={t.text} rows={3} spellCheck onChange={(e) => set({ text: e.target.value })} aria-label="Text" />
+      <select className={s.select} value="" onChange={(e) => e.target.value && insert(e.target.value)} aria-label="Insert the reader’s data">
+        <option value="">Insert data…</option>
+        <TokenOptions />
+      </select>
+      <div className={s.grid2}>
+        <select
+          className={s.select}
+          value={t.font}
+          aria-label="Typeface"
+          onChange={(e) => {
+            const f = FONTS.find((x) => x.id === e.target.value)!;
+            set({ font: f.id, weight: (f.weights as readonly number[]).includes(t.weight) ? t.weight : f.weights[0] });
+          }}
+        >
+          {FONTS.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+        <select className={s.select} value={t.weight} aria-label="Weight" onChange={(e) => set({ weight: Number(e.target.value) })} disabled={font.weights.length < 2}>
+          {font.weights.map((w) => (
+            <option key={w} value={w}>
+              {w}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className={s.grid2}>
+        <NumberField label="Size" value={t.size} min={4} max={400} onChange={(v, tag) => set({ size: v }, tag)} />
+        <NumberField label="Wrap" value={t.width} min={0} max={2000} step={2} onChange={(v, tag) => set({ width: v }, tag)} title="Wrap width in px. 0 keeps each line as typed." />
+      </div>
+      <div className={s.grid2}>
+        <NumberField label="Leading" value={t.leading} step={0.02} digits={2} min={0.6} max={3} onChange={(v, tag) => set({ leading: v }, tag)} />
+        <NumberField label="Tracking" value={t.tracking} min={-200} max={800} onChange={(v, tag) => set({ tracking: v }, tag)} />
+      </div>
+      <div className={s.row}>
+        <div className={s.seg} role="radiogroup" aria-label="Alignment">
+          {(
+            [
+              ['left', AlignLeft],
+              ['center', AlignCenter],
+              ['right', AlignRight],
+            ] as const
+          ).map(([a, Icon]) => (
+            <button key={a} className={s.segItem} data-on={t.align === a} aria-pressed={t.align === a} onClick={() => set({ align: a })} aria-label={`Align ${a}`}>
+              <Icon size={13} />
+            </button>
+          ))}
+        </div>
+        <button className={s.segSolo} data-on={t.italic} aria-pressed={t.italic} onClick={() => set({ italic: !t.italic })}>
+          <em>Italic</em>
+        </button>
+      </div>
+      <Swatches value={t.color} onChange={(c) => set({ color: c }, `tcolor-${layer.id}`)} palette={INK_SWATCHES} />
+      <Choice label="Finish" value={t.finish} options={[['ink', 'Ink'], ['pressed', 'Pressed'], ['raised', 'Raised']]} onChange={(finish) => set({ finish })} />
+      <Choice label="Initial" value={t.initial} options={[['none', 'None'], ['drop', 'Drop'], ['illuminated', 'Illuminated']]} onChange={(initial) => set({ initial })} />
+      {t.initial !== 'none' && <Swatches value={t.initialColor} onChange={(c) => set({ initialColor: c }, `icolor-${layer.id}`)} palette={INK_SWATCHES} />}
+    </Section>
+  );
+}
+
+/** A labelled row of mutually exclusive buttons */
+export function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div className={s.choice}>
+      <span className={s.label}>{label}</span>
+      <div className={s.seg} role="radiogroup" aria-label={label}>
+        {options.map(([v, text]) => (
+          <button key={v} className={s.segItem} data-on={value === v} aria-pressed={value === v} onClick={() => onChange(v)}>
+            {text}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ================================================================= shape === */
+
+/** A shape drawn small, from the same outline the paper is cut along */
+export function ShapeGlyph({ shape, size = 18 }: { shape: ShapeId | HoleShape; size?: number }) {
+  const def = SHAPES.find((x) => x.id === shape) ?? { w: 100, h: 100 };
+  // Long shapes (waves, hills) drawn squatter, so they read at this size
+  const aspect = Math.min(1.6, def.w / def.h);
+  const k = (size - 2) / Math.max(aspect, 1);
+  const w = aspect * k, h = Math.min(size - 2, k);
+  const pts = outline(shape, w, h);
+  const step = Math.max(1, Math.floor(pts.length / 80));
+  const d = pts.filter((_, i) => i % step === 0).map(([x, y], i) => `${i ? 'L' : 'M'}${(x + (size - w) / 2).toFixed(1)} ${(y + (size - h) / 2).toFixed(1)}`).join(' ');
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden className={s.shapeGlyph}>
+      <path d={`${d} Z`} />
+    </svg>
+  );
+}
+
+const HOLE_SHAPES: HoleShape[] = ['arch', 'rect', 'rounded', 'circle', 'star'];
+
+export function ShapeFields({ layer }: { layer: Layer }) {
+  const st = useStudio.getState();
+  const p = layer.source as PaperSource;
+  const set = (patch: Partial<PaperSource>, tag?: string) => st.updateLayer(layer.id, { source: { ...p, ...patch } }, tag ?? `paper-${layer.id}`);
+  const holes = p.holes ?? [];
+  const setHole = (id: string, patch: Partial<Hole>, tag?: string) => set({ holes: holes.map((h) => (h.id === id ? { ...h, ...patch } : h)) }, tag);
+  const addHole = (shape: HoleShape) => {
+    const w = 0.3, h = shape === 'arch' ? Math.min(0.6, (0.3 * p.w * 1.5) / p.h) : (0.3 * p.w) / p.h;
+    set({ holes: [...holes, { id: uid('h_'), shape, x: 0.5, y: 0.5, w, h }] });
+  };
+  return (
+    <>
+      <Section title="Shape">
+        <div className={s.shapeGrid} role="radiogroup" aria-label="Shape">
+          {SHAPES.map((x) => (
+            <button key={x.id} className={s.shapeBtn} data-on={(p.shape ?? 'rect') === x.id} aria-pressed={(p.shape ?? 'rect') === x.id} onClick={() => set({ shape: x.id })} title={x.label}>
+              <ShapeGlyph shape={x.id} />
+            </button>
+          ))}
+        </div>
+        <div className={s.grid2}>
+          <NumberField label="W" value={p.w} min={4} max={6000} onChange={(v, tag) => set({ w: Math.round(v) }, tag)} />
+          <NumberField label="H" value={p.h} min={4} max={6000} onChange={(v, tag) => set({ h: Math.round(v) }, tag)} />
+        </div>
+        <Swatches value={p.color} onChange={(c) => set({ color: c }, `pcolor-${layer.id}`)} />
+        <Choice label="Edge" value={p.edge ?? 'clean'} options={[['clean', 'Clean'], ['deckle', 'Deckle'], ['torn', 'Torn']]} onChange={(edge) => set({ edge })} />
+      </Section>
+      <Section title="Holes" aside={holes.length ? <span className={s.count}>{holes.length}</span> : undefined}>
+        {holes.map((h, i) => (
+          <div key={h.id} className={s.holeRow}>
+            <div className={s.row}>
+              <select className={s.select} value={h.shape} onChange={(e) => setHole(h.id, { shape: e.target.value as HoleShape })} aria-label={`Hole ${i + 1} shape`}>
+                {HOLE_SHAPES.map((x) => (
+                  <option key={x} value={x}>
+                    {SHAPES.find((y) => y.id === x)?.label ?? x}
+                  </option>
+                ))}
+              </select>
+              <div className={s.spacer} />
+              <button className={s.iconBtn} onClick={() => st.throughHole(layer.id, h.id)} title="Add the next screen through this hole">
+                <DoorOpen size={14} />
+              </button>
+              <button className={s.iconBtn} onClick={() => set({ holes: holes.filter((x) => x.id !== h.id) })} aria-label={`Remove hole ${i + 1}`}>
+                <X size={14} />
+              </button>
+            </div>
+            <div className={s.grid4}>
+              <NumberField label="X" value={h.x * 100} suffix="%" onChange={(v, tag) => setHole(h.id, { x: v / 100 }, tag)} />
+              <NumberField label="Y" value={h.y * 100} suffix="%" onChange={(v, tag) => setHole(h.id, { y: v / 100 }, tag)} />
+              <NumberField label="W" value={h.w * 100} suffix="%" min={1} onChange={(v, tag) => setHole(h.id, { w: v / 100 }, tag)} />
+              <NumberField label="H" value={h.h * 100} suffix="%" min={1} onChange={(v, tag) => setHole(h.id, { h: v / 100 }, tag)} />
+            </div>
+          </div>
+        ))}
+        <div className={s.grid3}>
+          <button className={s.btn} onClick={() => addHole('arch')}>
+            <Plus size={13} /> Door
+          </button>
+          <button className={s.btn} onClick={() => addHole('rect')}>
+            <Plus size={13} /> Window
+          </button>
+          <button className={s.btn} onClick={() => set({ holes: doorRow(Math.max(2, holes.length || 4), p.w, p.h) })} title="Lay the doors out in even rows">
+            Row
+          </button>
+        </div>
+      </Section>
+    </>
+  );
+}
+
+/* ================================================================= cover === */
+
+export function CoverFields({ layer }: { layer: Layer }) {
+  const st = useStudio.getState();
+  const c = layer.source as CoverSource;
+  return (
+    <Section title="Book">
+      <select
+        className={s.select}
+        value={c.slot}
+        aria-label="Which book"
+        onChange={(e) => st.updateLayer(layer.id, { source: { kind: 'cover', slot: e.target.value }, name: `Cover · ${COVER_SLOTS.find((x) => x.id === e.target.value)?.label ?? e.target.value}` })}
+      >
+        {COVER_SLOTS.map((x) => (
+          <option key={x.id} value={x.id}>
+            {x.label}
+          </option>
+        ))}
+      </select>
+    </Section>
+  );
+}
+
+/* ================================================================== data === */
+
+/** "Show when" and "Fill from": the layer answers to the reader's data. */
+export function DataFields({ layer }: { layer: Layer }) {
+  const st = useStudio.getState();
+  const w = layer.when, f = layer.fill;
+  return (
+    <Section title="Data" fold={!w && !f}>
+      <label className={s.fieldRow}>
+        <span>Show when</span>
+        <select className={s.select} value={w?.token ?? ''} onChange={(e) => st.updateLayer(layer.id, { when: e.target.value ? { token: e.target.value, op: w?.op ?? '>=', value: w?.value ?? 1 } : undefined })}>
+          <option value="">Always</option>
+          <TokenOptions numeric />
+        </select>
+      </label>
+      {w && (
+        <div className={s.grid2}>
+          <select className={s.select} value={w.op} onChange={(e) => st.updateLayer(layer.id, { when: { ...w, op: e.target.value as '>=' | '<' } })} aria-label="Comparison">
+            <option value=">=">at least</option>
+            <option value="<">under</option>
+          </select>
+          <NumberField label="" value={w.value} step={0.5} digits={1} onChange={(v, tag) => st.updateLayer(layer.id, { when: { ...w, value: v } }, tag ?? `when-${layer.id}`)} />
+        </div>
+      )}
+      <label className={s.fieldRow}>
+        <span>Fill from</span>
+        <select className={s.select} value={f?.token ?? ''} onChange={(e) => st.updateLayer(layer.id, { fill: e.target.value ? { token: e.target.value, max: f?.max ?? 100 } : undefined })}>
+          <option value="">Nothing</option>
+          <TokenOptions numeric />
+        </select>
+      </label>
+      {f && <NumberField label="Full at" value={f.max} min={0.01} step={1} onChange={(v, tag) => st.updateLayer(layer.id, { fill: { ...f, max: v } }, tag ?? `fill-${layer.id}`)} title="The value that fills it completely. It wipes in from its hinge." />}
+    </Section>
+  );
+}
+
+/* ======================================================== sample reader === */
+
+/** The reader the studio shows in every {token}: pick one at the edges, or type your own values. */
+export function SampleReader() {
+  const project = useStudio((st) => st.project);
+  const st = useStudio.getState();
+  const sample = sampleOf(project);
+  const active = SAMPLE_READERS.find((r) => JSON.stringify(r.id === 'typical' ? {} : r.values) === JSON.stringify(project.sample ?? {}))?.id;
+  const setValue = (id: string, v: string) => st.edit((p) => ({ ...p, sample: { ...p.sample, [id]: v } }), `sample-${id}`);
+  return (
+    <Section title="Sample reader" fold>
+      <div className={s.seg} role="radiogroup" aria-label="Sample reader">
+        {SAMPLE_READERS.map((r) => (
+          <button key={r.id} className={s.segItem} data-on={active === r.id} aria-pressed={active === r.id} onClick={() => st.edit((p) => ({ ...p, sample: r.id === 'typical' ? undefined : { ...r.values } }))}>
+            {r.label}
+          </button>
+        ))}
+      </div>
+      <dl className={s.sampleList}>
+        {TOKENS.map((t) => (
+          <div key={t.id} className={s.sampleRow}>
+            <dt title={`{${t.id}}`}>{t.label}</dt>
+            <dd>
+              <input className={s.sampleInput} value={sample[t.id] ?? ''} onChange={(e) => setValue(t.id, e.target.value)} aria-label={t.label} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Section>
+  );
+}

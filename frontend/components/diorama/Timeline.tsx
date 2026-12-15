@@ -1,13 +1,13 @@
 'use client';
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronFirst, ChevronLast, Circle, Pause, Play, Plus, Repeat } from 'lucide-react';
+import { ChevronFirst, ChevronLast, Circle, FastForward, Hand, Pause, Play, Plus, Repeat } from 'lucide-react';
 import { ease, fmtTime, keyPoints, keyTime } from './anim';
 import { ANIMATABLE, duration, type Key, type LookKey, type Prop } from './model';
 import { selectedKeyRefs, selectedLayerIds, selectKeys, useStudio, type KeyRef, type LookOwner } from './store';
 import s from './diorama.module.css';
 
-const PROP_LABEL: Record<Prop, string> = { x: 'X', y: 'Y', z: 'Depth', scale: 'Scale', rotation: 'Rotation', tiltX: 'Fold', tiltY: 'Turn', opacity: 'Opacity' };
+const PROP_LABEL: Record<Prop, string> = { x: 'X', y: 'Y', z: 'Depth', scale: 'Scale', rotation: 'Rotation', tiltX: 'Fold', tiltY: 'Turn', opacity: 'Opacity', reveal: 'Reveal' };
 
 /** A row of keys: one animated property of a layer, or the colour keys of a layer (or of the book, owner null). */
 type Row =
@@ -264,7 +264,6 @@ export default function Timeline() {
           <Circle size={10} fill="currentColor" /> {record ? 'Recording keys' : 'Record'}
         </button>
         <div className={s.spacer} />
-        <span className={s.faint}>⌘-scroll to zoom</span>
         <button className={s.btn} onClick={() => st.addScreenAfter(st.restingScreen()?.id ?? null, selIds[0] ?? null)} title="Add the next screen (N)">
           <Plus size={13} /> Screen
         </button>
@@ -326,10 +325,12 @@ export default function Timeline() {
                         const d = drag.current;
                         if (d?.kind === 'screen' && !d.moved) st.goToScreen(sc.id);
                       }}
-                      title={`${sc.name}: click to go there · drag to retime · drag the right edge to rest longer`}
+                      title={sc.name}
                     >
                       <span className={s.screenIdx}>{i + 1}</span>
                       <span className={s.screenName}>{sc.name}</span>
+                      {sc.advance === 'hold' && <Hand size={10} className={s.screenGate} aria-label="Moves on with a press and hold" />}
+                      {sc.advance === 'auto' && <FastForward size={10} className={s.screenGate} aria-label="Moves on by itself" />}
                       <span
                         className={s.holdGrip}
                         onPointerDown={(e) => {
@@ -348,7 +349,7 @@ export default function Timeline() {
                           e.stopPropagation();
                           st.select({ kind: 'travel', id: nx.id });
                         }}
-                        title={`Travel to ${nx.name}: ${(nx.t - sc.t - sc.hold).toFixed(2)}s · click to shape it`}
+                        title={`Travel to ${nx.name}`}
                       >
                         <EaseGlyph id={nx.id} />
                         <span className={s.travelLabel}>{(nx.t - sc.t - sc.hold).toFixed(1)}s</span>
@@ -377,7 +378,7 @@ export default function Timeline() {
                   {first ? <strong className={s.ellipsis}>{r.name}</strong> : <span />}
                   <span className={s.faint}>{label}</span>
                 </div>
-                <div className={s.lane} style={{ width }} onPointerDown={(e) => onLaneDown(e, r)} title="Click to pick this layer · drag to box-select keys (⇧ to add)">
+                <div className={s.lane} style={{ width }} onPointerDown={(e) => onLaneDown(e, r)}>
                   {pts.slice(1).map((b, j) => {
                     const a = pts[j];
                     if (b.t - a.t < 1e-3 || (r.kind === 'prop' && a.v === b.v)) return null;
@@ -400,7 +401,7 @@ export default function Timeline() {
                           data-owner={r.owner ?? ''}
                           data-prop={r.kind === 'prop' ? r.prop : ''}
                           onPointerDown={(e) => onKeyDown(e, r, k, t)}
-                          title={`${label} ${value}${sc ? `, held on ${sc.name}` : `, at ${t.toFixed(2)}s`}. Click to go there, ⇧-click to add to the selection, drag to retime (drop on a screen's start to hold it there)`}
+                          title={`${label} ${value}${sc ? `, held on ${sc.name}` : `, at ${t.toFixed(2)}s`}`}
                         />
                       </Fragment>
                     );
@@ -413,7 +414,7 @@ export default function Timeline() {
             <div className={s.trackRow}>
               <div className={s.trackHead} />
               <div className={s.laneHint}>
-                Layers ride the camera on their own. To move one between screens, select it and press ◆ beside a property in the inspector (or turn on Record and just move it). To change its colour over time, use Keyframes in its Colour folder.
+                No keys yet. Press ◆ beside a property, or turn on Record.
               </div>
             </div>
           )}

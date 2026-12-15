@@ -2185,3 +2185,368 @@
   padding: 0 7px;
   font-size: 11px;
 }
+
+/* ======================================================= story kit */
+
+/* Foldable sections: the whole title is the toggle */
+.foldBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 0 -2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.foldIcon {
+  color: var(--ui-faint);
+  transform: rotate(90deg);
+  transition: transform 160ms var(--ui-ease);
+}
+.section[data-shut='true'] {
+  padding-block: 10px;
+}
+.section[data-shut='true'] .foldIcon {
+  transform: rotate(0deg);
+}
+.section[data-shut='true'] .sectionTitle {
+  color: var(--ui-muted);
+}
+
+.grid4 {
+  display: grid;
+  gap: 4px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.choice {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.choice .seg {
+  display: flex;
+}
+.choice .segItem {
+  padding: 0 4px;
+}
+.segSolo {
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  color: var(--ui-muted) !important;
+  cursor: pointer;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+.segSolo[data-on='true'] {
+  background: var(--ui-surface-strong);
+  color: var(--ui-fg) !important;
+}
+
+.textArea {
+  width: 100%;
+  min-height: 64px;
+  padding: 7px 8px;
+  border-radius: var(--ui-radius);
+  border: 1px solid transparent;
+  background: var(--ui-surface);
+  color: var(--ui-fg);
+  font: 13px/1.45 var(--font-serif), Georgia, serif;
+  resize: vertical;
+  outline: none;
+  user-select: text;
+  transition: border-color 200ms ease;
+}
+.textArea:focus {
+  border-color: var(--ui-line-strong);
+}
+
+/* Shapes */
+.shapeGlyph {
+  display: block;
+  fill: currentColor;
+}
+.shapeGrid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+}
+.shapeBtn {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-faint) !important;
+  cursor: pointer;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+.shapeBtn[data-on='true'] {
+  background: var(--ui-surface-strong);
+  color: var(--ui-fg) !important;
+}
+.holeRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ui-line);
+}
+.holes polygon {
+  fill: rgba(91, 157, 255, 0.08);
+  stroke: var(--ui-select);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 3;
+  cursor: move;
+  pointer-events: all;
+}
+
+/* Layers list: shapes, text and covers made here */
+.layerThumb[data-made] {
+  display: grid;
+  place-items: center;
+  color: var(--ui-muted);
+}
+.dataTag {
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--ui-select);
+  flex: none;
+}
+
+/* Sample reader */
+.sampleList {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  max-height: 340px;
+  overflow: auto;
+}
+.sampleRow {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: 6px;
+}
+.sampleRow dt {
+  color: var(--ui-muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sampleRow dd {
+  margin: 0;
+}
+.sampleInput {
+  width: 100%;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: var(--ui-surface);
+  color: var(--ui-fg);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  user-select: text;
+}
+.sampleInput:focus {
+  border-color: var(--ui-line-strong);
+}
+
+/* Top bar: adding things */
+.insertBar {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+}
+.pop {
+  position: relative;
+}
+.insertBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-muted) !important;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 200ms ease, color 200ms ease, transform 140ms var(--ui-ease);
+}
+.insertBtn:active {
+  transform: scale(0.97);
+}
+.insertBtn[data-on='true'] {
+  background: var(--ui-surface-strong);
+  color: var(--ui-fg) !important;
+}
+.insertCaret {
+  color: var(--ui-faint);
+  margin-left: -2px;
+}
+/* Opens from its button: anchored and scaling from the top edge it hangs off */
+.popBody {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  z-index: 40;
+  min-width: 220px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-line-strong);
+  background: var(--ui-raised);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 32px rgba(0, 0, 0, 0.45);
+  transform: translateX(-50%);
+  transform-origin: top center;
+  animation: popDown 150ms var(--ui-ease);
+}
+.pop[data-align='end'] .popBody {
+  left: auto;
+  right: 0;
+  transform: none;
+  transform-origin: top right;
+  animation-name: popDownEnd;
+  width: 300px;
+  padding: 12px 14px;
+}
+@keyframes popDown {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.97);
+  }
+}
+@keyframes popDownEnd {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+.popBody .menuItem {
+  height: auto;
+  min-height: 30px;
+  padding: 6px 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+.popBody .menuItem > span:first-child {
+  flex: none;
+}
+.popBody .menuItem .faint {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.shapeMenu {
+  display: grid;
+  grid-template-columns: repeat(4, 64px);
+  gap: 2px;
+}
+.shapeMenuItem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-muted) !important;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+.keyRow {
+  display: contents;
+}
+
+/* Timeline: how a screen moves on */
+.screenGate {
+  flex: none;
+  color: var(--ui-muted);
+}
+
+/* Present: press and hold */
+.holdRing {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: holdIn 220ms var(--ui-ease);
+}
+.holdRing svg {
+  transform: rotate(-90deg);
+}
+.holdTrack,
+.holdFill {
+  fill: none;
+  stroke-width: 2;
+}
+.holdTrack {
+  stroke: rgba(255, 255, 255, 0.22);
+}
+.holdFill {
+  stroke: #fff;
+  stroke-linecap: round;
+}
+@keyframes holdIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .insertBtn:hover,
+  .shapeBtn:hover,
+  .segSolo:hover,
+  .shapeMenuItem:hover {
+    background: var(--ui-hover);
+    color: var(--ui-fg) !important;
+  }
+  .foldBtn:hover .foldIcon {
+    color: var(--ui-muted);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .foldIcon,
+  .insertBtn {
+    transition: none;
+  }
+  .popBody,
+  .pop[data-align='end'] .popBody {
+    animation-name: fadeOnly;
+  }
+}
+@keyframes fadeOnly {
+  from {
+    opacity: 0;
+  }
+}

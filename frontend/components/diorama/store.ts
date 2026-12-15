@@ -12,6 +12,7 @@ import {
   newProject,
   newScreen,
   sortScreens,
+  upgradeLayers,
   tidyAdjust,
   uid,
   type Adjust,
@@ -79,6 +80,8 @@ type State = {
   leftTab: 'layers' | 'library';
   cut: CutTarget | null;
   present: boolean;
+  /** The shortcuts sheet is open */
+  help: boolean;
   /**
    * The inspector's Colour folder: whether it's open, and which layer of colour its sliders edit:
    * the keys (the look at the playhead) or the adjustments that always apply on top.
@@ -144,6 +147,8 @@ type Actions = {
   clearLookKeys(owner: LookOwner): void;
 
   addScreenAfter(fromId?: string | null, through?: string | null): string;
+  /** Adds the next screen just past a hole in a card, looking on through it: what's behind the hole is the new screen */
+  throughHole(layerId: string, holeId: string): string | null;
   markScreenHere(): string;
   updateScreen(id: string, patch: Partial<Screen>, tag?: string): void;
   removeScreen(id: string): void;
@@ -170,6 +175,7 @@ export const useStudio = create<State & Actions>((set, get) => ({
   leftTab: 'library',
   cut: null,
   present: false,
+  help: false,
   colour: { open: false, tab: 'always' },
   board: { zoom: 0, x: 0, y: 0 },
   timeline: { pps: 120, scroll: 0 },
@@ -181,7 +187,7 @@ export const useStudio = create<State & Actions>((set, get) => ({
   hydrated: false,
 
   load(project) {
-    project = matchTravelEases(project);
+    project = upgradeLayers(matchTravelEases(project));
     set({ project, past: [], future: [], selection: { kind: 'none' }, time: 0, fly: null, reframe: null, hydrated: true });
   },
 
@@ -481,6 +487,34 @@ export const useStudio = create<State & Actions>((set, get) => ({
     return screen.id;
   },
 
+  throughHole(layerId, holeId) {
+    const { project, time } = get();
+    const layer = project.layers.find((l) => l.id === layerId);
+    if (!layer || layer.source.kind !== 'paper') return null;
+    const hole = layer.source.holes?.find((h) => h.id === holeId);
+    if (!hole) return null;
+    const screens = sortScreens(project.screens);
+    const where = locate(screens, time);
+    const from = 'rest' in where ? where.rest : where.seg.from;
+    const p = poseAt(layer, screens, from.t, false);
+    const size = sourceSize(layer, project);
+    // The hole's centre on the card, turned with it (y up in the world, down on the card)
+    const ox = (hole.x - 0.5) * size.w * p.scale, oy = (0.5 - hole.y) * (size.h - (layer.thread ?? 0)) * p.scale - ((layer.thread ?? 0) * p.scale) / 2;
+    const r = (p.rotation * Math.PI) / 180;
+    const F = project.focal;
+    // A hair past the card: it's behind you now, and the page you land on is what was through the hole
+    const camera: CameraPose = { x: p.x + ox * Math.cos(r) - oy * Math.sin(r), y: p.y + ox * Math.sin(r) + oy * Math.cos(r), z: p.z - F * 0.02, roll: from.camera.roll };
+    const t = from.t + from.hold + 1.6;
+    const screen = newScreen({ name: `Through the ${hole.shape === 'arch' ? 'door' : 'window'}`, t, camera });
+    const idx = screens.indexOf(from);
+    get().edit((q) => {
+      const shift = idx < screens.length - 1 ? screen.hold + 1.6 : 0;
+      return { ...q, screens: sortScreens([...q.screens.map((s) => (s.t > from.t ? { ...s, t: s.t + shift } : s)), screen]) };
+    });
+    set({ time: screen.t, fly: null, selection: { kind: 'screen', id: screen.id } });
+    return screen.id;
+  },
+
   markScreenHere() {
     const { time, project, fly } = get();
     const camera = fly ?? cameraAt(project, time);
@@ -630,3 +664,6 @@ function newLookKey(screens: Screen[], time: number, v: Adjust): LookKey {
 }
 
 export { cloneProject, newLayer };
+
+// For poking at the studio from the console while developing (the studio only runs in development)
+if (typeof window !== 'undefined' && process.env.NODE_ENV !== 'production') (window as unknown as { diorama: typeof useStudio }).diorama = useStudio;

@@ -71,17 +71,76 @@ export type Easing = { id: EaseId; /** cubic-bezier control points when id = cus
  */
 export type Key = { id: string; t?: number; screen?: string; v: number; ease: Easing };
 
-export const ANIMATABLE = ['x', 'y', 'z', 'scale', 'rotation', 'tiltX', 'tiltY', 'opacity'] as const;
+export const ANIMATABLE = ['x', 'y', 'z', 'scale', 'rotation', 'tiltX', 'tiltY', 'opacity', 'reveal'] as const;
 export type Prop = (typeof ANIMATABLE)[number];
 
-export type Idle = 'none' | 'sway' | 'float' | 'breathe' | 'flutter' | 'drift';
+/** A property's value on a layer from before it existed */
+export const PROP_DEFAULT: Partial<Record<Prop, number>> = { reveal: 1 };
+
+export type Idle = 'none' | 'sway' | 'float' | 'breathe' | 'flutter' | 'drift' | 'bob' | 'flicker';
+
+/* ------------------------------------------------------------- made here -- */
+
+/** Outlines for paper cards and the holes cut through them */
+export type ShapeId = 'rect' | 'rounded' | 'arch' | 'circle' | 'star' | 'wave' | 'hill' | 'cloud';
+export type HoleShape = 'rect' | 'rounded' | 'arch' | 'circle' | 'star';
+
+/** A hole cut right through a card. Centre and size are fractions of the card, so it keeps its place when the card is resized. */
+export type Hole = { id: string; shape: HoleShape; x: number; y: number; w: number; h: number };
+
+export type PaperSource = {
+  kind: 'paper';
+  w: number;
+  h: number;
+  color: string;
+  /** Unset is a plain rectangle */
+  shape?: ShapeId;
+  edge?: 'clean' | 'deckle' | 'torn';
+  holes?: Hole[];
+};
+
+/**
+ * Set type. `text` can hold {tokens} that the story fills with the reader's
+ * numbers; the studio shows the book's sample reader in their place.
+ */
+export type TextSource = {
+  kind: 'text';
+  text: string;
+  font: string;
+  /** px at scale 1 */
+  size: number;
+  weight: number;
+  italic: boolean;
+  color: string;
+  align: 'left' | 'center' | 'right';
+  /** Wrap width in px; 0 keeps each line as typed */
+  width: number;
+  /** Line height, as a multiple of the size */
+  leading: number;
+  /** Letter spacing, thousandths of an em */
+  tracking: number;
+  /** A big first letter: plain (drop) or boxed and gilded (illuminated) */
+  initial: 'none' | 'drop' | 'illuminated';
+  initialColor: string;
+  /** Printed flat, pressed into the paper, or raised out of it */
+  finish: 'ink' | 'pressed' | 'raised';
+};
+
+/** One of the reader's books, filled in by the story. The studio draws a sample cover from the sample reader. */
+export type CoverSource = { kind: 'cover'; slot: string };
+
+/** Only drawn while the reader's value passes, e.g. the fourth star when avgRating ≥ 3.5 */
+export type ShowWhen = { token: string; op: '>=' | '<'; value: number };
+
+/** A data value sets how much of the layer is revealed: value ÷ max, times its own reveal. Bars in a chart. */
+export type FillFrom = { token: string; max: number };
 export type Pivot = 'center' | 'bottom' | 'top' | 'left' | 'right';
 
 export type Layer = {
   id: string;
   name: string;
-  /** What it shows: a cut piece, a whole plate, or a plain sheet of paper */
-  source: { kind: 'cutout'; id: string } | { kind: 'asset'; id: string } | { kind: 'paper'; w: number; h: number; color: string };
+  /** What it shows: a cut piece, a whole plate, a sheet of paper (any shape, with holes), set type, or one of the reader's books */
+  source: { kind: 'cutout'; id: string } | { kind: 'asset'; id: string } | PaperSource | TextSource | CoverSource;
   /** The screen it was made on, for grouping in the layers list. Every layer lives in the one shared world. */
   screen: string | null;
   x: number;
@@ -94,6 +153,8 @@ export type Layer = {
   tiltX: number;
   tiltY: number;
   opacity: number;
+  /** How much shows, 0–1, wiped in from the hinge side (centre wipes out from the middle) */
+  reveal: number;
   pivot: Pivot;
   hidden: boolean;
   locked: boolean;
@@ -102,6 +163,12 @@ export type Layer = {
   borderColor: string;
   /** Soft edge: how far the piece fades out inward from its edge, px of the source image. Unset means a crisp cut. */
   feather?: number;
+  /** A thread it hangs from, px long, drawn up from its top edge */
+  thread?: number;
+  /** Only drawn while the reader's data passes this */
+  when?: ShowWhen;
+  /** The reader's data sets its reveal */
+  fill?: FillFrom;
   /** Drop shadow onto whatever is behind, 0–1 */
   shadow: number;
   /** How far the shadow blurs, 0 (hard cut paper) – 1 (very soft). Unset means the soft default. */
@@ -180,9 +247,14 @@ export type Travel = {
   page?: PageCurl;
 };
 
+/** How the reader moves on from a screen: a tap, pressing and holding, or on its own after the rest */
+export type Advance = 'tap' | 'hold' | 'auto';
+
 export type Screen = {
   id: string;
   name: string;
+  /** Unset is a tap */
+  advance?: Advance;
   /** When the camera arrives here, seconds from the start */
   t: number;
   /** How long it rests here */
@@ -219,6 +291,8 @@ export type Project = {
   screens: Screen[];
   /** Set once the book's old default key eases were switched to match the travel */
   matchTravel?: true;
+  /** The sample reader's values, over the defaults in data.ts */
+  sample?: Record<string, string>;
   createdAt: number;
   updatedAt: number;
 };
@@ -313,6 +387,7 @@ export function newLayer(partial: Partial<Layer> & Pick<Layer, 'source' | 'name'
     tiltX: 0,
     tiltY: 0,
     opacity: 1,
+    reveal: 1,
     pivot: 'center',
     hidden: false,
     locked: false,
@@ -344,6 +419,14 @@ export function newProject(name = 'Untitled book'): Project {
     updatedAt: now,
   };
 }
+
+/** Fills in what older books' layers don't have yet */
+export function upgradeLayers(p: Project): Project {
+  if (p.layers.every((l) => l.reveal != null)) return p;
+  return { ...p, layers: p.layers.map((l) => (l.reveal != null ? l : { ...l, reveal: 1 })) };
+}
+
+export const INK_SWATCHES = ['#1d1a16', '#f4ecdc', '#7a2e2a', '#33476b', '#c99b3b', '#5a6b3a'];
 
 export const PAPER_SWATCHES = ['#f4ecdc', '#fffaf0', '#e9dcc0', '#d8c7a3', '#2b2620', '#7a2e2a', '#33476b', '#5a6b3a', '#c99b3b'];
 

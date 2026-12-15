@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import { BookOpen, ChevronDown, Copy, FilePlus2, Pencil, Play, Redo2, Trash2, Undo2, X } from 'lucide-react';
 import { locate, poseAt } from './anim';
+import { InsertBar, insertCover, insertShape, insertText, ShortcutsButton } from './Insert';
 import { newProject, uid, type CameraPose, type Layer, type Project } from './model';
 import { disk, loadBooks, local } from './persist';
 import { atDistance, framePoint, placeCutout, slotDistance, stackAround } from './place';
@@ -141,7 +142,7 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
     const p: Project = { ...structuredClone(project), id: uid('p_'), name: `${project.name} copy`, createdAt: Date.now(), updatedAt: Date.now() };
     setBooks([p, ...books]);
     openBook(p);
-    toast.success('Duplicated', { description: 'You’re in the copy now. The original is untouched.' });
+    toast.success('Duplicated. You’re in the copy.');
   };
   const rename = () => {
     const name = window.prompt('Name this book', project.name)?.trim();
@@ -195,6 +196,8 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
       </div>
       <SaveStatus />
       <div className={s.spacer} />
+      <InsertBar />
+      <div className={s.spacer} />
       <div className={s.iconRow}>
         <button className={s.iconBtn} disabled={!canUndo} onClick={() => st.undo()} title="Undo (⌘Z)">
           <Undo2 size={14} />
@@ -202,6 +205,7 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
         <button className={s.iconBtn} disabled={!canRedo} onClick={() => st.redo()} title="Redo (⇧⌘Z)">
           <Redo2 size={14} />
         </button>
+        <ShortcutsButton />
       </div>
       <div className={s.seg}>
         {(
@@ -235,7 +239,7 @@ function SaveStatus() {
   return (
     <span className={s.saveStatus} data-pending={pending} title={disk.writable ? 'Saved in this browser and to designs/diorama' : 'Saved in this browser'}>
       <span className={s.saveDot} />
-      {pending ? 'Saving' : disk.writable ? 'Saved to designs/' : 'Saved'}
+      {pending ? 'Saving' : 'Saved'}
     </span>
   );
 }
@@ -258,7 +262,56 @@ function stopPresent() {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
 
-/** Tap-through: click, → or Space travel to the next screen; ← goes back; A plays it all; Esc leaves. */
+/** The screen being rested on, when it moves on by press-and-hold */
+function holdScreen() {
+  const st = useStudio.getState();
+  const where = locate(st.project.screens, st.time);
+  return 'rest' in where && where.rest?.advance === 'hold' && where.index < st.project.screens.length - 1 ? where.rest : null;
+}
+
+/** A press-and-hold in progress: the travel plays while it's held, and runs back if let go early */
+let holding: { from: number; to: number; unsub: () => void } | null = null;
+let rewind = 0;
+let pressedOnHold = false;
+
+function holdStart() {
+  const st = useStudio.getState();
+  const sc = holdScreen();
+  if (!sc || holding) return;
+  cancelAnimationFrame(rewind);
+  const next = st.project.screens[st.project.screens.indexOf(sc) + 1];
+  const from = sc.t + sc.hold;
+  useStudio.setState({ time: Math.max(st.time, from), playing: true, loop: false });
+  const unsub = useStudio.subscribe((s2) => {
+    if (s2.time < next.t) return;
+    unsub();
+    holding = null;
+    useStudio.setState({ playing: false, time: next.t });
+    // Arriving on a screen that moves on by itself keeps going
+    if (next.advance === 'auto') step(1);
+  });
+  holding = { from, to: next.t, unsub };
+}
+
+function holdEnd() {
+  const h = holding;
+  if (!h) return;
+  holding = null;
+  h.unsub();
+  // Let go early: the doors swing back shut, quickly
+  const st = useStudio.getState();
+  useStudio.setState({ playing: false });
+  const t0 = st.time, start = performance.now();
+  const back = (now: number) => {
+    const u = Math.min(1, (now - start) / 260);
+    const e = 1 - Math.pow(1 - u, 4);
+    useStudio.setState({ time: t0 + (h.from - t0) * e });
+    if (u < 1) rewind = requestAnimationFrame(back);
+  };
+  rewind = requestAnimationFrame(back);
+}
+
+/** Tap-through: click, → or Space travel to the next screen; ← goes back; A plays it all; Esc leaves. Hold screens take a press-and-hold. */
 function PresentChrome() {
   useEffect(() => {
     const onFs = () => !document.fullscreenElement && useStudio.getState().present && stopPresent();
@@ -266,9 +319,25 @@ function PresentChrome() {
     return () => document.removeEventListener('fullscreenchange', onFs);
   }, []);
   return (
-    <div className={s.presentLayer} onClick={() => step(1)}>
+    <div
+      className={s.presentLayer}
+      onPointerDown={() => {
+        pressedOnHold = !!holdScreen();
+        holdStart();
+      }}
+      onPointerUp={() => {
+        // A press that started a hold never also taps on, even once the hold has arrived
+        if (holding) holdEnd();
+        else if (!pressedOnHold) step(1);
+        pressedOnHold = false;
+      }}
+      onPointerCancel={() => holdEnd()}
+    >
+      <HoldRing />
       <button
         className={s.presentClose}
+        onPointerDown={(e) => e.stopPropagation()}
+        onPointerUp={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
           stopPresent();
@@ -277,6 +346,27 @@ function PresentChrome() {
       >
         <X size={16} />
       </button>
+    </div>
+  );
+}
+
+/** On a hold screen: a ring that fills as the press is held */
+function HoldRing() {
+  const time = useStudio((st) => st.time);
+  const sc = holdScreen();
+  const next = sc ? useStudio.getState().project.screens[useStudio.getState().project.screens.indexOf(sc) + 1] : null;
+  const travelling = holding && time > holding.from;
+  if (!sc && !travelling) return null;
+  const h = holding ?? (sc && next ? { from: sc.t + sc.hold, to: next.t } : null);
+  const u = h ? Math.min(1, Math.max(0, (time - h.from) / Math.max(0.01, h.to - h.from))) : 0;
+  const C = 2 * Math.PI * 19;
+  return (
+    <div className={s.holdRing} aria-hidden>
+      <svg width="44" height="44" viewBox="0 0 44 44">
+        <circle cx="22" cy="22" r="19" className={s.holdTrack} />
+        <circle cx="22" cy="22" r="19" className={s.holdFill} strokeDasharray={C} strokeDashoffset={C * (1 - u)} />
+      </svg>
+      <span>Hold</span>
     </div>
   );
 }
@@ -293,9 +383,11 @@ function step(dir: 1 | -1) {
     useStudio.setState({ time: target.t, playing: false });
     return;
   }
-  // Play forward until the target screen arrives, then stop there
+  // Play forward until the target screen arrives, then stop there. Screens that move on by themselves are played straight through
   useStudio.setState({ playing: true, loop: false });
-  const stopAt = target.t;
+  let last = screens.indexOf(target);
+  while (screens[last]?.advance === 'auto' && last < screens.length - 1) last++;
+  const stopAt = screens[last].t;
   const unsub = useStudio.subscribe((s2) => {
     if (s2.time >= stopAt || !s2.playing) {
       unsub();
@@ -425,7 +517,9 @@ function useShortcuts() {
 
       if (st.present) {
         if (e.key === 'Escape') stopPresent();
-        else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') step(1);
+        else if ((e.key === ' ' || e.key === 'Enter') && (holdScreen() || holding)) {
+          if (!e.repeat) holdStart();
+        } else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') step(1);
         else if (e.key === 'ArrowLeft') step(-1);
         else if (e.key === 'a' || e.key === 'A') useStudio.setState({ playing: !st.playing, loop: true });
         else return;
@@ -537,6 +631,21 @@ function useShortcuts() {
         case 'P':
           startPresent();
           break;
+        case 't':
+        case 'T':
+          insertText();
+          break;
+        case 'o':
+        case 'O':
+          insertShape();
+          break;
+        case 'b':
+        case 'B':
+          insertCover();
+          break;
+        case '?':
+          st.set('help', !st.help);
+          break;
         case '1':
           st.setView('screen');
           break;
@@ -570,7 +679,8 @@ function useShortcuts() {
           setCompare(true);
           break;
         case 'Escape':
-          if (st.fly) useStudio.setState({ fly: null });
+          if (st.help) st.set('help', false);
+          else if (st.fly) useStudio.setState({ fly: null });
           else if (st.reframe) st.set('reframe', null);
           else st.select({ kind: 'none' });
           break;
@@ -582,6 +692,7 @@ function useShortcuts() {
     const up = (e: KeyboardEvent) => {
       held.delete(e.code);
       if (e.key === '\\') setCompare(false);
+      if ((e.key === ' ' || e.key === 'Enter') && holding) holdEnd();
       if (e.key === ' ' && space) {
         const st = useStudio.getState();
         if (!space.panned && !st.present && !st.cut) st.setPlaying(!st.playing);

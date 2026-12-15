@@ -1,4 +1,4 @@
-import { ADJUSTMENTS, clampAdjust, EASE_TRAVEL, newPage, type PageCurl, type Adjust, type AdjustId, type CameraPose, type Easing, type EaseId, type Key, type Layer, type LookKey, type Project, type Prop, type Screen } from './model';
+import { ADJUSTMENTS, ANIMATABLE, clampAdjust, PROP_DEFAULT, EASE_TRAVEL, newPage, type PageCurl, type Adjust, type AdjustId, type CameraPose, type Easing, type EaseId, type Key, type Layer, type LookKey, type Project, type Prop, type Screen } from './model';
 
 /* ----------------------------------------------------------------- easing -- */
 
@@ -285,7 +285,7 @@ function sampleTrack(pts: Point[], t: number, fallback: number) {
   return last.v;
 }
 
-const hash = (s: string) => {
+export const hash = (s: string) => {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return ((h >>> 0) % 1000) / 1000;
@@ -294,9 +294,10 @@ const hash = (s: string) => {
 /** The layer's pose at time t: base values, overridden by keys, plus its idle loop (which runs on `idleT`, t unless told otherwise). */
 export function poseAt(layer: Layer, screens: Screen[], t: number, idle = true, idleT = t): Pose {
   const pose = {} as Pose;
-  for (const p of ['x', 'y', 'z', 'scale', 'rotation', 'tiltX', 'tiltY', 'opacity'] as Prop[]) {
+  for (const p of ANIMATABLE) {
     const keys = layer.tracks[p];
-    pose[p] = keys?.length ? sampleTrack(keyPoints(keys, screens), t, layer[p]) : layer[p];
+    const base = layer[p] ?? PROP_DEFAULT[p] ?? 0;
+    pose[p] = keys?.length ? sampleTrack(keyPoints(keys, screens), t, base) : base;
   }
   const { type, amount, period } = layer.idle;
   if (idle && type !== 'none' && amount > 0) {
@@ -321,6 +322,21 @@ export function poseAt(layer: Layer, screens: Screen[], t: number, idle = true, 
         pose.x += amount * 22 * s;
         pose.y += amount * 9 * Math.cos(w * 0.8);
         break;
+      case 'bob':
+        // Riding a swell: up and down, rocking a quarter-beat behind
+        pose.y += amount * 12 * s;
+        pose.rotation += amount * 5 * Math.cos(w);
+        break;
+      case 'flicker': {
+        // Mostly dark, with the odd double flash. At full amount it's lightning; a little is a guttering candle
+        const beat = idleT / Math.max(0.3, period);
+        const slot = Math.floor(beat * 3);
+        const u = beat * 3 - slot;
+        const strike = hash(`${layer.id}:${slot}`) > 0.62;
+        const flash = strike ? Math.max(Math.exp(-u * 18), u > 0.22 ? 0.8 * Math.exp(-(u - 0.22) * 14) : 0) : 0;
+        pose.opacity *= 1 - amount * (1 - flash);
+        break;
+      }
     }
   }
   return pose;

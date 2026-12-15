@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { cameraAt, lookAt, poseAt, samplePath, turnPose, wipedAt, type PageTurn } from './anim';
 import { buildPiece, pieceKey, sourceSize, type Piece } from './assets';
+import { coverBook, fillOf, passes, sampleOf } from './data';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
 
 /**
@@ -36,7 +37,22 @@ uniform vec3 gradeC;
 uniform vec2 padUv;
 uniform vec2 blurUv;
 uniform float blurBias;
+// How much shows (0–1) and from where: 0 left, 1 right, 2 bottom, 3 top, 4 out from the middle
+uniform float reveal;
+uniform float revealFrom;
 varying vec2 vUv;
+
+// 1 where a point of the piece (uv) has been revealed, with a hairline of softening
+float shown(vec2 uv) {
+  if (reveal >= 0.999) return 1.0;
+  float d;
+  if (revealFrom < 0.5) d = uv.x;
+  else if (revealFrom < 1.5) d = 1.0 - uv.x;
+  else if (revealFrom < 2.5) d = uv.y;
+  else if (revealFrom < 3.5) d = 1.0 - uv.y;
+  else d = abs(uv.x - 0.5) * 2.0;
+  return 1.0 - smoothstep(reveal - 0.002, reveal + 0.002, d);
+}
 
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
@@ -61,7 +77,7 @@ vec3 adjust(vec3 c, vec3 a, vec3 b, vec3 d) {
 
 float alphaAt(vec2 uv) {
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0;
-  return texture2D(map, uv, blurBias).a;
+  return texture2D(map, uv, blurBias).a * shown(uv);
 }
 
 void main() {
@@ -85,7 +101,7 @@ void main() {
     vec4 c = ready > 0.5 ? texture2D(map, vUv) : vec4(0.86, 0.82, 0.74, 0.25);
     vec3 rgb = adjust(c.rgb, adjA, adjB, adjC);
     rgb = adjust(rgb, gradeA, gradeB, gradeC);
-    gl_FragColor = vec4(mix(rgb, haze, hazeAmt), c.a * opacity);
+    gl_FragColor = vec4(mix(rgb, haze, hazeAmt), c.a * opacity * shown(vUv));
   }
   if (gl_FragColor.a < 0.004) discard;
 }`;
@@ -376,6 +392,8 @@ function makeMaterial(shadow: number) {
       padUv: { value: new THREE.Vector2() },
       blurUv: { value: new THREE.Vector2() },
       blurBias: { value: 0 },
+      reveal: { value: 1 },
+      revealFrom: { value: 4 },
     },
     transparent: true,
     depthWrite: false,
@@ -555,6 +573,11 @@ export class World {
           .then((piece) => {
             if (node!.key !== want) return;
             node!.piece = piece;
+            // Text is measured again once its faces have loaded: fit the plane to what was drawn
+            if (Math.abs(piece.size.w - node!.size.w) > 0.5 || Math.abs(piece.size.h - node!.size.h) > 0.5) {
+              node!.size = { ...piece.size };
+              this.resize(node!);
+            }
             const old = node!.mesh.material.uniforms.map.value as THREE.Texture | null;
             const tex = new THREE.CanvasTexture(piece.canvas);
             tex.colorSpace = THREE.NoColorSpace;
@@ -702,12 +725,15 @@ export class World {
     // Far layers fade into the blank page once a wipe has left one
     const bg = this.wiped.paper ? rawColor(this.wiped.paper) : new THREE.Color(project.background);
     const grade = this.compare ? undefined : lookAt(project.gradeKeys, project.grade, project.screens, t);
+    const sample = sampleOf(project);
     for (const layer of project.layers) {
       const node = this.layers.get(layer.id);
       if (!node) continue;
       const p = turnPose(project, layer, poseAt(layer, project.screens, t, true, idleT), t);
       // A page wipe clears what came before it from view, but keeps it in the book
-      node.root.visible = !layer.hidden && !this.wiped.layers.has(layer.id);
+      // So does the reader's data: a layer that doesn't pass its "show when", or a cover slot with no book
+      const noBook = layer.source.kind === 'cover' && !coverBook(layer.source.slot, sample).title;
+      node.root.visible = !layer.hidden && !this.wiped.layers.has(layer.id) && passes(layer, sample) && !noBook;
       node.root.position.set(p.x, p.y, p.z);
       node.root.rotation.set(0, 0, (p.rotation * Math.PI) / 180);
       node.root.scale.set(p.scale, p.scale, 1);
@@ -718,8 +744,12 @@ export class World {
       // Only what's about to touch the lens fades, so close-ups of small pieces stay solid
       if (fadeNear) fade = d <= F * 0.015 ? 0 : d < F * 0.08 ? (d - F * 0.015) / (F * 0.065) : 1;
       const hazeAmt = Math.min(0.85, Math.max(0, (d / F - 1.2) / 5) * project.haze);
+      const reveal = Math.min(1, Math.max(0, p.reveal)) * fillOf(layer, sample);
+      const from = { left: 0, right: 1, bottom: 2, top: 3, center: 4 }[layer.pivot];
       for (const m of [node.mesh.material, node.shadow.material]) {
         m.uniforms.opacity.value = p.opacity * fade;
+        m.uniforms.reveal.value = reveal;
+        m.uniforms.revealFrom.value = from;
         m.uniforms.haze.value = bg;
         m.uniforms.hazeAmt.value = hazeAmt;
       }

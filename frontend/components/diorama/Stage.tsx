@@ -5,7 +5,8 @@ import { toast } from 'sonner';
 import { Compass, CornerDownRight, Pause, Play, Plus } from 'lucide-react';
 import { cameraAt, locate, pageAt, poseAt } from './anim';
 import { findAsset, readImageFile } from './assets';
-import { uid, type CameraPose, type Layer, type Project } from './model';
+import { uid, type CameraPose, type Hole, type Layer, type PaperSource, type Project } from './model';
+import { holeBox, outline } from './make';
 import { atDistance, framePoint, placeAsset, placeCutout } from './place';
 import { disk } from './persist';
 import { selectedLayerIds, useStudio } from './store';
@@ -263,7 +264,7 @@ export async function addUpload(file: File, at?: { x: number; y: number }) {
     st.edit((p) => ({ ...p, assets: [...p.assets, asset] }));
     const eye = eyeOf();
     st.addLayer(placeAsset(useStudio.getState().project, asset, eye, st.restingScreen()?.id ?? null, at));
-    toast.success(`Added ${asset.name}`, { description: 'It’s in Library → Yours too, ready to cut.' });
+    toast.success(`Added ${asset.name}`);
   } catch (err) {
     toast.error(`Couldn't add ${file.name}`, { description: err instanceof Error ? err.message : undefined });
   }
@@ -278,7 +279,9 @@ type Drag =
   | { kind: 'rotate'; id: string; cx: number; cy: number; a0: number; rot: number }
   | { kind: 'fly'; x: number; y: number; cam: CameraPose }
   | { kind: 'portal'; id: string; x: number; y: number; cam: CameraPose; d: number }
-  | { kind: 'portal-zoom'; id: string; cx: number; cy: number; r0: number; cam: CameraPose; d: number };
+  | { kind: 'portal-zoom'; id: string; cx: number; cy: number; r0: number; cam: CameraPose; d: number }
+  /** Moving a hole across its card: screen px per card fraction along u and v, at the start */
+  | { kind: 'hole'; layer: string; hole: string; x: number; y: number; start: { x: number; y: number }; eu: { x: number; y: number }; ev: { x: number; y: number }; tag: string };
 
 function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | null> }) {
   useFrame();
@@ -392,6 +395,11 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
     st.select({ kind: 'layers', ids });
     if (e.detail >= 2) {
       const l = st.project.layers.find((x) => x.id === hit);
+      if (l?.source.kind === 'text') {
+        st.select({ kind: 'layers', ids: [l.id] });
+        requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('diorama:edit-text', { detail: l.id })));
+        return;
+      }
       if (l?.source.kind === 'cutout') {
         const c = st.project.cutouts.find((x) => x.id === (l.source as { id: string }).id);
         if (c) st.set('cut', { assetId: c.assetId, cutoutId: c.id, layerId: l.id });
@@ -459,6 +467,17 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
     } else if (d.kind === 'portal') {
       const v = rot(((e.clientX - d.x) / board.zoom) * (d.d / F), ((e.clientY - d.y) / board.zoom) * (d.d / F));
       st.updateScreen(d.id, { camera: { ...d.cam, x: d.cam.x + v.x, y: d.cam.y - v.y } }, 'portal');
+    } else if (d.kind === 'hole') {
+      // Solve the screen move for a move across the card, along its two edges
+      const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      const det = d.eu.x * d.ev.y - d.eu.y * d.ev.x;
+      if (Math.abs(det) < 1e-6) return;
+      const du = (dx * d.ev.y - dy * d.ev.x) / det, dv = (d.eu.x * dy - d.eu.y * dx) / det;
+      const l = st.project.layers.find((x) => x.id === d.layer);
+      if (!l || l.source.kind !== 'paper') return;
+      const src = l.source;
+      const holes = (src.holes ?? []).map((h) => (h.id === d.hole ? { ...h, x: Math.round((d.start.x + du) * 1000) / 1000, y: Math.round((d.start.y + dv) * 1000) / 1000 } : h));
+      st.updateLayer(l.id, { source: { ...src, holes } }, d.tag);
     } else if (d.kind === 'portal-zoom') {
       const r = paneRef.current!.getBoundingClientRect();
       const k = Math.max(0.02, Math.hypot(e.clientX - r.left - d.cx, e.clientY - r.top - d.cy) / d.r0);
@@ -558,7 +577,7 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
                 if (aiming) drag.current = { kind: 'portal', id: next!.id, x: e.clientX, y: e.clientY, cam: next!.camera, d: portal!.d };
               }}
             >
-              Next · {next!.name} — {aiming ? 'drag this label to aim, corner to set depth, double-click to go' : 'double-click to go'}
+              Next · {next!.name}
             </text>
           </g>
         )}
@@ -587,17 +606,17 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
               </g>
             );
           })}
+        {!st.playing && world && sel.length === 1 && <HoleOutlines id={sel[0]} pane={pane} onGrab={(g) => (drag.current = g)} />}
       </svg>
       {empty && (
         <div className={s.emptyCard} style={{ transform: `translate(${frameRect.x}px, ${frameRect.y}px)`, width: frameRect.w, height: frameRect.h }}>
           <p className={s.emptyTitle}>Every story starts on a page.</p>
-          <p>Drag a plate in from the Library to set the scene, or double-click one to cut a piece out of it.</p>
-          <p className={s.faint}>Then add a screen and dive through.</p>
+          <p className={s.faint}>Drag in a plate, or add text and shapes from the top bar.</p>
         </div>
       )}
       {st.fly && (
         <div className={s.flyBanner}>
-          Exploring freely: drag to drift, scroll to fly in and out. <kbd>M</kbd> {reframing ? `reframes ${reframing.name}` : 'makes this a new screen'} · <kbd>Esc</kbd> back to the timeline
+          <kbd>M</kbd> {reframing ? `reframe ${reframing.name}` : 'new screen here'} <kbd>Esc</kbd> done
         </div>
       )}
       <StageBar />
@@ -641,9 +660,65 @@ function OrbitHud() {
   return (
     <div className={s.orbitHud}>
       <span>3D</span>
-      <span className={s.faint}>
-        {'rest' in where && where.rest ? `on ${where.rest.name}` : 'in flight'} · drag to orbit · right-drag to pan · scroll to zoom · click a layer, then drag its arrows · a screen’s camera only moves after Reframe in the inspector
-      </span>
+      <span className={s.faint}>{'rest' in where && where.rest ? where.rest.name : 'In flight'}</span>
     </div>
+  );
+}
+
+/* ================================================================ holes === */
+
+/**
+ * The holes of a selected card, outlined on the screen so they can be dragged
+ * into place. The card is a flat plane, so its corners map each hole across it.
+ */
+function HoleOutlines({ id, pane, onGrab }: { id: string; pane: Rect; onGrab: (d: Drag) => void }) {
+  const st = useStudio.getState();
+  const layer = st.project.layers.find((l) => l.id === id);
+  const world = stage.world;
+  if (!layer || layer.source.kind !== 'paper' || !layer.source.holes?.length || layer.locked || !world) return null;
+  const pts = world.corners(id, pane);
+  if (!pts) return null;
+  const src: PaperSource = layer.source;
+  const thread = layer.thread ?? 0;
+  const H = src.h + thread;
+  // Card (u, v) in 0–1, v down, to the pane: bilinear across the projected corners (TL, TR, BR, BL)
+  const at = (u: number, v: number) => {
+    const vv = (thread + v * src.h) / H;
+    const [a, b, c, d] = pts;
+    return {
+      x: a.x * (1 - u) * (1 - vv) + b.x * u * (1 - vv) + c.x * u * vv + d.x * (1 - u) * vv,
+      y: a.y * (1 - u) * (1 - vv) + b.y * u * (1 - vv) + c.y * u * vv + d.y * (1 - u) * vv,
+    };
+  };
+  const grab = (e: React.PointerEvent, h: Hole) => {
+    e.stopPropagation();
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    const o = at(h.x, h.y), u1 = at(h.x + 0.01, h.y), v1 = at(h.x, h.y + 0.01);
+    onGrab({
+      kind: 'hole',
+      layer: id,
+      hole: h.id,
+      x: e.clientX,
+      y: e.clientY,
+      start: { x: h.x, y: h.y },
+      eu: { x: (u1.x - o.x) * 100, y: (u1.y - o.y) * 100 },
+      ev: { x: (v1.x - o.x) * 100, y: (v1.y - o.y) * 100 },
+      tag: `hole-${uid()}`,
+    });
+  };
+  return (
+    <g className={s.holes}>
+      {(src.holes ?? []).map((h) => {
+        const b = holeBox(h, src.w, src.h);
+        const ring = outline(h.shape, b.w, b.h);
+        const step = Math.max(1, Math.floor(ring.length / 64));
+        const poly = ring
+          .filter((_, i) => i % step === 0)
+          .map(([x, y]) => at((b.x + x) / src.w, (b.y + y) / src.h))
+          .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+          .join(' ');
+        return <polygon key={h.id} points={poly} onPointerDown={(e) => grab(e, h)} />;
+      })}
+    </g>
   );
 }

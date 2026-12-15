@@ -1,9 +1,10 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Copy, Eye, EyeOff, Lock, LockOpen, Scissors, Trash2, Crosshair, Navigation } from 'lucide-react';
+import { ChevronRight, Copy, Eye, EyeOff, Lock, LockOpen, Scissors, Trash2, Crosshair, Navigation } from 'lucide-react';
 import { bezierOf, EASES, ease, keyAt, keyEase, keyedLook, locate, poseAt } from './anim';
-import { clampAdjust, EASE_MATCH, EASE_TRAVEL, FRAMES, newPage, newTurn, PAPER_SWATCHES, type PageCurl, SOFTNESS, tidyAdjust, uid, type Adjust, type Easing, type Idle, type Key, type Layer, type LookKey, type Pivot, type Prop, type Screen } from './model';
+import { clampAdjust, EASE_MATCH, EASE_TRAVEL, FRAMES, newPage, newTurn, PAPER_SWATCHES, type PageCurl, SOFTNESS, tidyAdjust, uid, type Adjust, type Advance, type Easing, type Idle, type Key, type Layer, type LookKey, type Pivot, type Prop, type Screen } from './model';
+import { Choice, CoverFields, DataFields, SampleReader, ShapeFields, TextFields } from './MakeFields';
 import { atDistance } from './place';
 import { eyeOf } from './Stage';
 import { looksOf, selectedLayerIds, useStudio, type KeyRef } from './store';
@@ -117,10 +118,10 @@ export function NumberField({
   );
 }
 
-function Swatches({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function Swatches({ value, onChange, palette = PAPER_SWATCHES }: { value: string; onChange: (v: string) => void; palette?: string[] }) {
   return (
     <div className={s.swatches}>
-      {PAPER_SWATCHES.map((c) => (
+      {palette.map((c) => (
         <button key={c} className={s.swatch} data-on={c.toLowerCase() === value.toLowerCase()} style={{ background: c }} onClick={() => onChange(c)} aria-label={c} />
       ))}
       <label className={s.swatchCustom} title="Any colour">
@@ -130,14 +131,30 @@ function Swatches({ value, onChange }: { value: string; onChange: (v: string) =>
   );
 }
 
-function Section({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
+/** Sections folded shut, by title, so a fold outlasts switching what's selected */
+const folded = new Map<string, boolean>();
+
+/** A titled group of fields. Click the title to fold it; `fold` sets whether it starts folded. */
+export function Section({ title, children, aside, fold = false }: { title: string; children: React.ReactNode; aside?: React.ReactNode; fold?: boolean }) {
+  const [, redraw] = useState(0);
+  const shut = folded.get(title) ?? fold;
   return (
-    <section className={s.section}>
+    <section className={s.section} data-shut={shut}>
       <h3 className={s.sectionTitle}>
-        {title}
+        <button
+          className={s.foldBtn}
+          aria-expanded={!shut}
+          onClick={() => {
+            folded.set(title, !shut);
+            redraw((n) => n + 1);
+          }}
+        >
+          <ChevronRight size={12} className={s.foldIcon} />
+          {title}
+        </button>
         {aside}
       </h3>
-      {children}
+      {!shut && children}
     </section>
   );
 }
@@ -151,7 +168,7 @@ const PIVOTS: { id: Pivot; label: string }[] = [
   { id: 'left', label: 'Left' },
   { id: 'right', label: 'Right' },
 ];
-const IDLES: Idle[] = ['none', 'sway', 'float', 'breathe', 'flutter', 'drift'];
+const IDLES: Idle[] = ['none', 'sway', 'float', 'bob', 'breathe', 'flutter', 'drift', 'flicker'];
 
 function LayerPanel({ layer }: { layer: Layer }) {
   const st = useStudio.getState();
@@ -178,13 +195,11 @@ function LayerPanel({ layer }: { layer: Layer }) {
     <>
       <Section title="Layer">
         <input className={s.nameInput} value={layer.name} onChange={(e) => st.updateLayer(layer.id, { name: e.target.value }, `name-${layer.id}`)} />
-        <div className={s.row}>
-          {plateId && (
-            <button className={s.btnWide} onClick={() => st.set('cut', { assetId: plateId, cutoutId: cutout?.id ?? null, layerId: layer.id })}>
-              <Scissors size={13} /> {cutout ? 'Edit the cut' : 'Cut a piece from it'}
-            </button>
-          )}
-        </div>
+        {plateId && (
+          <button className={s.btnWide} onClick={() => st.set('cut', { assetId: plateId, cutoutId: cutout?.id ?? null, layerId: layer.id })}>
+            <Scissors size={13} /> {cutout ? 'Edit the cut' : 'Cut a piece from it'}
+          </button>
+        )}
         <div className={s.iconRow}>
           <button className={s.iconBtn} onClick={() => st.updateLayer(layer.id, { hidden: !layer.hidden })} title="Hide (H)">
             {layer.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -205,6 +220,10 @@ function LayerPanel({ layer }: { layer: Layer }) {
         </div>
       </Section>
 
+      {layer.source.kind === 'text' && <TextFields layer={layer} />}
+      {layer.source.kind === 'paper' && <ShapeFields layer={layer} />}
+      {layer.source.kind === 'cover' && <CoverFields layer={layer} />}
+
       <Section title="Place">
         <div className={s.grid2}>
           {field('x', 'X')}
@@ -217,12 +236,12 @@ function LayerPanel({ layer }: { layer: Layer }) {
           digits={2}
           suffix=" pages"
           min={0.05}
-          title="How far from the camera you're looking through, in pages (1 = on the page, 2 = twice as far: half the parallax). Drag the label to push it back."
+          title="Distance from the camera, in pages. 1 is on the page; 2 has half the parallax."
           onChange={(v, tag) => st.setLayerProps(layer.id, atDistance(layer, project, eye, time, v * F, keepSize), tag ?? `depth-${layer.id}`)}
           keyState={keyState('z')}
           onKey={() => st.toggleKey(layer.id, 'z')}
         />
-        <Toggle label="Keep its size on screen when moving in depth" value={keepSize} onChange={setKeepSize} />
+        <Toggle label="Keep size on screen" value={keepSize} onChange={setKeepSize} />
         <div className={s.grid2}>
           {field('scale', 'Scale', { step: 0.01, digits: 2, min: 0.01 })}
           {field('rotation', 'Rotate', { suffix: '°' })}
@@ -238,12 +257,19 @@ function LayerPanel({ layer }: { layer: Layer }) {
             </button>
           ))}
         </div>
-        {field('opacity', 'Opacity', { step: 0.01, digits: 2, min: 0, max: 1 })}
+        <div className={s.grid2}>
+          {field('opacity', 'Opacity', { step: 0.01, digits: 2, min: 0, max: 1 })}
+          {field('reveal', 'Reveal', { step: 0.01, digits: 2, min: 0, max: 1, title: 'How much shows, wiped in from the hinge side' })}
+        </div>
       </Section>
 
       <Section title="Paper">
-        <Slider label="Die-cut margin" value={layer.border} min={0} max={60} onChange={(v) => st.updateLayer(layer.id, { border: v }, `border-${layer.id}`)} />
-        {layer.border > 0 && <Swatches value={layer.borderColor} onChange={(c) => st.updateLayer(layer.id, { borderColor: c }, `bc-${layer.id}`)} />}
+        {layer.source.kind !== 'paper' && layer.source.kind !== 'cover' && (
+          <>
+            <Slider label="Die-cut margin" value={layer.border} min={0} max={60} onChange={(v) => st.updateLayer(layer.id, { border: v }, `border-${layer.id}`)} />
+            {layer.border > 0 && <Swatches value={layer.borderColor} onChange={(c) => st.updateLayer(layer.id, { borderColor: c }, `bc-${layer.id}`)} />}
+          </>
+        )}
         <Slider label="Soft edge" value={layer.feather ?? 0} min={0} max={60} onChange={(v) => st.updateLayer(layer.id, { feather: v }, `feather-${layer.id}`)} />
         <Slider label="Shadow" value={Math.round(layer.shadow * 100)} min={0} max={100} unit="%" onChange={(v) => st.updateLayer(layer.id, { shadow: v / 100 }, `shadow-${layer.id}`)} />
         {layer.shadow > 0.01 && (
@@ -256,13 +282,17 @@ function LayerPanel({ layer }: { layer: Layer }) {
             onChange={(v) => st.updateLayer(layer.id, { softness: v / 100 }, `soft-${layer.id}`)}
           />
         )}
-        {layer.source.kind === 'paper' && (
-          <Swatches
-            value={layer.source.color}
-            onChange={(c) => st.updateLayer(layer.id, { source: { ...(layer.source as { kind: 'paper'; w: number; h: number; color: string }), color: c } }, `paper-${layer.id}`)}
-          />
-        )}
+        <Slider
+          label="Thread"
+          value={layer.thread ?? 0}
+          min={0}
+          max={900}
+          step={10}
+          onChange={(v) => st.updateLayer(layer.id, { thread: v || undefined, ...(v && !layer.thread ? { pivot: 'top' as const } : {}) }, `thread-${layer.id}`)}
+        />
       </Section>
+
+      <DataFields layer={layer} />
 
       <ColourFolder owners={[layer.id]} />
 
@@ -291,8 +321,8 @@ function LayerPanel({ layer }: { layer: Layer }) {
           </>
         )}
         {Object.keys(layer.tracks).length > 0 && (
-          <button className={s.btnGhost} onClick={() => st.updateLayer(layer.id, { tracks: {}, ...pose })}>
-            Clear its animation (keep it as it looks now)
+          <button className={s.btnGhost} onClick={() => st.updateLayer(layer.id, { tracks: {}, ...pose })} title="Removes its keys and keeps it as it looks now">
+            Clear animation
           </button>
         )}
       </Section>
@@ -309,18 +339,24 @@ function stage3dFocus(layer: Layer) {
 /* ------------------------------------------------------------- presets -- */
 
 const PRESETS = [
+  { id: 'pop', label: 'Pop', title: 'Grows in from a little smaller, overshooting slightly' },
+  { id: 'rise', label: 'Rise', title: 'Rises up from below' },
+  { id: 'drop', label: 'Drop', title: 'Drops in from above, like a star on a thread' },
+  { id: 'grow', label: 'Grow', title: 'Wipes in from its hinge side: bars, towers, lines of text' },
   { id: 'popup', label: 'Pop up', title: 'Lies flat, then stands up on its base as this screen arrives' },
   { id: 'fold', label: 'Fold away', title: 'Folds flat after this screen' },
   { id: 'slide-l', label: 'Slide in ←', title: 'Slides in from the left as this screen arrives' },
   { id: 'slide-r', label: 'Slide in →', title: 'Slides in from the right' },
-  { id: 'rise', label: 'Rise', title: 'Rises up from below' },
   { id: 'fade', label: 'Fade in', title: 'Fades in as this screen arrives' },
   { id: 'door', label: 'Swing open', title: 'Swings open on its left hinge, like a door, after this screen' },
   { id: 'turn', label: 'Turn in', title: 'Turns to face you as this screen arrives' },
 ] as const;
 
-/** Writes keys that play into (or out of) the screen the playhead rests on. */
-function applyPreset(layer: Layer, id: (typeof PRESETS)[number]['id']) {
+/**
+ * Writes keys that play into (or out of) the screen the playhead rests on.
+ * `delay` holds an entrance back that long into the screen's rest, for staggering a group.
+ */
+function applyPreset(layer: Layer, id: (typeof PRESETS)[number]['id'], delay?: number) {
   const st = useStudio.getState();
   const { project, time } = st;
   const where = locate(project.screens, time);
@@ -333,10 +369,18 @@ function applyPreset(layer: Layer, id: (typeof PRESETS)[number]['id']) {
   const eye = eyeOf();
   const d = (eye.z - pose.z) / project.focal;
   const k = (p: Prop, from: number, to: number, out = false, ez: Easing = EASE_MATCH) => {
-    const keys: Key[] = (layer.tracks[p] ?? []).filter((x) => x.screen !== sc.id);
+    // Replaces what an earlier preset put on this screen: its held key and any keys timed inside its rest
+    const keys: Key[] = (layer.tracks[p] ?? []).filter((x) => x.screen !== sc.id && !(x.t != null && x.t >= sc.t - 1e-3 && x.t <= sc.t + sc.hold + 1e-3));
     if (out) {
       keys.push({ id: uid('k_'), screen: sc.id, v: from, ease: ez });
       keys.push({ id: uid('k_'), t: sc.t + sc.hold + Math.min(0.9, nx ? nx.t - sc.t - sc.hold : 0.9), v: to, ease: EASE_MATCH });
+    } else if (delay != null) {
+      // Staggered: the entrance plays during the rest, starting `delay` after the screen arrives
+      // Timed keys, not one held on the screen: a held key would repeat its value at the end of the rest
+      const start = sc.t + delay;
+      keys.push({ id: uid('k_'), t: sc.t, v: from, ease: { id: 'linear' } });
+      if (delay > 0) keys.push({ id: uid('k_'), t: start, v: from, ease: { id: 'linear' } });
+      keys.push({ id: uid('k_'), t: start + 0.6, v: to, ease: ez.id === 'travel' ? { id: 'out-quart' } : ez });
     } else {
       keys.push({ id: uid('k_'), t: arriveFrom, v: from, ease: { id: 'linear' } });
       keys.push({ id: uid('k_'), screen: sc.id, v: to, ease: ez });
@@ -346,6 +390,16 @@ function applyPreset(layer: Layer, id: (typeof PRESETS)[number]['id']) {
   const tracks = { ...layer.tracks };
   const patch: Partial<Layer> = {};
   switch (id) {
+    case 'pop':
+      tracks.scale = k('scale', pose.scale * 0.85, pose.scale, false, { id: 'bounce' });
+      tracks.opacity = k('opacity', 0, pose.opacity);
+      break;
+    case 'drop':
+      tracks.y = k('y', pose.y + project.frame.h * 0.8 * d, pose.y, false, { id: 'bounce' });
+      break;
+    case 'grow':
+      tracks.reveal = k('reveal', 0, Math.max(0.01, pose.reveal));
+      break;
     case 'popup':
       patch.pivot = 'bottom';
       tracks.tiltX = k('tiltX', 88, pose.tiltX);
@@ -379,8 +433,20 @@ function applyPreset(layer: Layer, id: (typeof PRESETS)[number]['id']) {
 
 /* =============================================================== multi === */
 
+/** Gap between staggered entrances, seconds; kept between selections */
+let staggerGap = 0.12;
+
 function MultiPanel({ layers }: { layers: Layer[] }) {
   const st = useStudio.getState();
+  const [gap, setGap] = useState(staggerGap);
+  // Left to right, then top to bottom on screen: the order a reader's eye takes them in
+  const ordered = () => {
+    const { project, time } = useStudio.getState();
+    return layers
+      .map((l) => ({ l, p: poseAt(l, project.screens, time, false) }))
+      .sort((a, b) => (Math.abs(a.p.y - b.p.y) > 40 ? b.p.y - a.p.y : a.p.x - b.p.x))
+      .map((x) => x.l);
+  };
   const spread = () => {
     const { project, time } = st;
     const eye = eyeOf();
@@ -410,7 +476,37 @@ function MultiPanel({ layers }: { layers: Layer[] }) {
           Delete
         </button>
       </div>
-      <p className={s.hint}>Drag any of them on the screen to move them together. ⌥-scroll pushes them all deeper.</p>
+    </Section>
+    <Section title="Motion">
+      <div className={s.presetGrid}>
+        {PRESETS.filter((p) => !['fold', 'door'].includes(p.id)).map((p) => (
+          <button
+            key={p.id}
+            className={s.btn}
+            title={`${p.title}, one after another`}
+            onClick={() =>
+              ordered().forEach((l, i) => {
+                const fresh = useStudio.getState().project.layers.find((x) => x.id === l.id);
+                if (fresh) applyPreset(fresh, p.id, i * gap);
+              })
+            }
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <Slider
+        label="Stagger"
+        value={Math.round(gap * 100) / 100}
+        min={0}
+        max={1}
+        step={0.02}
+        unit="s"
+        onChange={(v) => {
+          staggerGap = v;
+          setGap(v);
+        }}
+      />
     </Section>
     <ColourFolder owners={layers.map((l) => l.id)} />
     </>
@@ -436,6 +532,12 @@ function ScreenPanel({ id }: { id: string }) {
           <NumberField label="Arrives" value={sc.t} step={0.05} digits={2} suffix="s" min={0} onChange={(v, tag) => st.retime(id, v, tag ?? `retime-${id}`)} />
           <NumberField label="Rests" value={sc.hold} step={0.05} digits={2} suffix="s" min={0} onChange={(v, tag) => st.updateScreen(id, { hold: v }, tag ?? `hold-${id}`)} />
         </div>
+        <Choice<Advance>
+          label="Moves on"
+          value={sc.advance ?? 'tap'}
+          options={[['tap', 'Tap'], ['hold', 'Hold'], ['auto', 'Auto']]}
+          onChange={(advance) => st.updateScreen(id, { advance: advance === 'tap' ? undefined : advance })}
+        />
         <button className={s.btn} onClick={() => st.goToScreen(id)}>
           <Navigation size={13} /> Go there
         </button>
@@ -467,9 +569,6 @@ function ScreenPanel({ id }: { id: string }) {
             >
               <Crosshair size={13} /> Use this view
             </button>
-            <p className={s.hint}>
-              Or by eye: drag its arrows in 3D, drag the dashed “Next” frame on the screen before, or Explore (F) from here and press M.
-            </p>
           </>
         ) : (
           <p className={`${s.hint} ${s.mono}`}>
@@ -638,7 +737,6 @@ function TurnFields({ from, to }: { from: Screen; to: Screen }) {
       <button className={s.btn} onClick={keyNight} title="Keys the book's grade: the look on the screen before holds, then eases darker, punchier and richer by the time this screen arrives">
         Key a night grade
       </button>
-      <p className={s.hint}>Out swings clockwise away, In swings clockwise up into place. Nothing else moves; the grade eases with the swing.</p>
     </>
   );
 }
@@ -713,7 +811,7 @@ export function EaseEditor({ value, match, onChange }: { value: Easing; match?: 
         ))}
         <option value="custom">Custom curve</option>
       </select>
-      {matching && <span className={s.faint}>Following the travel: {label(shown)}. Pick a curve, or drag a handle, to set its own.</span>}
+      {matching && <span className={s.faint}>{label(shown)}</span>}
       {value.id === 'custom' && <span className={`${s.mono} ${s.faint}`}>cubic-bezier({b.join(', ')})</span>}
     </div>
   );
@@ -734,9 +832,7 @@ function KeyPanel() {
       <Section title={`${layer.name} · ${sel.prop}`}>
         <NumberField label="Value" value={key.v} step={sel.prop === 'scale' || sel.prop === 'opacity' ? 0.01 : 1} digits={sel.prop === 'scale' || sel.prop === 'opacity' ? 2 : 1} onChange={(v, tag) => st.updateKey(layer.id, sel.prop, key.id, { v }, tag ?? `kv-${key.id}`)} />
         {sc ? (
-          <p className={s.hint}>
-            Held for all of <strong>{sc.name}</strong>. It moves with the screen when you retime it. Drag the diamond off the screen&rsquo;s start to pin it to a time instead.
-          </p>
+          <p className={s.hint}>Held on {sc.name}</p>
         ) : (
           <NumberField label="At" value={key.t ?? 0} step={0.02} digits={2} suffix="s" min={0} onChange={(v, tag) => st.updateKey(layer.id, sel.prop, key.id, { t: v }, tag ?? `kt-${key.id}`)} />
         )}
@@ -758,7 +854,7 @@ function KeyPanel() {
 function KeysPanel({ refs }: { refs: KeyRef[] }) {
   const project = useStudio((st) => st.project);
   const st = useStudio.getState();
-  const PROP_NAME: Record<Prop, string> = { x: 'X', y: 'Y', z: 'Depth', scale: 'Scale', rotation: 'Rotation', tiltX: 'Fold', tiltY: 'Turn', opacity: 'Opacity' };
+  const PROP_NAME: Record<Prop, string> = { x: 'X', y: 'Y', z: 'Depth', scale: 'Scale', rotation: 'Rotation', tiltX: 'Fold', tiltY: 'Turn', opacity: 'Opacity', reveal: 'Reveal' };
   const found = refs.flatMap((ref) => {
     const keys: (Key | LookKey)[] | undefined = ref.prop ? project.layers.find((l) => l.id === ref.owner)?.tracks[ref.prop] : looksOf(project, ref.owner);
     const k = keys?.find((x) => x.id === ref.key);
@@ -784,13 +880,12 @@ function KeysPanel({ refs }: { refs: KeyRef[] }) {
       <Section title={`${found.length} keys`}>
         <p className={s.hint}>
           {rows.slice(0, 4).join(', ')}
-          {rows.length > 4 ? ` and ${rows.length - 4} more` : ''}. ⇧-click a diamond to add or drop it; drag one to move them all.
+          {rows.length > 4 ? ` and ${rows.length - 4} more` : ''}
         </p>
       </Section>
       <Section title="Easing into these keys">
         <EaseEditor value={first.k.ease} match={matched[0]} onChange={(e, tag) => st.updateKeys(live, () => ({ ease: e }), tag)} />
-        {mixed && <p className={s.hint}>They have different curves; this shows the first. Picking or dragging a curve sets it on all {found.length}.</p>}
-        {ownTravels && <p className={s.hint}>Each follows the travel it plays during, so their curves differ; this shows the first.</p>}
+        {(mixed || ownTravels) && <p className={s.hint}>Curves differ; showing the first.</p>}
       </Section>
       <div className={s.row}>
         <button className={`${s.btnGhost} ${s.grow}`} onClick={() => st.select({ kind: 'none' })}>
@@ -809,17 +904,9 @@ function KeysPanel({ refs }: { refs: KeyRef[] }) {
 function BookPanel() {
   const st = useStudio.getState();
   const p = st.project;
-  const resting = st.restingScreen();
   const frameId = FRAMES.find((f) => f.w === p.frame.w && f.h === p.frame.h)?.id ?? 'custom';
   return (
     <>
-      {resting && (
-        <Section title="You're on">
-          <button className={s.btnWide} onClick={() => st.select({ kind: 'screen', id: resting.id })}>
-            {resting.name}: edit screen
-          </button>
-        </Section>
-      )}
       <Section title="Book">
         <input className={s.nameInput} value={p.name} onChange={(e) => st.edit((q) => ({ ...q, name: e.target.value }), 'bookname')} />
         <label className={s.fieldRow}>
@@ -855,42 +942,7 @@ function BookPanel() {
         <Slider label="Haze with depth" value={Math.round(p.haze * 100)} min={0} max={100} unit="%" onChange={(v) => st.edit((q) => ({ ...q, haze: v / 100 }), 'haze')} />
       </Section>
       <ColourFolder owners={[null]} title="Colour grade" />
-      <Section title="Getting around">
-        <dl className={s.keys}>
-          <dt>Space</dt>
-          <dd>Play / pause</dd>
-          <dt>⇧ ← →</dt>
-          <dd>Previous / next screen</dd>
-          <dt>, .</dt>
-          <dd>Step a frame</dd>
-          <dt>F</dt>
-          <dd>Explore: fly anywhere</dd>
-          <dt>M</dt>
-          <dd>Make this view a screen</dd>
-          <dt>N</dt>
-          <dd>Next screen (through the selection)</dd>
-          <dt>⌥ scroll</dt>
-          <dd>Push selection deeper, same size</dd>
-          <dt>[ ]</dt>
-          <dd>Selection back / forward</dd>
-          <dt>K</dt>
-          <dd>Key the selection where it is</dd>
-          <dt>R</dt>
-          <dd>Record keys as you edit</dd>
-          <dt>1 2 3</dt>
-          <dd>Screen · Split · 3D</dd>
-          <dt>⇧ scroll</dt>
-          <dd>Scrub time</dd>
-          <dt>P</dt>
-          <dd>Present</dd>
-          <dt>C</dt>
-          <dd>Colour: the selection’s, or the book’s grade</dd>
-          <dt>\</dt>
-          <dd>Hold to compare without adjustments</dd>
-          <dt>⌘V</dt>
-          <dd>Paste an image or image link onto the screen</dd>
-        </dl>
-      </Section>
+      <SampleReader />
     </>
   );
 }
