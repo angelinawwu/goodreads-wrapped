@@ -839,7 +839,7 @@ export class World {
    * began, into a texture, then curled off from the turn's corner.
    * Leaves the layers posed (and the camera aimed) for `t` and `eye` again.
    */
-  renderPageTurn(turn: PageTurn, pane: Rect, canvasH: number, board: Board, t: number, eye: CameraPose, selected: string[]) {
+  renderPageTurn(turn: PageTurn, pane: Rect, canvasH: number, board: Board, t: number, eye: CameraPose, selected: string[], idleT = t) {
     const project = this.project;
     if (!project || turn.e >= 1) return;
     const r = this.renderer;
@@ -849,7 +849,7 @@ export class World {
     else if (this.pageTarget.width !== pw || this.pageTarget.height !== ph) this.pageTarget.setSize(pw, ph);
 
     // The leaving page: its keys hold where they were when it started to turn, but its idle loops (sway, float…) keep going
-    this.pose(turn.start, turn.from.camera, [], true, t);
+    this.pose(turn.start, turn.from.camera, [], true, idleT);
     this.aimScreen(turn.from.camera, pane, board);
     this.helpers.visible = false;
     this.live.visible = false;
@@ -901,7 +901,7 @@ export class World {
     r.setScissor(pane.x, y, pane.w, pane.h);
     r.render(this.curl, this.curlCam);
 
-    this.pose(t, eye, selected, true);
+    this.pose(t, eye, selected, true, idleT);
     this.aimScreen(eye, pane, board);
   }
 

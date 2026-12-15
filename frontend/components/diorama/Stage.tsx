@@ -76,6 +76,8 @@ export default function Stage() {
     stage.world = world;
     let raf = 0;
     let last = performance.now();
+    // Present keeps idle loops (sway, float…) going while it rests on a screen: they run on the time plus however long it has rested
+    let rested = 0;
     let synced: Project | null = null;
     let size = { w: 0, h: 0 };
 
@@ -110,6 +112,9 @@ export default function Stage() {
         useStudio.setState({ time: t });
         st = useStudio.getState();
       }
+      if (!st.present) rested = 0;
+      else if (!st.playing) rested += dt * st.speed;
+      const idleT = st.time + rested;
       const W = host.clientWidth, H = host.clientHeight;
       if (W !== size.w || H !== size.h) {
         size = { w: W, h: H };
@@ -129,13 +134,13 @@ export default function Stage() {
       };
       const sr = st.view !== '3d' ? rel(screenRef.current) : null;
       const or = st.view !== 'screen' ? rel(orbitRef.current) : null;
-      world.pose(st.time, eye, sel, true);
+      world.pose(st.time, eye, sel, true, idleT);
       if (sr && sr.w > 0) {
         const board = boardFor(st, sr);
         world.aimScreen(eye, sr, board);
         world.render('screen', sr, H, { showHelpers: false, eye, gizmoOn: false });
         const turn = st.fly ? null : pageAt(st.project, st.time);
-        if (turn) world.renderPageTurn(turn, sr, H, board, st.time, eye, sel);
+        if (turn) world.renderPageTurn(turn, sr, H, board, st.time, eye, sel, idleT);
       }
       if (or && or.w > 0 && orbitRef.current) {
         // A remounted 3D pane gets fresh controls; a drag the old ones were in the middle of is over
