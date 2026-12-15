@@ -687,8 +687,8 @@ export class World {
 
   /* -------------------------------------------------------------- render -- */
 
-  /** Poses every layer for time t, seen from `eye` (for haze and fly-through fades). */
-  pose(t: number, eye: CameraPose, selected: string[], fadeNear: boolean) {
+  /** Poses every layer for time t, seen from `eye` (for haze and fly-through fades). Idle loops run on `idleT`, t unless told otherwise. */
+  pose(t: number, eye: CameraPose, selected: string[], fadeNear: boolean, idleT = t) {
     const project = this.project;
     if (!project) return;
     const F = project.focal;
@@ -699,7 +699,7 @@ export class World {
     for (const layer of project.layers) {
       const node = this.layers.get(layer.id);
       if (!node) continue;
-      const p = turnPose(project, layer, poseAt(layer, project.screens, t), t);
+      const p = turnPose(project, layer, poseAt(layer, project.screens, t, true, idleT), t);
       // A page wipe clears what came before it from view, but keeps it in the book
       node.root.visible = !layer.hidden && !this.wiped.layers.has(layer.id);
       node.root.position.set(p.x, p.y, p.z);

@@ -291,8 +291,8 @@ const hash = (s: string) => {
   return ((h >>> 0) % 1000) / 1000;
 };
 
-/** The layer's pose at time t: base values, overridden by keys, plus its idle loop. */
-export function poseAt(layer: Layer, screens: Screen[], t: number, idle = true): Pose {
+/** The layer's pose at time t: base values, overridden by keys, plus its idle loop (which runs on `idleT`, t unless told otherwise). */
+export function poseAt(layer: Layer, screens: Screen[], t: number, idle = true, idleT = t): Pose {
   const pose = {} as Pose;
   for (const p of ['x', 'y', 'z', 'scale', 'rotation', 'tiltX', 'tiltY', 'opacity'] as Prop[]) {
     const keys = layer.tracks[p];
@@ -301,7 +301,7 @@ export function poseAt(layer: Layer, screens: Screen[], t: number, idle = true):
   const { type, amount, period } = layer.idle;
   if (idle && type !== 'none' && amount > 0) {
     const ph = hash(layer.id) * Math.PI * 2;
-    const w = (Math.PI * 2 * t) / Math.max(0.3, period) + ph;
+    const w = (Math.PI * 2 * idleT) / Math.max(0.3, period) + ph;
     const s = Math.sin(w);
     switch (type) {
       case 'sway':
