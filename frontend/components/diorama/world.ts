@@ -352,6 +352,28 @@ const SHADOW_PAD = 0.1;
 /** Just behind its piece: layers on one page sit 1.5 apart, so the shadow must land in front of the next one back */
 const SHADOW_Z = -0.25;
 
+const inks = new WeakMap<Piece['alpha'], { x0: number; y0: number; x1: number; y1: number } | null>();
+
+/** The box around everything drawn in a piece's alpha, padded a little so it's easy to land on. Cached per piece. */
+function inkBounds(alpha: Piece['alpha']) {
+  if (inks.has(alpha)) return inks.get(alpha)!;
+  const { data, w, h } = alpha;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (data[y * w + x] > 24) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+  // A single thin line gets a margin of a quarter of its height, so it isn't a sliver to aim at
+  const pad = Math.round(Math.max(Math.max(w, h) * 0.02, (y1 - y0) * 0.25));
+  const b = x1 < 0 ? null : { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad };
+  inks.set(alpha, b);
+  return b;
+}
+
 type LayerNode = {
   id: string;
   root: THREE.Group; // position + roll + scale
@@ -363,6 +385,8 @@ type LayerNode = {
   size: { w: number; h: number };
   piece: Piece | null;
   pivot: Layer['pivot'];
+  /** Text is picked anywhere in its block of words, not just on the strokes of its letters */
+  text: boolean;
 };
 
 export type PaneKind = 'screen' | 'orbit';
@@ -561,6 +585,7 @@ export class World {
         node = this.makeNode(layer.id);
         this.layers.set(layer.id, node);
       }
+      node.text = layer.source.kind === 'text';
       if (node.size.w !== size.w || node.size.h !== size.h || node.pivot !== layer.pivot) {
         node.size = size;
         node.pivot = layer.pivot;
@@ -623,7 +648,7 @@ export class World {
     hinge.add(shadow, mesh, outline);
     root.add(hinge);
     this.scene.add(root);
-    return { id, root, hinge, mesh, shadow, outline, key: '', size: { w: 0, h: 0 }, piece: null, pivot: 'center' };
+    return { id, root, hinge, mesh, shadow, outline, key: '', size: { w: 0, h: 0 }, piece: null, pivot: 'center', text: false };
   }
 
   private resize(node: LayerNode) {
@@ -938,6 +963,11 @@ export class World {
       if (!piece || !h.uv) return id;
       const ax = Math.min(piece.alpha.w - 1, Math.max(0, Math.floor(h.uv.x * piece.alpha.w)));
       const ay = Math.min(piece.alpha.h - 1, Math.max(0, Math.floor((1 - h.uv.y) * piece.alpha.h)));
+      if (node.text) {
+        const b = inkBounds(piece.alpha);
+        if (b && ax >= b.x0 && ax <= b.x1 && ay >= b.y0 && ay <= b.y1) return id;
+        continue;
+      }
       if (piece.alpha.data[ay * piece.alpha.w + ax] > 24) return id;
     }
     return null;
