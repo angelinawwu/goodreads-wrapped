@@ -283,6 +283,7 @@ function startPresent() {
   // Play mode runs the whole book once, then rests on the last screen; tap mode waits on the first
   const playing = useStudio.getState().presentMode === 'play';
   useStudio.setState({ present: true, fly: null, selection: { kind: 'none' }, time: 0, playing, loop: false, view: 'screen', board: { zoom: 0, x: 0, y: 0 } });
+  if (!playing && useStudio.getState().project.screens.length) playRest(0, 0);
   document.documentElement.requestFullscreen?.().catch(() => {});
 }
 
@@ -309,6 +310,7 @@ function holdStart() {
   const sc = holdScreen();
   if (!sc || holding) return;
   cancelAnimationFrame(rewind);
+  resting?.();
   const next = st.project.screens[st.project.screens.indexOf(sc) + 1];
   const from = sc.t + sc.hold;
   useStudio.setState({ time: Math.max(st.time, from), playing: true, loop: false });
@@ -316,9 +318,8 @@ function holdStart() {
     if (s2.time < next.t) return;
     unsub();
     holding = null;
-    useStudio.setState({ playing: false, time: next.t });
-    // Arriving on a screen that moves on by itself keeps going
-    if (next.advance === 'auto') step(1);
+    // Arrived: play out its rest (and on through screens that move on by themselves)
+    playRest(next.t, st.project.screens.indexOf(next));
   });
   holding = { from, to: next.t, unsub };
 }
@@ -427,6 +428,31 @@ function playPause() {
 
 const playMode = () => useStudio.getState().presentMode === 'play';
 
+/** The playback started by a tap, stopped when the next starts so quick taps don't cut each other short */
+let resting: (() => void) | null = null;
+
+/**
+ * Tap mode: play from `from` through screen `index`'s rest, then stop and wait there (idle loops still moving).
+ * Screens that move on by themselves are played straight through.
+ */
+function playRest(from: number, index: number) {
+  resting?.();
+  const screens = useStudio.getState().project.screens;
+  let last = index;
+  while (screens[last]?.advance === 'auto' && last < screens.length - 1) last++;
+  const stopAt = screens[last].t + screens[last].hold;
+  useStudio.setState({ time: from, playing: true, loop: false });
+  const unsub = useStudio.subscribe((s2) => {
+    if (s2.time >= stopAt || !s2.playing) {
+      unsub();
+      if (resting === unsub) resting = null;
+      if (s2.playing) useStudio.setState({ playing: false, time: stopAt });
+    }
+  });
+  resting = unsub;
+}
+
+/** Tap mode: on to the next screen straight away, cutting short whatever is left of this one's rest; back to the one before */
 function step(dir: 1 | -1) {
   const st = useStudio.getState();
   const screens = st.project.screens;
@@ -434,21 +460,11 @@ function step(dir: 1 | -1) {
   const idx = 'rest' in where ? where.index : screens.findIndex((x) => x.t > st.time) - (dir > 0 ? 1 : 0);
   const target = screens[Math.max(0, Math.min(screens.length - 1, idx + dir))];
   if (!target) return;
-  if (dir < 0) {
-    useStudio.setState({ time: target.t, playing: false });
-    return;
-  }
-  // Play forward until the target screen arrives, then stop there. Screens that move on by themselves are played straight through
-  useStudio.setState({ playing: true, loop: false });
-  let last = screens.indexOf(target);
-  while (screens[last]?.advance === 'auto' && last < screens.length - 1) last++;
-  const stopAt = screens[last].t;
-  const unsub = useStudio.subscribe((s2) => {
-    if (s2.time >= stopAt || !s2.playing) {
-      unsub();
-      if (s2.playing) useStudio.setState({ playing: false, time: stopAt });
-    }
-  });
+  if (dir < 0) return playRest(target.t, screens.indexOf(target));
+  if (target === screens[idx]) return;
+  // Resting: the travel starts now
+  const from = 'rest' in where && where.rest ? Math.max(st.time, where.rest.t + where.rest.hold) : st.time;
+  playRest(from, screens.indexOf(target));
 }
 
 /* ============================================================== autosave */
@@ -582,7 +598,10 @@ function useShortcuts() {
           if (!e.repeat) holdStart();
         } else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') step(1);
         else if (e.key === 'ArrowLeft') step(-1);
-        else if (e.key === 'a' || e.key === 'A') useStudio.setState({ playing: !st.playing, loop: true });
+        else if (e.key === 'a' || e.key === 'A') {
+          resting?.();
+          useStudio.setState({ playing: !st.playing, loop: true });
+        }
         else return;
         e.preventDefault();
         return;
