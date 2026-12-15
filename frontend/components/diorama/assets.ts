@@ -165,6 +165,52 @@ function drawBorder(ctx: CanvasRenderingContext2D, alphaSrc: CanvasImageSource, 
   ctx.drawImage(tmp, 0, 0);
 }
 
+/**
+ * Softens a piece's silhouette inward by about `r` px: the edge itself goes
+ * fully clear and the piece comes up to full strength `r` px in. The alpha is
+ * blurred (three box passes, close to a gaussian) and then stretched so only
+ * its inner half is kept, so nothing grows past the original cut.
+ */
+function featherEdge(canvas: HTMLCanvasElement, r: number) {
+  if (r < 0.5) return;
+  const { width: w, height: h } = canvas;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const a = new Float32Array(w * h);
+  for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3];
+  // Three box blurs of this radius span ~2r: the 50% line sits on the cut, so after stretching the fade runs r inward
+  const box = Math.max(1, Math.round(r / 1.5));
+  const tmp = new Float32Array(a.length);
+  for (let pass = 0; pass < 3; pass++) {
+    boxBlur(a, tmp, w, h, box, 1, w); // rows
+    boxBlur(tmp, a, h, w, box, w, 1); // columns
+  }
+  for (let i = 0; i < a.length; i++) {
+    const orig = d[i * 4 + 3];
+    if (orig === 0) continue;
+    const k = Math.min(1, Math.max(0, (a[i] / 255 - 0.5) * 2));
+    d[i * 4 + 3] = orig * k;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+/** One box blur along a direction. `len` × `lines` samples; `step` walks a line, `stride` jumps between lines. Edges count as clear. */
+function boxBlur(src: Float32Array, dst: Float32Array, len: number, lines: number, r: number, step: number, stride: number) {
+  const n = r * 2 + 1;
+  for (let line = 0; line < lines; line++) {
+    const base = line * stride;
+    let sum = 0;
+    for (let i = 0; i <= r && i < len; i++) sum += src[base + i * step];
+    for (let i = 0; i < len; i++) {
+      dst[base + i * step] = sum / n;
+      const add = i + r + 1, drop = i - r;
+      if (add < len) sum += src[base + add * step];
+      if (drop >= 0) sum -= src[base + drop * step];
+    }
+  }
+}
+
 function finish(canvas: HTMLCanvasElement, key: string): Piece {
   const s = Math.min(1, 192 / Math.max(canvas.width, canvas.height));
   const small = makeCanvas(canvas.width * s, canvas.height * s);
@@ -181,13 +227,14 @@ const MAX_EDGE = 2048;
 
 export function pieceKey(layer: Layer, project: Pick<Project, 'cutouts'>) {
   const src = layer.source;
-  const b = `${Math.round(layer.border)}|${layer.borderColor}`;
+  const f = Math.round(Math.max(0, layer.feather ?? 0));
+  const b = `${Math.round(layer.border)}|${layer.borderColor}|f${f}`;
   if (src.kind === 'cutout') {
     const c = project.cutouts.find((x) => x.id === src.id);
     return `c:${src.id}:${c?.rev ?? 0}|${b}`;
   }
   if (src.kind === 'asset') return `a:${src.id}|${b}`;
-  return `p:${src.w}x${src.h}:${src.color}`;
+  return `p:${src.w}x${src.h}:${src.color}|f${f}`;
 }
 
 export function buildPiece(layer: Layer, project: Pick<Project, 'cutouts' | 'assets'>): Promise<Piece> {
@@ -202,6 +249,7 @@ export function buildPiece(layer: Layer, project: Pick<Project, 'cutouts' | 'ass
       ctx.fillStyle = src.color;
       ctx.fillRect(0, 0, c.width, c.height);
       paperGrain(ctx, c.width, c.height);
+      featherEdge(c, layer.feather ?? 0);
       return finish(c, key);
     }
     const border = Math.max(0, layer.border);
@@ -219,6 +267,7 @@ export function buildPiece(layer: Layer, project: Pick<Project, 'cutouts' | 'ass
         ctx.fillRect((pad - border) * s, (pad - border) * s, w + border * 2 * s, h + border * 2 * s);
       }
       ctx.drawImage(img, pad * s, pad * s, w, h);
+      featherEdge(c, (layer.feather ?? 0) * s);
       return finish(c, key);
     }
     const cutout = project.cutouts.find((x) => x.id === src.id);
@@ -249,6 +298,7 @@ export function buildPiece(layer: Layer, project: Pick<Project, 'cutouts' | 'ass
     const ctx = c.getContext('2d')!;
     drawBorder(ctx, alpha, pad * s, pad * s, border * s, layer.borderColor);
     ctx.drawImage(art, pad * s, pad * s);
+    featherEdge(c, (layer.feather ?? 0) * s);
     return finish(c, key);
   })();
   pieces.set(key, p);

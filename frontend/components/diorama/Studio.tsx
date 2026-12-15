@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import { BookOpen, ChevronDown, Copy, FilePlus2, Pencil, Play, Redo2, Trash2, Undo2, X } from 'lucide-react';
 import { locate, poseAt } from './anim';
-import { newProject, uid, type Project } from './model';
+import { newProject, uid, type CameraPose, type Layer, type Project } from './model';
 import { disk, loadBooks, local } from './persist';
-import { atDistance, framePoint, placeCutout } from './place';
-import { addUpload, boardFor, eyeOf, stage } from './Stage';
-import { selectedLayerIds, useStudio, type View } from './store';
+import { atDistance, framePoint, placeCutout, slotDistance, stackAround } from './place';
+import { addUpload, boardFor, eyeOf, markHere, stage } from './Stage';
+import { selectedKeyRefs, selectedLayerIds, useStudio, type LayerClip, type View } from './store';
 import { sam } from './cut/segment';
 import { setCompare } from './Adjust';
 import Stage from './Stage';
@@ -211,7 +211,7 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
             ['3d', '3D', '3'],
           ] as [View, string, string][]
         ).map(([v, label, key]) => (
-          <button key={v} className={s.segItem} data-on={view === v} onClick={() => st.set('view', v)} title={`${label} view (${key})`}>
+          <button key={v} className={s.segItem} data-on={view === v} onClick={() => st.setView(v)} title={`${label} view (${key})`}>
             {label}
           </button>
         ))}
@@ -350,9 +350,20 @@ function useAutosave(setBooks: (fn: (b: Project[]) => Project[]) => void) {
 
 /* ============================================================= shortcuts */
 
+/** Inputs that take no text, such as the sliders, which keep focus after a drag */
+const NON_TEXT_INPUTS = new Set(['range', 'checkbox', 'radio', 'color', 'button', 'submit', 'reset', 'file']);
+
 const typing = (e: Event) => {
   const t = e.target as HTMLElement | null;
-  return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+  if (!t) return false;
+  if (t instanceof HTMLInputElement) return !NON_TEXT_INPUTS.has(t.type);
+  return t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable;
+};
+
+/** Focus is on a slider or other non-text control: it owns plain keys (arrows), but ⌘ shortcuts still reach the studio */
+const onControl = (e: Event) => {
+  const t = e.target as HTMLElement | null;
+  return t instanceof HTMLInputElement && NON_TEXT_INPUTS.has(t.type);
 };
 
 function useShortcuts() {
@@ -375,10 +386,38 @@ function useShortcuts() {
       raf = requestAnimationFrame(fly);
     };
 
+    /**
+     * `]` / `[` move the selection one place up / down its screen's stack (the Layers panel order);
+     * with ⌘ / Ctrl, all the way to the front / back. The stack is depth, so a layer slots in
+     * halfway between its new neighbours and keeps its size on screen.
+     */
+    const restack = (dir: 1 | -1, all: boolean) => {
+      const st = useStudio.getState();
+      const t = st.time;
+      const eye = eyeOf();
+      const zOf = (l: Layer) => poseAt(l, st.project.screens, t, false).z;
+      // Step the leading layer first so a run moves together; send the trailing one first so a run keeps its order
+      const lead = all ? -dir : dir;
+      const layers = selectedLayerIds(st.selection)
+        .map((id) => st.project.layers.find((l) => l.id === id))
+        .filter((l): l is Layer => !!l && !l.locked)
+        .sort((a, b) => lead * (zOf(b) - zOf(a)));
+      for (const { id } of layers) {
+        const p = useStudio.getState().project;
+        const l = p.layers.find((x) => x.id === id)!;
+        const others = stackAround(l, p, t);
+        const z = poseAt(l, p.screens, t, false).z;
+        const at = others.filter((o) => poseAt(o, p.screens, t, false).z > z).length;
+        const to = all ? (dir > 0 ? 0 : others.length) : Math.max(0, Math.min(others.length, at - dir));
+        if (to === at) continue;
+        st.setLayerProps(id, atDistance(l, p, eye, t, slotDistance(others, to, p, eye, t), true), `stack-${id}`);
+      }
+    };
+
     const down = (e: KeyboardEvent) => {
       const st = useStudio.getState();
-      if (st.cut || typing(e)) return;
       const mod = e.metaKey || e.ctrlKey;
+      if (st.cut || typing(e) || (onControl(e) && !mod)) return;
       const ids = selectedLayerIds(st.selection);
 
       if (st.present) {
@@ -419,6 +458,11 @@ function useShortcuts() {
         e.preventDefault();
         const r = st.restingScreen();
         st.select({ kind: 'layers', ids: st.project.layers.filter((l) => !l.hidden && !l.locked && (!r || l.screen === r.id)).map((l) => l.id) });
+        return;
+      }
+      if (e.key === '[' || e.key === ']') {
+        e.preventDefault();
+        restack(e.key === ']' ? 1 : -1, mod);
         return;
       }
       if (mod) return;
@@ -466,8 +510,7 @@ function useShortcuts() {
           break;
         case 'm':
         case 'M':
-          st.markScreenHere();
-          toast.success('Marked a screen here');
+          markHere();
           break;
         case 'n':
         case 'N':
@@ -492,13 +535,13 @@ function useShortcuts() {
           startPresent();
           break;
         case '1':
-          st.set('view', 'screen');
+          st.setView('screen');
           break;
         case '2':
-          st.set('view', 'split');
+          st.setView('split');
           break;
         case '3':
-          st.set('view', '3d');
+          st.setView('3d');
           break;
         case 'h':
         case 'H':
@@ -507,37 +550,25 @@ function useShortcuts() {
             if (l) st.updateLayer(id, { hidden: !l.hidden });
           }
           break;
-        case '[':
-        case ']': {
-          // Push back / pull forward in depth, keeping the on-screen size
-          const k = e.key === ']' ? 0.85 : 1 / 0.85;
-          const eye = eyeOf();
-          for (const id of ids) {
-            const l = st.project.layers.find((x) => x.id === id);
-            if (!l || l.locked) continue;
-            const p = useStudio.getState().project;
-            const d = eye.z - poseAt(l, p.screens, st.time, false).z;
-            st.setLayerProps(id, atDistance(l, p, eye, st.time, d * k, true), `depth-${id}`);
-          }
-          break;
-        }
         case 'Backspace':
         case 'Delete':
-          if (ids.length) st.removeLayers(ids);
+          // Keys first: a selected key also names its layer, and Delete should take the key, not the layer
+          if (selectedKeyRefs(st.selection).length) st.removeKeys(selectedKeyRefs(st.selection));
+          else if (ids.length) st.removeLayers(ids);
           else if (st.selection.kind === 'screen' && screens.length > 1) st.removeScreen(st.selection.id);
-          else if (st.selection.kind === 'key') st.removeKey(st.selection.layer, st.selection.prop, st.selection.key);
           else return;
           break;
         case 'c':
         case 'C':
-          st.set('adjust', st.adjust ? null : ids.length ? 'layers' : 'book');
+          // Opens (or closes) the Colour folder of whatever the inspector shows: the selection, or the book
+          st.set('colour', { ...st.colour, open: !st.colour.open });
           break;
         case '\\':
           setCompare(true);
           break;
         case 'Escape':
-          if (st.adjust) st.set('adjust', null);
-          else if (st.fly) useStudio.setState({ fly: null });
+          if (st.fly) useStudio.setState({ fly: null });
+          else if (st.reframe) st.set('reframe', null);
           else st.select({ kind: 'none' });
           break;
         default:
@@ -594,10 +625,58 @@ async function fileFromUrl(url: string): Promise<File | null> {
   return new File([blob], name, { type: blob.type });
 }
 
+/** Copied layers travel through the system clipboard as text with this mark, so they paste into another tab's book too */
+const CLIP_MARK = 'diorama-layers:';
+type Clip = LayerClip & { eye: CameraPose };
+/** Pastes so far of the clip on the clipboard from the same view, so each lands a step further off */
+let pastes = { text: '', n: 0 };
+
+function copyLayers(e: ClipboardEvent, cut: boolean) {
+  const st = useStudio.getState();
+  if (st.cut || st.present || typing(e) || !e.clipboardData) return;
+  if (window.getSelection()?.toString()) return; // copying page text
+  const ids = selectedLayerIds(st.selection);
+  const { project } = st;
+  const layers = project.layers.filter((l) => ids.includes(l.id));
+  if (!layers.length) return;
+  const cutIds = new Set(layers.flatMap((l) => (l.source.kind === 'cutout' ? [l.source.id] : [])));
+  const cutouts = project.cutouts.filter((c) => cutIds.has(c.id));
+  const assetIds = new Set([...cutouts.map((c) => c.assetId), ...layers.flatMap((l) => (l.source.kind === 'asset' ? [l.source.id] : []))]);
+  const clip: Clip = { project: project.id, layers, cutouts, assets: project.assets.filter((a) => assetIds.has(a.id)), eye: st.camera() };
+  e.preventDefault();
+  e.clipboardData.setData('text/plain', CLIP_MARK + JSON.stringify(clip));
+  // A cut pasted back on the same view lands where it was; a copy lands a step off
+  pastes = { text: '', n: cut ? -1 : 0 };
+  if (cut) st.removeLayers(layers.filter((l) => !l.locked).map((l) => l.id));
+}
+
+/** ⌘V of copied layers: they keep their place in the frame, so they land on whatever screen you're on now. */
+function pasteLayers(text: string) {
+  let clip: Clip;
+  try {
+    clip = JSON.parse(text.slice(CLIP_MARK.length));
+  } catch {
+    return false;
+  }
+  if (!Array.isArray(clip?.layers)) return false;
+  const st = useStudio.getState();
+  const eye = st.camera();
+  const shift = { x: eye.x - clip.eye.x, y: eye.y - clip.eye.y, z: eye.z - clip.eye.z };
+  const moved = Math.hypot(shift.x, shift.y, shift.z) > 1e-3;
+  // Right on top of the originals is invisible: step each paste down and to the right
+  if (pastes.text !== text) pastes = { text, n: pastes.text ? 0 : pastes.n };
+  pastes.n++;
+  const d = moved ? 0 : 24 * pastes.n;
+  const resting = st.restingScreen();
+  st.pasteLayers(clip, { x: shift.x + d, y: shift.y - d, z: shift.z }, moved || clip.project !== st.project.id ? (resting?.id ?? null) : undefined);
+  return true;
+}
+
 /**
- * ⌘V puts an image on the screen: copied images, screenshots, image
- * files, or a copied image link. It lands under the pointer when that's
- * over the screen, otherwise in the middle.
+ * ⌘C / ⌘X / ⌘V copy, cut and paste the selected layers. ⌘V also puts an
+ * image on the screen: copied images, screenshots, image files, or a
+ * copied image link. It lands under the pointer when that's over the
+ * screen, otherwise in the middle.
  */
 function usePaste() {
   useEffect(() => {
@@ -610,6 +689,12 @@ function usePaste() {
       const st = useStudio.getState();
       if (st.cut || st.present || typing(e) || !e.clipboardData) return;
       const data = e.clipboardData;
+      const plain = data.getData('text/plain');
+      if (plain.startsWith(CLIP_MARK)) {
+        e.preventDefault();
+        if (!pasteLayers(plain)) toast.error('Couldn’t paste those layers');
+        return;
+      }
       let files = [...data.files].filter((f) => f.type.startsWith('image/'));
       let link: string | null = null;
       if (!files.length) {
@@ -637,10 +722,16 @@ function usePaste() {
       for (const f of files) await addUpload(f.name === 'image.png' ? new File([f], 'Pasted image', { type: f.type }) : f, at);
     };
     window.addEventListener('pointermove', move, { passive: true });
+    const copy = (e: ClipboardEvent) => copyLayers(e, false);
+    const cut = (e: ClipboardEvent) => copyLayers(e, true);
     window.addEventListener('paste', paste);
+    window.addEventListener('copy', copy);
+    window.addEventListener('cut', cut);
     return () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('paste', paste);
+      window.removeEventListener('copy', copy);
+      window.removeEventListener('cut', cut);
     };
   }, []);
 }

@@ -1,32 +1,64 @@
 'use client';
 
 import { create } from 'zustand';
-import { cameraAt, keyAt, locate, poseAt } from './anim';
+import { cameraAt, keyAt, keyedLook, locate, poseAt } from './anim';
 import { sourceSize } from './assets';
 import {
   ANIMATABLE,
   duration,
-  EASE_OUT,
+  EASE_MATCH,
+  matchTravelEases,
   newLayer,
   newProject,
   newScreen,
   sortScreens,
+  tidyAdjust,
   uid,
+  type Adjust,
+  type Asset,
   type CameraPose,
+  type Cutout,
   type Key,
   type Layer,
+  type LookKey,
   type Project,
   type Prop,
   type Screen,
 } from './model';
 
 export type View = 'screen' | 'split' | '3d';
+
+/** Copied layers, with the pieces and images they show so they can be pasted into another book */
+export type LayerClip = { project: string; layers: Layer[]; cutouts: Cutout[]; assets: Asset[] };
+
+/** Moves a layer through the world: its resting position and every x/y/z key */
+export function shiftLayer(l: Layer, d: { x: number; y: number; z: number }): Layer {
+  const tracks = { ...l.tracks };
+  for (const prop of ['x', 'y', 'z'] as const) {
+    const keys = tracks[prop];
+    if (keys && d[prop]) tracks[prop] = keys.map((k) => ({ ...k, v: k.v + d[prop] }));
+  }
+  return { ...l, x: l.x + d.x, y: l.y + d.y, z: l.z + d.z, tracks };
+}
 export type Selection =
   | { kind: 'none' }
   | { kind: 'layers'; ids: string[] }
   | { kind: 'screen'; id: string }
   | { kind: 'travel'; id: string } // the screen the travel arrives at
-  | { kind: 'key'; layer: string; prop: Prop; key: string };
+  | { kind: 'key'; layer: string; prop: Prop; key: string }
+  /** A colour key: a layer's, or the book's grade when owner is null */
+  | { kind: 'look'; owner: LookOwner; key: string }
+  /** Several keys at once, of any rows (layer keys and colour keys mixed) */
+  | { kind: 'keys'; keys: KeyRef[] };
+
+/** One key on the timeline: a layer property's (prop set) or a colour key (prop null; owner null for the book's grade) */
+export type KeyRef = { owner: LookOwner; prop: Prop | null; key: string };
+
+/** What a key edit can change on any kind of key */
+export type KeyPatch = Partial<Pick<Key, 't' | 'screen' | 'ease'>>;
+
+/** Whose colour: a layer id, or null for the whole book's grade */
+export type LookOwner = string | null;
 
 export type CutTarget = { assetId: string; cutoutId: string | null; /** layer to update when done */ layerId?: string };
 
@@ -47,10 +79,18 @@ type State = {
   leftTab: 'layers' | 'library';
   cut: CutTarget | null;
   present: boolean;
-  /** The colour adjustment panel: for the selected layers, or the whole book's grade */
-  adjust: null | 'layers' | 'book';
-  /** Screen-view board: zoom of the frame and pan, in screen px */
+  /**
+   * The inspector's Colour folder: whether it's open, and which layer of colour its sliders edit:
+   * the keys (the look at the playhead) or the adjustments that always apply on top.
+   */
+  colour: { open: boolean; tab: 'keys' | 'always' };
+  /** Screen-view board: zoom of the frame and pan, in screen px. Zoom 0 fits the frame to the pane. */
   board: { zoom: number; x: number; y: number };
+  /**
+   * The one screen whose camera can be aimed by eye (3D arrows, the dashed "Next" frame,
+   * Explore + M), switched on from the inspector. Every other screen's framing is locked.
+   */
+  reframe: string | null;
   past: HistoryEntry[];
   future: HistoryEntry[];
   /** For merging a drag's many edits into one undo step */
@@ -69,18 +109,37 @@ type Actions = {
   setTime(t: number): void;
   setPlaying(v: boolean): void;
   set<K extends keyof State>(key: K, value: State[K]): void;
+  /** Switch views; the board refits, since its pan and zoom were for the old pane's size */
+  setView(view: View): void;
 
   updateLayer(id: string, patch: Partial<Layer>, tag?: string): void;
   /** Animatable edits: keyed when the property is animated (or record is on), otherwise base values. */
   setLayerProps(id: string, values: Partial<Record<Prop, number>>, tag?: string): void;
   addLayer(layer: Layer): void;
   removeLayers(ids: string[]): void;
-  duplicateLayers(ids: string[]): void;
+  /** Copies the layers and selects the copies. inPlace leaves them right on top (for ⌥-drag); tag merges with the edits after. */
+  duplicateLayers(ids: string[], opts?: { inPlace?: boolean; tag?: string }): string[];
+  /** Adds copies of clipped layers, moved by `shift`, and selects them. They join `screen`, or keep their own when it's left out. */
+  pasteLayers(clip: LayerClip, shift: { x: number; y: number; z: number }, screen?: string | null): void;
   reorderLayer(id: string, z: number): void;
 
   toggleKey(layerId: string, prop: Prop): void;
   removeKey(layerId: string, prop: Prop, keyId: string): void;
   updateKey(layerId: string, prop: Prop, keyId: string, patch: Partial<Key>, tag?: string): void;
+  /** Patches many keys in one undo step; fn gets each key and its ref, and returns its patch (or null to leave it). */
+  updateKeys(refs: KeyRef[], fn: (k: Key | LookKey, ref: KeyRef) => KeyPatch | null, tag?: string): void;
+  /** Deletes many keys in one undo step, and the selection with them. */
+  removeKeys(refs: KeyRef[]): void;
+
+  /** Edits the always-on adjustments of each owner. */
+  setAlways(owners: LookOwner[], fn: (a: Adjust) => Adjust, tag?: string): void;
+  /** Edits the colour key at the playhead of each owner, making one (from the look there now) if there's none. */
+  setLook(owners: LookOwner[], fn: (a: Adjust) => Adjust, tag?: string): void;
+  /** Keys the look at the playhead, or removes the key that's there. */
+  toggleLookKey(owner: LookOwner): void;
+  updateLookKey(owner: LookOwner, keyId: string, patch: Partial<LookKey>, tag?: string): void;
+  removeLookKey(owner: LookOwner, keyId: string): void;
+  clearLookKeys(owner: LookOwner): void;
 
   addScreenAfter(fromId?: string | null, through?: string | null): string;
   markScreenHere(): string;
@@ -109,8 +168,9 @@ export const useStudio = create<State & Actions>((set, get) => ({
   leftTab: 'library',
   cut: null,
   present: false,
-  adjust: null,
+  colour: { open: false, tab: 'always' },
   board: { zoom: 0, x: 0, y: 0 },
+  reframe: null,
   past: [],
   future: [],
   lastTag: null,
@@ -118,7 +178,8 @@ export const useStudio = create<State & Actions>((set, get) => ({
   hydrated: false,
 
   load(project) {
-    set({ project, past: [], future: [], selection: { kind: 'none' }, time: 0, fly: null, hydrated: true });
+    project = matchTravelEases(project);
+    set({ project, past: [], future: [], selection: { kind: 'none' }, time: 0, fly: null, reframe: null, hydrated: true });
   },
 
   edit(fn, tag) {
@@ -152,7 +213,9 @@ export const useStudio = create<State & Actions>((set, get) => ({
   },
 
   select(selection) {
-    set({ selection });
+    // Reframing ends as soon as you pick something other than that screen
+    const { reframe } = get();
+    set({ selection, reframe: reframe && selection.kind === 'screen' && selection.id === reframe ? reframe : null });
   },
 
   setTime(t) {
@@ -168,6 +231,10 @@ export const useStudio = create<State & Actions>((set, get) => ({
 
   set(key, value) {
     set({ [key]: value } as Partial<State>);
+  },
+
+  setView(view) {
+    if (view !== get().view) set({ view, board: { zoom: 0, x: 0, y: 0 } });
   },
 
   updateLayer(id, patch, tag) {
@@ -194,11 +261,11 @@ export const useStudio = create<State & Actions>((set, get) => ({
               if (!list.length && record) {
                 const base = l[prop];
                 if (!(resting && resting.id === screens[0]?.id) && time > 0)
-                  list.push({ id: uid('k_'), screen: screens[0]?.id, v: base, ease: EASE_OUT });
+                  list.push({ id: uid('k_'), screen: screens[0]?.id, v: base, ease: EASE_MATCH });
               }
               const hit = keyAt(list, screens, time);
               if (hit) list[list.indexOf(hit)] = { ...hit, v };
-              else list.push(resting ? { id: uid('k_'), screen: resting.id, v, ease: EASE_OUT } : { id: uid('k_'), t: time, v, ease: EASE_OUT });
+              else list.push(resting ? { id: uid('k_'), screen: resting.id, v, ease: EASE_MATCH } : { id: uid('k_'), t: time, v, ease: EASE_MATCH });
               next.tracks[prop] = list;
             } else {
               (next as Record<Prop, number>)[prop] = v;
@@ -220,15 +287,46 @@ export const useStudio = create<State & Actions>((set, get) => ({
     set({ selection: { kind: 'none' } });
   },
 
-  duplicateLayers(ids) {
+  duplicateLayers(ids, opts) {
+    const copies: Layer[] = [];
+    const d = opts?.inPlace ? 0 : 24;
+    get().edit((p) => {
+      // In the order asked for, so callers can line copies up with their originals
+      for (const id of ids) {
+        const l = p.layers.find((x) => x.id === id);
+        if (l) copies.push({ ...shiftLayer(structuredClone(l), { x: d, y: -d, z: 0 }), id: uid('l_'), name: `${l.name} copy` });
+      }
+      return { ...p, layers: [...p.layers, ...copies] };
+    }, opts?.tag);
+    set({ selection: { kind: 'layers', ids: copies.map((c) => c.id) } });
+    return copies.map((c) => c.id);
+  },
+
+  pasteLayers(clip, shift, screen) {
     const copies: Layer[] = [];
     get().edit((p) => {
-      const add = p.layers.filter((l) => ids.includes(l.id)).map((l) => {
-        const c = { ...structuredClone(l), id: uid('l_'), name: `${l.name} copy`, x: l.x + 24, y: l.y - 24 };
+      // From another book, bring along whatever the layers show that this one doesn't have yet
+      const haveAsset = new Set(p.assets.map((a) => a.id));
+      const haveCut = new Set(p.cutouts.map((c) => c.id));
+      // Keys pinned to a screen this book doesn't have would point nowhere
+      const screens = new Set(p.screens.map((x) => x.id));
+      const here = (k: { screen?: string }) => !k.screen || screens.has(k.screen);
+      for (const l of clip.layers) {
+        const c = { ...shiftLayer(structuredClone(l), shift), id: uid('l_'), screen: screen === undefined ? l.screen : screen };
+        for (const prop of Object.keys(c.tracks) as Prop[]) {
+          const keys = c.tracks[prop]!.filter(here);
+          if (keys.length) c.tracks[prop] = keys;
+          else delete c.tracks[prop];
+        }
+        if (c.looks) c.looks = c.looks.filter(here);
         copies.push(c);
-        return c;
-      });
-      return { ...p, layers: [...p.layers, ...add] };
+      }
+      return {
+        ...p,
+        assets: [...p.assets, ...clip.assets.filter((a) => !haveAsset.has(a.id))],
+        cutouts: [...p.cutouts, ...clip.cutouts.filter((c) => !haveCut.has(c.id))],
+        layers: [...p.layers, ...copies],
+      };
     });
     set({ selection: { kind: 'layers', ids: copies.map((c) => c.id) } });
   },
@@ -251,7 +349,7 @@ export const useStudio = create<State & Actions>((set, get) => ({
     const where = locate(project.screens, time);
     const resting = 'rest' in where ? where.rest : null;
     const v = poseAt(layer, project.screens, time, false)[prop];
-    const key: Key = resting ? { id: uid('k_'), screen: resting.id, v, ease: EASE_OUT } : { id: uid('k_'), t: time, v, ease: EASE_OUT };
+    const key: Key = resting ? { id: uid('k_'), screen: resting.id, v, ease: EASE_MATCH } : { id: uid('k_'), t: time, v, ease: EASE_MATCH };
     get().edit((p) => ({
       ...p,
       layers: p.layers.map((l) => (l.id === layerId ? { ...l, tracks: { ...l.tracks, [prop]: [...keys, key] } } : l)),
@@ -259,22 +357,30 @@ export const useStudio = create<State & Actions>((set, get) => ({
   },
 
   removeKey(layerId, prop, keyId) {
-    get().edit((p) => ({
-      ...p,
-      layers: p.layers.map((l) => {
-        if (l.id !== layerId) return l;
-        const keys = (l.tracks[prop] ?? []).filter((k) => k.id !== keyId);
-        const tracks = { ...l.tracks, [prop]: keys };
-        // The last key going away leaves the property at the value it had
-        const next = { ...l, tracks };
-        if (!keys.length) {
-          delete tracks[prop];
-          const gone = l.tracks[prop]?.find((k) => k.id === keyId);
-          if (gone) (next as Record<Prop, number>)[prop] = gone.v;
-        }
-        return next;
-      }),
-    }));
+    get().edit((p) => dropKey(p, layerId, prop, keyId));
+  },
+  updateKeys(refs, fn, tag) {
+    get().edit((p) => {
+      let out = p;
+      for (const ref of refs) {
+        const patch = (k: Key | LookKey) => {
+          if (k.id !== ref.key) return k;
+          const d = fn(k, ref);
+          return d ? { ...k, ...d } : k;
+        };
+        if (ref.prop) {
+          const prop = ref.prop;
+          out = { ...out, layers: out.layers.map((l) => (l.id !== ref.owner ? l : { ...l, tracks: { ...l.tracks, [prop]: (l.tracks[prop] ?? []).map((k) => patch(k) as Key) } })) };
+        } else out = withLooks(out, ref.owner, (keys) => keys.map((k) => patch(k) as LookKey));
+      }
+      return out;
+    }, tag);
+  },
+  removeKeys(refs) {
+    get().edit((p) => refs.reduce((out, r) => (r.prop && r.owner ? dropKey(out, r.owner, r.prop, r.key) : withLooks(out, r.owner, (keys) => keys.filter((k) => k.id !== r.key))), p));
+    // Back to the layers the keys belonged to (or the book)
+    const owners = [...new Set(refs.flatMap((r) => (r.owner ? [r.owner] : [])))];
+    set({ selection: owners.length ? { kind: 'layers', ids: owners } : { kind: 'none' } });
   },
 
   updateKey(layerId, prop, keyId, patch, tag) {
@@ -287,6 +393,50 @@ export const useStudio = create<State & Actions>((set, get) => ({
       }),
       tag,
     );
+  },
+
+  setAlways(owners, fn, tag) {
+    get().edit((p) => owners.reduce((q, o) => withAlways(q, o, (a) => tidyAdjust(fn(a ?? {}))), p), tag);
+  },
+
+  setLook(owners, fn, tag) {
+    const { time } = get();
+    get().edit(
+      (p) =>
+        owners.reduce(
+          (q, o) =>
+            withLooks(q, o, (keys) => {
+              const hit = keyAt(keys, q.screens, time);
+              if (hit) return keys.map((k) => (k === hit ? { ...k, v: tidyAdjust(fn(k.v)) ?? {} } : k));
+              return [...keys, newLookKey(q.screens, time, tidyAdjust(fn(keyedLook(keys, q.screens, time))) ?? {})];
+            }),
+          p,
+        ),
+      tag,
+    );
+  },
+
+  toggleLookKey(owner) {
+    const { time, project } = get();
+    const keys = looksOf(project, owner) ?? [];
+    const hit = keyAt(keys, project.screens, time);
+    if (hit) get().removeLookKey(owner, hit.id);
+    // Key exactly what you're seeing, so adding a key never changes the picture
+    else get().edit((p) => withLooks(p, owner, (ks) => [...ks, newLookKey(p.screens, time, keyedLook(ks, p.screens, time))]));
+  },
+
+  updateLookKey(owner, keyId, patch, tag) {
+    get().edit((p) => withLooks(p, owner, (keys) => keys.map((k) => (k.id === keyId ? { ...k, ...patch } : k))), tag);
+  },
+
+  removeLookKey(owner, keyId) {
+    const { selection } = get();
+    get().edit((p) => withLooks(p, owner, (keys) => keys.filter((k) => k.id !== keyId)));
+    if (selection.kind === 'look' && selection.key === keyId) set({ selection: owner ? { kind: 'layers', ids: [owner] } : { kind: 'none' } });
+  },
+
+  clearLookKeys(owner) {
+    get().edit((p) => withLooks(p, owner, () => []));
   },
 
   addScreenAfter(fromId, through) {
@@ -332,15 +482,22 @@ export const useStudio = create<State & Actions>((set, get) => ({
     const { time, project, fly } = get();
     const camera = fly ?? cameraAt(project, time);
     const where = locate(sortScreens(project.screens), time);
-    // Marking while resting on a screen re-captures that screen instead
-    if ('rest' in where && where.rest && Math.abs(time - where.rest.t) < 0.05 && !fly) return where.rest.id;
-    if ('rest' in where && where.rest && fly) {
-      get().updateScreen(where.rest.id, { camera });
+    const rest = 'rest' in where ? where.rest : null;
+    // Marking while resting on a screen's arrival is just that screen
+    if (rest && !fly && Math.abs(time - rest.t) < 0.05) return rest.id;
+    // Exploring from a screen only re-captures it while that screen is unlocked for reframing
+    if (rest && fly && get().reframe === rest.id) {
+      get().updateScreen(rest.id, { camera }, `reframe-${rest.id}`);
       set({ fly: null });
-      return where.rest.id;
+      return rest.id;
     }
-    const screen = newScreen({ name: `Screen ${project.screens.length + 1}`, t: time, camera, hold: 1 });
-    get().edit((p) => ({ ...p, screens: sortScreens([...p.screens.map((s) => (s.t >= time ? { ...s, t: s.t + screen.hold } : s)), screen]) }));
+    // Otherwise the new screen goes in after the one you flew from, never over it
+    const after = rest && fly;
+    const at = after ? rest.t + rest.hold + 1.6 : time;
+    const screen = newScreen({ name: `Screen ${project.screens.length + 1}`, t: at, camera, hold: 1 });
+    const shift = after ? screen.hold + 1.6 : screen.hold;
+    get().edit((p) => ({ ...p, screens: sortScreens([...p.screens.map((s) => (s.t >= at ? { ...s, t: s.t + shift } : s)), screen]) }));
+    set({ time: at });
     set({ fly: null, selection: { kind: 'screen', id: screen.id } });
     return screen.id;
   },
@@ -358,8 +515,10 @@ export const useStudio = create<State & Actions>((set, get) => ({
       layers: p.layers.map((l) => {
         const tracks = { ...l.tracks };
         for (const prop of Object.keys(tracks) as Prop[]) tracks[prop] = tracks[prop]!.filter((k) => k.screen !== id);
-        return { ...l, screen: l.screen === id ? null : l.screen, tracks };
+        const looks = l.looks?.filter((k) => k.screen !== id);
+        return { ...l, screen: l.screen === id ? null : l.screen, tracks, looks: looks?.length ? looks : undefined };
       }),
+      gradeKeys: p.gradeKeys?.filter((k) => k.screen !== id),
     }));
     set({ selection: { kind: 'none' } });
   },
@@ -395,6 +554,76 @@ export const useStudio = create<State & Actions>((set, get) => ({
   },
 }));
 
-export const selectedLayerIds = (s: Selection) => (s.kind === 'layers' ? s.ids : s.kind === 'key' ? [s.layer] : []);
+export const selectedLayerIds = (s: Selection): string[] =>
+  s.kind === 'layers'
+    ? s.ids
+    : s.kind === 'key'
+      ? [s.layer]
+      : s.kind === 'look' && s.owner
+        ? [s.owner]
+        : s.kind === 'keys'
+          ? [...new Set(s.keys.flatMap((k) => (k.owner ? [k.owner] : [])))]
+          : [];
+
+/** The keys a selection holds: one, several, or none. */
+export const selectedKeyRefs = (s: Selection): KeyRef[] =>
+  s.kind === 'key' ? [{ owner: s.layer, prop: s.prop, key: s.key }] : s.kind === 'look' ? [{ owner: s.owner, prop: null, key: s.key }] : s.kind === 'keys' ? s.keys : [];
+
+/** A selection of these keys: the single-key kinds for one, 'keys' for more. */
+export function selectKeys(refs: KeyRef[]): Selection {
+  if (!refs.length) return { kind: 'none' };
+  if (refs.length > 1) return { kind: 'keys', keys: refs };
+  const [r] = refs;
+  return r.prop && r.owner ? { kind: 'key', layer: r.owner, prop: r.prop, key: r.key } : { kind: 'look', owner: r.owner, key: r.key };
+}
+
+/** Removes a layer key; the last key going away leaves the property at the value it had. */
+function dropKey(p: Project, layerId: string, prop: Prop, keyId: string): Project {
+  return {
+    ...p,
+    layers: p.layers.map((l) => {
+      if (l.id !== layerId) return l;
+      const keys = (l.tracks[prop] ?? []).filter((k) => k.id !== keyId);
+      const tracks = { ...l.tracks, [prop]: keys };
+      const next = { ...l, tracks };
+      if (!keys.length) {
+        delete tracks[prop];
+        const gone = l.tracks[prop]?.find((k) => k.id === keyId);
+        if (gone) (next as Record<Prop, number>)[prop] = gone.v;
+      }
+      return next;
+    }),
+  };
+}
+
+/* ------------------------------------------------------------ colour keys -- */
+
+/** An owner's colour keys: a layer's, or the book's grade keys when owner is null. */
+export function looksOf(p: Project, owner: LookOwner): LookKey[] | undefined {
+  return owner ? p.layers.find((l) => l.id === owner)?.looks : p.gradeKeys;
+}
+
+/** An owner's always-on adjustments. */
+export function alwaysOf(p: Project, owner: LookOwner): Adjust | undefined {
+  return owner ? p.layers.find((l) => l.id === owner)?.adjust : p.grade;
+}
+
+function withLooks(p: Project, owner: LookOwner, fn: (keys: LookKey[]) => LookKey[]): Project {
+  const tidy = (keys: LookKey[]) => (keys.length ? keys : undefined);
+  if (!owner) return { ...p, gradeKeys: tidy(fn(p.gradeKeys ?? [])) };
+  return { ...p, layers: p.layers.map((l) => (l.id === owner ? { ...l, looks: tidy(fn(l.looks ?? [])) } : l)) };
+}
+
+function withAlways(p: Project, owner: LookOwner, fn: (a: Adjust | undefined) => Adjust | undefined): Project {
+  if (!owner) return { ...p, grade: fn(p.grade) };
+  return { ...p, layers: p.layers.map((l) => (l.id === owner ? { ...l, adjust: fn(l.adjust) } : l)) };
+}
+
+/** A key at the playhead: held on the screen it rests on, or pinned to the moment mid-travel. */
+function newLookKey(screens: Screen[], time: number, v: Adjust): LookKey {
+  const where = locate(screens, time);
+  const resting = 'rest' in where ? where.rest : null;
+  return resting ? { id: uid('c_'), screen: resting.id, v, ease: EASE_MATCH } : { id: uid('c_'), t: time, v, ease: EASE_MATCH };
+}
 
 export { cloneProject, newLayer };

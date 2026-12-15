@@ -1,4 +1,4 @@
-import type { CameraPose, Easing, EaseId, Key, Layer, Project, Prop, Screen } from './model';
+import { ADJUSTMENTS, clampAdjust, EASE_TRAVEL, type Adjust, type AdjustId, type CameraPose, type Easing, type EaseId, type Key, type Layer, type LookKey, type Project, type Prop, type Screen } from './model';
 
 /* ----------------------------------------------------------------- easing -- */
 
@@ -13,6 +13,8 @@ export const EASES: { id: EaseId; label: string; bezier?: [number, number, numbe
   { id: 'out-expo', label: 'Out expo', bezier: [0.19, 1, 0.22, 1] },
   { id: 'out-cubic', label: 'Out cubic', bezier: [0.215, 0.61, 0.355, 1] },
   { id: 'out-quad', label: 'Out quad', bezier: [0.25, 0.46, 0.45, 0.94] },
+  /** Overshoots the target a little (about 9%), then settles back smoothly. A curve like any other, so its handles can be dragged. */
+  { id: 'bounce', label: 'Bounce', bezier: [0.34, 1.52, 0.64, 1] },
   { id: 'ease', label: 'Ease', bezier: [0.25, 0.1, 0.25, 1] },
   { id: 'linear', label: 'Linear', bezier: [0, 0, 1, 1] },
   { id: 'hold', label: 'Hold (step)' },
@@ -61,8 +63,10 @@ function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
   return f;
 }
 
-export function ease(e: Easing, t: number) {
+export function ease(e: Easing, t: number): number {
   if (e.id === 'hold') return t < 1 ? 0 : 1;
+  // Unresolved "match the travel" (no screens to hand): the travel's own default
+  if (e.id === 'travel') return ease(EASE_TRAVEL, t);
   const b = bezierOf(e);
   if (!b) return t;
   return cubicBezier(b[0], b[1], b[2], b[3])(Math.min(1, Math.max(0, t)));
@@ -121,7 +125,10 @@ function segmentPose(screens: Screen[], seg: Segment, u: number, focal: number):
   // The plane you land facing on the next screen
   const target = b.z - focal;
   const d0 = a.z - target, d1 = focal;
-  if (travel.mode === 'zoom' && d0 > 1 && Math.abs(d0 - d1) > 1) {
+  if (travel.mode === 'turn') {
+    // The scenery moves, not the camera: a straight ease, so equal framings stay perfectly still
+    pos = { x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), z: lerp(a.z, b.z, e) };
+  } else if (travel.mode === 'zoom' && d0 > 1 && Math.abs(d0 - d1) > 1) {
     const dist = Math.pow(d0, 1 - e) * Math.pow(d1, e);
     const p = (d0 - dist) / (d0 - d1);
     const c = catmull(p0, p1, p2, p3, p);
@@ -157,25 +164,61 @@ export function samplePath(project: Pick<Project, 'screens' | 'focal'>, step = 1
 
 export type Pose = Pick<Layer, Prop>;
 
-type Point = { t: number; v: number; ease: Easing };
+type Point = { t: number; v: number; ease: Easing; id?: string };
+
+/** Anything placed on the timeline the way keys are: at a time, or held across a screen's rest. */
+type Timed = { id: string; t?: number; screen?: string; ease: Easing };
+
+/**
+ * The easing of the screen travel a stretch of the timeline plays during:
+ * the travel its middle falls in, or else the nearest one.
+ */
+export function travelEaseAt(screens: Screen[], a: number, b: number): Easing {
+  const m = (a + b) / 2;
+  let best = EASE_TRAVEL, gap = Infinity;
+  for (let i = 1; i < screens.length; i++) {
+    const lo = screens[i - 1].t + screens[i - 1].hold, hi = screens[i].t;
+    const d = m < lo ? lo - m : m > hi ? m - hi : 0;
+    if (d < gap) {
+      gap = d;
+      best = screens[i].travel.ease;
+    }
+  }
+  return best;
+}
 
 /** A track's keys as plain timed points; a screen key holds across its rest. */
-export function keyPoints(keys: Key[], screens: Screen[]): Point[] {
+export function keyPoints<K extends Timed>(keys: K[], screens: Screen[], value: (k: K) => number = (k) => (k as unknown as Key).v): Point[] {
   const pts: Point[] = [];
   for (const k of keys) {
+    const v = value(k);
     if (k.screen) {
       const s = screens.find((x) => x.id === k.screen);
       if (!s) continue;
-      pts.push({ t: s.t, v: k.v, ease: k.ease });
-      if (s.hold > 0) pts.push({ t: s.t + s.hold, v: k.v, ease: { id: 'linear' } });
+      pts.push({ t: s.t, v, ease: k.ease, id: k.id });
+      if (s.hold > 0) pts.push({ t: s.t + s.hold, v, ease: { id: 'linear' } });
     } else if (k.t != null) {
-      pts.push({ t: k.t, v: k.v, ease: k.ease });
+      pts.push({ t: k.t, v, ease: k.ease, id: k.id });
     }
   }
-  return pts.sort((a, b) => a.t - b.t);
+  pts.sort((a, b) => a.t - b.t);
+  // A key that matches the travel takes the curve of the travel it plays during
+  for (let i = 0; i < pts.length; i++) {
+    if (pts[i].ease.id !== 'travel') continue;
+    const from = i > 0 ? pts[i - 1].t : pts[i].t;
+    pts[i] = { ...pts[i], ease: travelEaseAt(screens, from, pts[i].t) };
+  }
+  return pts;
 }
 
-export function keyTime(k: Key, screens: Screen[]) {
+/** The curve a key actually eases in with: its own, or the travel's when it matches it. */
+export function keyEase<K extends Timed>(keys: K[], screens: Screen[], id: string): Easing {
+  const k = keys.find((x) => x.id === id);
+  if (!k || k.ease.id !== 'travel') return k?.ease ?? EASE_TRAVEL;
+  return keyPoints(keys, screens, () => 0).find((p) => p.id === id)?.ease ?? EASE_TRAVEL;
+}
+
+export function keyTime(k: Pick<Timed, 't' | 'screen'>, screens: Screen[]) {
   if (k.screen) return screens.find((s) => s.id === k.screen)?.t ?? 0;
   return k.t ?? 0;
 }
@@ -236,8 +279,47 @@ export function poseAt(layer: Layer, screens: Screen[], t: number, idle = true):
   return pose;
 }
 
+/**
+ * A pose as it's shown: the layer's own pose, swung by every turn it takes
+ * part in. Before a turn its incoming layers wait swung back; after it, its
+ * outgoing ones stay swung away. Kept out of poseAt so editing values never
+ * bake a swing into keys.
+ */
+export function turnPose(project: Pick<Project, 'screens' | 'focal' | 'frame'>, layer: Layer, pose: Pose, t: number): Pose {
+  const screens = project.screens;
+  let out = pose;
+  for (let i = 1; i < screens.length; i++) {
+    const to = screens[i];
+    const turn = to.travel.mode === 'turn' ? to.travel.turn : undefined;
+    if (!turn) continue;
+    const leaving = turn.out.includes(layer.id);
+    if (!leaving && !turn.in.includes(layer.id)) continue;
+    const from = screens[i - 1];
+    const start = from.t + from.hold;
+    const u = clamp((t - start) / Math.max(1e-4, to.t - start), 0, 1);
+    const e = ease(to.travel.ease, u);
+    // Clockwise on screen is negative roll (y is up)
+    const deg = leaving ? -turn.swing * e : turn.swing * (1 - e);
+    if (!deg) continue;
+    const cam = from.camera;
+    const d = cam.z - out.z;
+    if (d <= 0) continue;
+    // The pivot on the screen, then where it lands at this layer's depth
+    const ox = (turn.pivot.x - 0.5) * project.frame.w;
+    const oy = (0.5 - turn.pivot.y) * project.frame.h;
+    const r = (cam.roll * Math.PI) / 180;
+    const k = d / project.focal;
+    const px = cam.x + (ox * Math.cos(r) - oy * Math.sin(r)) * k;
+    const py = cam.y + (ox * Math.sin(r) + oy * Math.cos(r)) * k;
+    const a = (deg * Math.PI) / 180;
+    const dx = out.x - px, dy = out.y - py;
+    out = { ...out, x: px + dx * Math.cos(a) - dy * Math.sin(a), y: py + dx * Math.sin(a) + dy * Math.cos(a), rotation: out.rotation + deg };
+  }
+  return out;
+}
+
 /** The key on a track at this exact moment (time key within a frame, or the screen being rested on). */
-export function keyAt(keys: Key[] | undefined, screens: Screen[], t: number): Key | null {
+export function keyAt<K extends Pick<Timed, 't' | 'screen'>>(keys: K[] | undefined, screens: Screen[], t: number): K | null {
   if (!keys?.length) return null;
   const where = locate(screens, t);
   for (const k of keys) {
@@ -245,6 +327,34 @@ export function keyAt(keys: Key[] | undefined, screens: Screen[], t: number): Ke
     if (k.t != null && Math.abs(k.t - t) < 1 / 60) return k;
   }
   return null;
+}
+
+/* ------------------------------------------------------------------ looks -- */
+
+/** What a layer's (or the book's) colour keys give at time t, before anything always-on is added. */
+export function keyedLook(keys: LookKey[] | undefined, screens: Screen[], t: number): Adjust {
+  const out: Adjust = {};
+  if (!keys?.length) return out;
+  for (const { id } of ADJUSTMENTS) {
+    if (!keys.some((k) => k.v[id])) continue;
+    const v = sampleTrack(keyPoints(keys, screens, (k) => k.v[id] ?? 0), t, 0);
+    if (v) out[id] = Math.round(v * 100) / 100;
+  }
+  return out;
+}
+
+/** Keyed look plus the always-on adjustments on top, kept inside each slider's range. Undefined when untouched. */
+export function lookAt(keys: LookKey[] | undefined, always: Adjust | undefined, screens: Screen[], t: number): Adjust | undefined {
+  if (!keys?.length && !always) return undefined;
+  const sum: Adjust = keyedLook(keys, screens, t);
+  if (always) for (const [k, v] of Object.entries(always) as [AdjustId, number][]) sum[k] = (sum[k] ?? 0) + v;
+  return clampAdjust(sum);
+}
+
+/** The colour keys either side of the playhead, for stepping between them. */
+export function lookNeighbours(keys: LookKey[] | undefined, screens: Screen[], t: number) {
+  const times = [...new Set((keys ?? []).map((k) => keyTime(k, screens)))].sort((a, b) => a - b);
+  return { prev: [...times].reverse().find((x) => x < t - 1e-3) ?? null, next: times.find((x) => x > t + 1e-3) ?? null };
 }
 
 export function fmtTime(t: number) {

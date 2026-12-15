@@ -56,7 +56,10 @@ export type EaseId =
   | 'in-out-quart'
   | 'in-out-quint'
   | 'in-out-expo'
+  | 'bounce'
   | 'hold'
+  /** A key's default: whatever the screen travel it plays during uses */
+  | 'travel'
   | 'custom';
 
 export type Easing = { id: EaseId; /** cubic-bezier control points when id = custom */ bezier?: [number, number, number, number] };
@@ -97,12 +100,16 @@ export type Layer = {
   /** Die-cut paper margin around the piece, px of the source image */
   border: number;
   borderColor: string;
+  /** Soft edge: how far the piece fades out inward from its edge, px of the source image. Unset means a crisp cut. */
+  feather?: number;
   /** Drop shadow onto whatever is behind, 0–1 */
   shadow: number;
   /** How far the shadow blurs, 0 (hard cut paper) – 1 (very soft). Unset means the soft default. */
   softness?: number;
-  /** Colour adjustments, in slider units (see ADJUSTMENTS) */
+  /** Colour adjustments that always apply, added on top of whatever its colour keys give (slider units, see ADJUSTMENTS) */
   adjust?: Adjust;
+  /** Colour keys: whole looks at moments on the timeline, eased between like any other key */
+  looks?: LookKey[];
   /** Loop it keeps up all the time */
   idle: { type: Idle; amount: number; period: number };
   /** Keyframes per property. A property with keys is driven by them. */
@@ -111,16 +118,40 @@ export type Layer = {
 
 export type CameraPose = { x: number; y: number; z: number; roll: number };
 
+/**
+ * A turn swaps scenery like a theatre's sun-and-moon wheel: while the camera
+ * holds its framing, the layers in `out` swing clockwise away about a point on
+ * the screen and the layers in `in` swing clockwise up into place behind them.
+ * Each layer turns about the spot that point covers at its own depth, so the
+ * whole wheel reads as one flat turn on the screen, parallax and all.
+ */
+export type Turn = {
+  /** Layers that swing away */
+  out: string[];
+  /** Layers that swing in, starting `swing` degrees back */
+  in: string[];
+  /** How far each one turns, degrees. 180 takes a frame-sized sky right round below the pivot. */
+  swing: number;
+  /** The point it all turns about, as a fraction of the frame from its top left */
+  pivot: { x: number; y: number };
+};
+
+export const newTurn = (): Turn => ({ out: [], in: [], swing: 180, pivot: { x: 0.5, y: 0.92 } });
+
 /** How the camera gets *to* a screen from the one before it */
 export type Travel = {
   ease: Easing;
   /**
    * zoom: distance to the destination closes geometrically, so pushing into a
    * scene reads as a steady dive (infinite-zoom feel). glide: plain spline.
+   * turn: the camera keeps (or eases straight to) its framing while `turn`
+   * swings scenery out and in.
    */
-  mode: 'zoom' | 'glide';
+  mode: 'zoom' | 'glide' | 'turn';
   /** Extra roll added along the way, degrees */
   twist: number;
+  /** What swings, when mode is turn */
+  turn?: Turn;
 };
 
 export type Screen = {
@@ -152,12 +183,16 @@ export type Project = {
   background: string;
   /** Far layers fade toward the background colour, 0–1 */
   haze: number;
-  /** A colour grade over the whole book, applied after each layer's own adjustments */
+  /** A colour grade over the whole book, applied after each layer's own adjustments. Always on, added on top of gradeKeys. */
   grade?: Adjust;
+  /** The book's grade over time */
+  gradeKeys?: LookKey[];
   assets: Asset[];
   cutouts: Cutout[];
   layers: Layer[];
   screens: Screen[];
+  /** Set once the book's old default key eases were switched to match the travel */
+  matchTravel?: true;
   createdAt: number;
   updatedAt: number;
 };
@@ -176,12 +211,57 @@ export const ADJUSTMENTS = [
 ] as const;
 export type AdjustId = (typeof ADJUSTMENTS)[number]['id'];
 export type Adjust = Partial<Record<AdjustId, number>>;
+
+/**
+ * A colour key: a whole look (every adjustment at once) at one moment. Like a
+ * Key it either sits at a time or is held across a screen's rest. A value it
+ * leaves out is 0.
+ */
+export type LookKey = { id: string; t?: number; screen?: string; v: Adjust; ease: Easing };
+
+/** Drops untouched (0) values; undefined when nothing is left. */
+export function tidyAdjust(a: Adjust): Adjust | undefined {
+  const out: Adjust = {};
+  for (const [k, v] of Object.entries(a)) if (v) out[k as AdjustId] = v;
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Keeps every value inside its slider's range. */
+export function clampAdjust(a: Adjust): Adjust {
+  const out: Adjust = {};
+  for (const { id, min, max } of ADJUSTMENTS) {
+    const v = a[id];
+    if (v) out[id] = Math.min(max, Math.max(min, v));
+  }
+  return out;
+}
 export const SOFTNESS = 0.6;
 
 export const uid = (p = '') => `${p}${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`;
 
-export const EASE_OUT: Easing = { id: 'out-quart' };
 export const EASE_TRAVEL: Easing = { id: 'in-out-cubic' };
+/** Keys (layer and colour) ease like the camera does until you pick a curve, so they move in step with the travel */
+export const EASE_MATCH: Easing = { id: 'travel' };
+
+/**
+ * Books made before keys matched the travel stored the old fixed defaults
+ * (out-quart and in-out-cubic) on every key. Switches those to match, once.
+ */
+export function matchTravelEases(p: Project): Project {
+  if (p.matchTravel) return p;
+  const swap = <K extends { ease: Easing }>(keys: K[] | undefined, old: EaseId[]) =>
+    keys?.map((k) => (old.includes(k.ease.id) ? { ...k, ease: EASE_MATCH } : k));
+  return {
+    ...p,
+    matchTravel: true,
+    gradeKeys: swap(p.gradeKeys, ['in-out-cubic']),
+    layers: p.layers.map((l) => {
+      const tracks = { ...l.tracks };
+      for (const prop of Object.keys(tracks) as Prop[]) tracks[prop] = swap(tracks[prop], ['out-quart', 'in-out-cubic']);
+      return { ...l, tracks, looks: swap(l.looks, ['in-out-cubic']) };
+    }),
+  };
+}
 
 export function newScreen(partial: Partial<Screen> = {}): Screen {
   return {
@@ -233,6 +313,7 @@ export function newProject(name = 'Untitled book'): Project {
     cutouts: [],
     layers: [],
     screens: [newScreen({ name: 'Cover', t: 0, hold: 1.5 })],
+    matchTravel: true,
     createdAt: now,
     updatedAt: now,
   };

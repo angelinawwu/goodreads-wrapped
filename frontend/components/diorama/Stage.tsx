@@ -43,6 +43,19 @@ export const eyeOf = () => {
   return st.fly ?? cameraAt(st.project, st.time);
 };
 
+/** M / "Screen here": adds a screen, and says plainly when it reframed one instead. */
+export function markHere() {
+  const st = useStudio.getState();
+  const before = new Set(st.project.screens.map((x) => x.id));
+  const cams = new Map(st.project.screens.map((x) => [x.id, x.camera]));
+  const id = st.markScreenHere();
+  const sc = useStudio.getState().project.screens.find((x) => x.id === id);
+  if (!sc) return;
+  if (!before.has(id)) toast.success(`Added ${sc.name} here`);
+  else if (cams.get(id) !== sc.camera) toast.success(`Reframed ${sc.name}`, { action: { label: 'Undo', onClick: () => useStudio.getState().undo() } });
+  else toast(`Already on ${sc.name}`);
+}
+
 export default function Stage() {
   const view = useStudio((st) => st.view);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -72,7 +85,7 @@ export default function Stage() {
       if (!dragging || !target.id) return;
       const { x, y, z } = obj.position;
       if (target.kind === 'layer') st.setLayerProps(target.id, { x, y, z }, `gizmo-${target.id}`);
-      else if (target.kind === 'screen') {
+      else if (target.kind === 'screen' && st.reframe === target.id) {
         const sc = st.project.screens.find((q) => q.id === target.id);
         if (sc) st.updateScreen(sc.id, { camera: { ...sc.camera, x, y, z } }, `gizmo-${sc.id}`);
       }
@@ -121,13 +134,14 @@ export default function Stage() {
         world.render('screen', sr, H, { showHelpers: false, eye, gizmoOn: false });
       }
       if (or && or.w > 0 && orbitRef.current) {
-        world.attachOrbit(orbitRef.current, onGizmo);
+        // A remounted 3D pane gets fresh controls; a drag the old ones were in the middle of is over
+        if (world.attachOrbit(orbitRef.current, onGizmo)) gizmoDrag.current = false;
         world.aimOrbit(st.project);
         if (!gizmoDrag.current) {
           const target =
             st.selection.kind === 'layers' && st.selection.ids.length === 1
               ? ({ kind: 'layer', id: st.selection.ids[0] } as const)
-              : st.selection.kind === 'screen'
+              : st.selection.kind === 'screen' && st.reframe === st.selection.id
                 ? ({ kind: 'screen', id: st.selection.id } as const)
                 : null;
           world.attachGizmo(target, st.time);
@@ -256,7 +270,7 @@ export async function addUpload(file: File, at?: { x: number; y: number }) {
 
 type Drag =
   | { kind: 'pan'; x: number; y: number; board: Board }
-  | { kind: 'move'; x: number; y: number; starts: { id: string; x: number; y: number; d: number }[]; moved: boolean }
+  | { kind: 'move'; x: number; y: number; starts: { id: string; x: number; y: number; d: number }[]; moved: boolean; tag: string }
   | { kind: 'scale'; id: string; cx: number; cy: number; r0: number; scale: number }
   | { kind: 'rotate'; id: string; cx: number; cy: number; a0: number; rot: number }
   | { kind: 'fly'; x: number; y: number; cam: CameraPose }
@@ -298,7 +312,8 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
     };
   }, []);
 
-  // Wheel: pan the board, pinch/⌘ to zoom it, ⌥ pushes the selection deeper, ⇧ scrubs time, and when exploring it flies
+  // Wheel: pinch/⌘ zooms the board, ⌥ pushes the selection deeper, ⇧ scrubs time, and when exploring it flies.
+  // A plain scroll does nothing: a stray trackpad swipe shouldn't shift the frame. Pan with Space-drag.
   useEffect(() => {
     const node = paneRef.current;
     if (!node) return;
@@ -336,7 +351,6 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
         st.setTime(st.time + (e.deltaY || e.deltaX) * 0.004);
         return;
       }
-      useStudio.setState({ board: { ...b, x: b.x - e.deltaX, y: b.y - e.deltaY } });
     };
     node.addEventListener('wheel', onWheel, { passive: false });
     return () => node.removeEventListener('wheel', onWheel);
@@ -365,8 +379,9 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
     const cur = selectedLayerIds(st.selection);
     let ids: string[];
     if (!hit) {
+      // Empty space only deselects; double-click refits the frame. Moving the board takes Space-drag
       st.select({ kind: 'none' });
-      drag.current = { kind: 'pan', x: e.clientX, y: e.clientY, board };
+      if (e.detail >= 2) useStudio.setState({ board: { zoom: 0, x: 0, y: 0 } });
       return;
     }
     if (e.shiftKey) ids = cur.includes(hit) ? cur.filter((x) => x !== hit) : [...cur, hit];
@@ -385,6 +400,8 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
       x: e.clientX,
       y: e.clientY,
       moved: false,
+      // One drag is one undo step, ⌥-drag's copy included, and never merges with the drag before it
+      tag: `move-${uid()}`,
       starts: ids.flatMap((id) => {
         const l = st.project.layers.find((x) => x.id === id);
         if (!l) return [];
@@ -408,6 +425,15 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
     } else if (d.kind === 'move') {
       let dx = e.clientX - d.x, dy = e.clientY - d.y;
       if (!d.moved && Math.hypot(dx, dy) < 3) return;
+      if (!d.moved && e.altKey) {
+        // ⌥-drag drags out copies and leaves the originals where they were
+        const unlocked = d.starts.filter((s0) => !st.project.layers.find((l) => l.id === s0.id)?.locked);
+        const copies = st.duplicateLayers(
+          unlocked.map((s0) => s0.id),
+          { inPlace: true, tag: d.tag },
+        );
+        d.starts = unlocked.map((s0, i) => ({ ...s0, id: copies[i] }));
+      }
       d.moved = true;
       if (e.shiftKey) {
         if (Math.abs(dx) > Math.abs(dy)) dy = 0;
@@ -415,7 +441,7 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
       }
       for (const s0 of d.starts) {
         const v = rot((dx / board.zoom) * (s0.d / F), (dy / board.zoom) * (s0.d / F));
-        st.setLayerProps(s0.id, { x: s0.x + v.x, y: s0.y - v.y }, 'move');
+        st.setLayerProps(s0.id, { x: s0.x + v.x, y: s0.y - v.y }, d.tag);
       }
     } else if (d.kind === 'scale') {
       const r = paneRef.current!.getBoundingClientRect();
@@ -469,6 +495,7 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
 
   // Next screen's frame, as seen from here: the doorway you'll dive into
   let portal: { pts: { x: number; y: number }[]; c: { x: number; y: number }; d: number } | null = null;
+  const aiming = !!next && st.reframe === next.id;
   if (world && next && !st.fly && rect.w) {
     const nc = next.camera;
     const z = nc.z - F;
@@ -481,6 +508,9 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
   }
 
   const empty = project.layers.length === 0;
+  // Exploring from a screen that's unlocked for reframing: M re-captures it rather than adding one
+  const flownFrom = st.fly ? locate(project.screens, st.time) : null;
+  const reframing = flownFrom && 'rest' in flownFrom && flownFrom.rest?.id === st.reframe ? flownFrom.rest : null;
 
   return (
     <div className={s.paneInner} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} data-fly={!!st.fly}>
@@ -493,8 +523,9 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
       <svg className={s.overlay} width={rect.w} height={rect.h}>
         {portal && (
           <g className={s.portal}>
-            {/* The outline only shows; aiming the next screen takes its label, so panning across it can't reframe it */}
+            {/* The outline only shows. Aiming takes its label and corner, and only while that screen is unlocked in the inspector */}
             <polygon points={portal.pts.map((p) => `${p.x},${p.y}`).join(' ')} />
+            {aiming && (
             <rect
               x={portal.pts[2].x - 5}
               y={portal.pts[2].y - 5}
@@ -508,10 +539,12 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
                 drag.current = { kind: 'portal-zoom', id: next!.id, cx: p.c.x, cy: p.c.y, r0: Math.hypot(p.pts[2].x - p.c.x, p.pts[2].y - p.c.y), cam: next!.camera, d: p.d };
               }}
             />
+            )}
             <text
               x={portal.pts[0].x + 6}
               y={portal.pts[0].y - 7}
               className={s.portalLabel}
+              data-aiming={aiming}
               onPointerDown={(e) => {
                 e.stopPropagation();
                 (e.currentTarget as Element).setPointerCapture(e.pointerId);
@@ -519,10 +552,10 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
                   useStudio.getState().goToScreen(next!.id);
                   return;
                 }
-                drag.current = { kind: 'portal', id: next!.id, x: e.clientX, y: e.clientY, cam: next!.camera, d: portal!.d };
+                if (aiming) drag.current = { kind: 'portal', id: next!.id, x: e.clientX, y: e.clientY, cam: next!.camera, d: portal!.d };
               }}
             >
-              Next · {next!.name} — drag this label to aim, corner to set depth, double-click to go
+              Next · {next!.name} — {aiming ? 'drag this label to aim, corner to set depth, double-click to go' : 'double-click to go'}
             </text>
           </g>
         )}
@@ -561,7 +594,7 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
       )}
       {st.fly && (
         <div className={s.flyBanner}>
-          Exploring freely: drag to drift, scroll to fly in and out. <kbd>M</kbd> makes this a screen · <kbd>Esc</kbd> back to the timeline
+          Exploring freely: drag to drift, scroll to fly in and out. <kbd>M</kbd> {reframing ? `reframes ${reframing.name}` : 'makes this a new screen'} · <kbd>Esc</kbd> back to the timeline
         </div>
       )}
       <StageBar />
@@ -584,7 +617,7 @@ function StageBar() {
       <button className={s.barBtn} data-on={!!fly} onClick={() => useStudio.setState({ fly: fly ? null : eyeOf(), playing: false })} title="Explore: fly anywhere (F)">
         <Compass size={14} /> Explore
       </button>
-      <button className={s.barBtn} onClick={() => st.markScreenHere()} title="Make this view a screen (M)">
+      <button className={s.barBtn} onClick={markHere} title="Make this view a screen (M)">
         <Plus size={14} /> Screen here
       </button>
       <button
@@ -606,7 +639,7 @@ function OrbitHud() {
     <div className={s.orbitHud}>
       <span>3D</span>
       <span className={s.faint}>
-        {'rest' in where && where.rest ? `on ${where.rest.name}` : 'in flight'} · drag to orbit · right-drag to pan · scroll to zoom · click a layer or a camera, then drag its arrows
+        {'rest' in where && where.rest ? `on ${where.rest.name}` : 'in flight'} · drag to orbit · right-drag to pan · scroll to zoom · click a layer, then drag its arrows · a screen’s camera only moves after Reframe in the inspector
       </span>
     </div>
   );

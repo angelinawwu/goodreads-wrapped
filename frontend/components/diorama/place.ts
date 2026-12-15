@@ -73,6 +73,22 @@ export function atDistance(layer: Layer, project: Project, cam: CameraPose, t: n
   return { z: cam.z - d1, x: cam.x + (p.x - cam.x) * k, y: cam.y + (p.y - cam.y) * k, scale: p.scale * k };
 }
 
+/** The other layers on a layer's screen (or the loose ones), nearest first: the order the Layers panel lists them in. */
+export function stackAround(layer: Layer, project: Project, t: number) {
+  const known = new Set(project.screens.map((x) => x.id));
+  const group = (l: Layer) => (l.screen && known.has(l.screen) ? l.screen : '_');
+  const depth = (l: Layer) => poseAt(l, project.screens, t, false).z;
+  return project.layers.filter((l) => l.id !== layer.id && group(l) === group(layer)).sort((a, b) => depth(b) - depth(a));
+}
+
+/** The distance from the camera that slots a layer in at `index` of a stack, halfway between its new neighbours. */
+export function slotDistance(others: Layer[], index: number, project: Project, cam: CameraPose, t: number) {
+  const d = (l?: Layer) => (l ? cam.z - poseAt(l, project.screens, t, false).z : null);
+  const da = d(others[index - 1]), db = d(others[index]);
+  const F = project.focal;
+  return da != null && db != null ? (da + db) / 2 : da != null ? da * 1.15 + F * 0.02 : db != null ? Math.max(F * 0.08, db * 0.87) : F;
+}
+
 /** The frame-px point under a client position in the screen pane. */
 export function framePoint(clientX: number, clientY: number, pane: DOMRect, board: { zoom: number; x: number; y: number }) {
   return {

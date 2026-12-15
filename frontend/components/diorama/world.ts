@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { cameraAt, poseAt, samplePath } from './anim';
+import { cameraAt, lookAt, poseAt, samplePath, turnPose } from './anim';
 import { buildPiece, pieceKey, sourceSize, type Piece } from './assets';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
 
@@ -210,10 +210,15 @@ export class World {
   }
 
   /** Wires the orbit camera's controls to the element the 3D pane listens on. */
-  attachOrbit(dom: HTMLElement, onGizmo: (obj: THREE.Object3D, dragging: boolean) => void) {
-    if (this.orbitDom === dom) return;
+  attachOrbit(dom: HTMLElement, onGizmo: (obj: THREE.Object3D, dragging: boolean) => void): boolean {
+    if (this.orbitDom === dom) return false;
     this.orbit?.dispose();
-    this.gizmo?.dispose();
+    if (this.gizmo) {
+      // Take the old arrows out of the scene too, or they linger as a ghost after switching views
+      this.gizmo.detach();
+      this.scene.remove(this.gizmo.getHelper());
+      this.gizmo.dispose();
+    }
     this.orbitDom = dom;
     this.orbit = new OrbitControls(this.orbitCam, dom);
     this.orbit.enableDamping = true;
@@ -229,6 +234,7 @@ export class World {
     });
     this.gizmo.addEventListener('objectChange', () => onGizmo(this.proxy, true));
     this.scene.add(this.gizmo.getHelper());
+    return true;
   }
 
   setSize(w: number, h: number, dpr: number) {
@@ -406,10 +412,11 @@ export class World {
     if (!project) return;
     const F = project.focal;
     const bg = new THREE.Color(project.background);
+    const grade = this.compare ? undefined : lookAt(project.gradeKeys, project.grade, project.screens, t);
     for (const layer of project.layers) {
       const node = this.layers.get(layer.id);
       if (!node) continue;
-      const p = poseAt(layer, project.screens, t);
+      const p = turnPose(project, layer, poseAt(layer, project.screens, t), t);
       node.root.visible = !layer.hidden;
       node.root.position.set(p.x, p.y, p.z);
       node.root.rotation.set(0, 0, (p.rotation * Math.PI) / 180);
@@ -440,8 +447,8 @@ export class World {
         node.shadow.position.set(-off[0] + m * (0.01 + 0.012 * soft), -off[1] - m * (0.014 + 0.02 * soft), SHADOW_Z);
       }
       const mm = node.mesh.material.uniforms;
-      packAdjust(this.compare ? undefined : layer.adjust, [mm.adjA.value, mm.adjB.value, mm.adjC.value]);
-      packAdjust(this.compare ? undefined : project.grade, [mm.gradeA.value, mm.gradeB.value, mm.gradeC.value]);
+      packAdjust(this.compare ? undefined : lookAt(layer.looks, layer.adjust, project.screens, t), [mm.adjA.value, mm.adjB.value, mm.adjC.value]);
+      packAdjust(grade, [mm.gradeA.value, mm.gradeB.value, mm.gradeC.value]);
       node.outline.visible = selected.includes(layer.id);
     }
   }

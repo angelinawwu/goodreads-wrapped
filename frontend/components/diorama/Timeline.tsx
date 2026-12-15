@@ -2,12 +2,18 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronFirst, ChevronLast, Circle, Pause, Play, Plus, Repeat } from 'lucide-react';
-import { ease, fmtTime, keyTime } from './anim';
-import { ANIMATABLE, duration, type Key, type Prop } from './model';
-import { selectedLayerIds, useStudio } from './store';
+import { ease, fmtTime, keyPoints, keyTime } from './anim';
+import { ANIMATABLE, duration, type Key, type LookKey, type Prop } from './model';
+import { selectedKeyRefs, selectedLayerIds, selectKeys, useStudio, type KeyRef, type LookOwner } from './store';
 import s from './diorama.module.css';
 
 const PROP_LABEL: Record<Prop, string> = { x: 'X', y: 'Y', z: 'Depth', scale: 'Scale', rotation: 'Rotation', tiltX: 'Fold', tiltY: 'Turn', opacity: 'Opacity' };
+
+/** A row of keys: one animated property of a layer, or the colour keys of a layer (or of the book, owner null). */
+type Row =
+  | { kind: 'prop'; owner: string; name: string; prop: Prop; keys: Key[] }
+  | { kind: 'look'; owner: LookOwner; name: string; keys: LookKey[] };
+const rowLabel = (r: Row) => (r.kind === 'prop' ? PROP_LABEL[r.prop] : r.owner ? 'Colour' : 'Grade');
 const HEAD = 168; // width of the track-name column
 
 export default function Timeline() {
@@ -25,17 +31,27 @@ export default function Timeline() {
   const width = Math.max(total + 3, 8) * pps;
   const screens = project.screens;
   const selIds = selectedLayerIds(selection);
+  const selKeys = new Set(selectedKeyRefs(selection).map((r) => r.key));
+  const innerRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
 
-  // Rows: every animated property of every layer, selected layers first and with all their properties
+  // Rows: the book's grade, then every animated property and colour of every layer, in story order
+  // (by the screen each layer belongs to). The order never follows the selection, so rows stay put as you click.
   const rows = useMemo(() => {
-    const out: { layerId: string; name: string; prop: Prop; keys: Key[] }[] = [];
-    const order = [...project.layers].sort((a, b) => Number(selIds.includes(b.id)) - Number(selIds.includes(a.id)));
-    for (const l of order) for (const p of ANIMATABLE) {
-      const keys = l.tracks[p];
-      if (keys?.length) out.push({ layerId: l.id, name: l.name, prop: p, keys });
+    const out: Row[] = [];
+    if (project.gradeKeys?.length) out.push({ kind: 'look', owner: null, name: 'Book', keys: project.gradeKeys });
+    const at = new Map(screens.map((x, i) => [x.id, i]));
+    const place = (screen: string | null) => (screen != null ? (at.get(screen) ?? screens.length) : screens.length);
+    const order = project.layers.map((l, i) => ({ l, i })).sort((a, b) => place(a.l.screen) - place(b.l.screen) || a.i - b.i);
+    for (const { l } of order) {
+      for (const p of ANIMATABLE) {
+        const keys = l.tracks[p];
+        if (keys?.length) out.push({ kind: 'prop', owner: l.id, name: l.name, prop: p, keys });
+      }
+      if (l.looks?.length) out.push({ kind: 'look', owner: l.id, name: l.name, keys: l.looks });
     }
     return out;
-  }, [project.layers, selIds]);
+  }, [project.layers, project.gradeKeys, screens]);
 
   const toTime = (clientX: number) => {
     const r = scrollRef.current!.getBoundingClientRect();
@@ -65,9 +81,12 @@ export default function Timeline() {
   /* ------------------------------------------------------------- drags */
   const drag = useRef<
     | { kind: 'scrub' }
+    /** Pressed on an empty keyframe lane: a click selects the row, a drag draws a box that selects keys (x, y relative to the tracks) */
+    | { kind: 'lane'; row: Row; x: number; y: number; base: KeyRef[]; moved: boolean }
     | { kind: 'screen'; id: string; x: number; t0: number; moved: boolean }
     | { kind: 'hold'; id: string; x: number; h0: number }
-    | { kind: 'key'; layer: string; prop: Prop; key: string; x: number; t0: number; moved: boolean }
+    /** Dragging keys: the one grabbed and every other selected key with it. A click on one of several picks just it. */
+    | { kind: 'key'; grab: string; refs: KeyRef[]; t0s: Map<string, number>; x: number; t0: number; moved: boolean; collapse: KeyRef | null }
     | null
   >(null);
 
@@ -78,19 +97,82 @@ export default function Timeline() {
     st.setTime(snap(toTime(e.clientX), e.shiftKey));
   };
 
-  /** Snaps to screen edges and keys within 6px (⇧ to snap to tenths of a second instead). */
-  const snap = (t: number, fine = false) => {
+  /** Where a pointer is, relative to the scrolling tracks */
+  const local = (e: { clientX: number; clientY: number }) => {
+    const r = innerRef.current!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+
+  const onLaneDown = (e: React.PointerEvent, row: Row) => {
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    const at = local(e);
+    const add = e.shiftKey || e.metaKey || e.ctrlKey;
+    drag.current = { kind: 'lane', row, x: at.x, y: at.y, base: add ? selectedKeyRefs(useStudio.getState().selection) : [], moved: false };
+  };
+
+  /** Every key's time, by id, for dragging several at once */
+  const keyTimes = new Map<string, number>();
+  for (const r of rows) for (const k of r.keys) keyTimes.set(k.id, keyTime(k, screens));
+
+  const onKeyDown = (e: React.PointerEvent, r: Row, k: Key | LookKey, t: number) => {
+    e.stopPropagation();
+    const ref: KeyRef = { owner: r.owner, prop: r.kind === 'prop' ? r.prop : null, key: k.id };
+    const cur = selectedKeyRefs(useStudio.getState().selection);
+    const has = cur.some((x) => x.key === k.id);
+    // ⇧ / ⌘ click adds the key to the selection, or takes it out
+    if (e.shiftKey || e.metaKey || e.ctrlKey) {
+      st.select(selectKeys(has ? cur.filter((x) => x.key !== k.id) : [...cur, ref]));
+      return;
+    }
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    const group = has && cur.length > 1 ? cur : [ref];
+    if (group.length === 1) st.select(selectKeys(group));
+    const t0s = new Map(group.map((g) => [g.key, keyTimes.get(g.key) ?? 0]));
+    drag.current = { kind: 'key', grab: k.id, refs: group, t0s, x: e.clientX, t0: t, moved: false, collapse: group.length > 1 ? ref : null };
+  };
+
+  /**
+   * Snaps to screen edges, other keys and the playhead within 6px, nearest first
+   * (⇧ to snap to tenths of a second instead). `skip` leaves out the keys being dragged.
+   */
+  const snap = (t: number, fine = false, skip?: Map<string, number>) => {
     if (fine) return Math.round(t * 10) / 10;
     const marks = screens.flatMap((x) => [x.t, x.t + x.hold]);
-    for (const m of marks) if (Math.abs(m - t) * pps < 6) return m;
-    return t;
+    for (const r of rows) for (const k of r.keys) if (!skip?.has(k.id)) marks.push(keyTime(k, screens));
+    if (skip) marks.push(time);
+    let best = t, gap = 6 / pps;
+    for (const m of marks) {
+      const d = Math.abs(m - t);
+      if (d < gap) {
+        gap = d;
+        best = m;
+      }
+    }
+    return best;
   };
 
   const onMove = (e: React.PointerEvent) => {
     const d = drag.current;
     if (!d) return;
     if (d.kind === 'scrub') st.setTime(snap(toTime(e.clientX), e.shiftKey));
-    else if (d.kind === 'screen') {
+    else if (d.kind === 'lane') {
+      const at = local(e);
+      if (!d.moved && Math.hypot(at.x - d.x, at.y - d.y) < 4) return;
+      d.moved = true;
+      setBox({ x0: d.x, y0: d.y, x1: at.x, y1: at.y });
+      // Every diamond the box touches, plus what was already picked when it started with ⇧ / ⌘
+      const r = innerRef.current!.getBoundingClientRect();
+      const L = r.left + Math.min(d.x, at.x), R = r.left + Math.max(d.x, at.x), T = r.top + Math.min(d.y, at.y), B = r.top + Math.max(d.y, at.y);
+      const hits: KeyRef[] = [...d.base];
+      for (const el of innerRef.current!.querySelectorAll<HTMLElement>('[data-key]')) {
+        const b = el.getBoundingClientRect();
+        if (b.right < L || b.left > R || b.bottom < T || b.top > B) continue;
+        const key = el.dataset.key!;
+        if (hits.some((h) => h.key === key)) continue;
+        hits.push({ owner: el.dataset.owner || null, prop: (el.dataset.prop || null) as Prop | null, key });
+      }
+      st.select(hits.length ? selectKeys(hits) : d.row.owner ? { kind: 'layers', ids: [d.row.owner] } : { kind: 'none' });
+    } else if (d.kind === 'screen') {
       const dt = (e.clientX - d.x) / pps;
       if (Math.abs(e.clientX - d.x) > 3) d.moved = true;
       if (d.moved) st.retime(d.id, Math.round((d.t0 + dt) * 20) / 20, `retime-${d.id}`);
@@ -102,13 +184,34 @@ export default function Timeline() {
     } else if (d.kind === 'key') {
       if (Math.abs(e.clientX - d.x) > 3) d.moved = true;
       if (!d.moved) return;
-      const t = Math.max(0, snap(d.t0 + (e.clientX - d.x) / pps, e.shiftKey));
-      // Landing on a screen's rest makes it that screen's key again
-      const on = screens.find((x) => t >= x.t - 1e-3 && t <= x.t + x.hold + 1e-3);
-      st.updateKey(d.layer, d.prop, d.key, on ? { screen: on.id, t: undefined } : { t, screen: undefined }, `key-${d.key}`);
+      // The grabbed key snaps; the rest keep their spacing to it, and none goes before 0
+      const earliest = Math.min(...d.t0s.values());
+      const dt = Math.max(-earliest, snap(d.t0 + (e.clientX - d.x) / pps, e.shiftKey, d.t0s) - d.t0);
+      // Dropped on a screen's start (it snaps there), a key becomes that screen's key again, held for its rest.
+      // Anywhere else it stays where you put it, even inside a rest, so it never jumps away from the cursor.
+      st.updateKeys(
+        d.refs,
+        (_, ref) => {
+          const t = Math.max(0, (d.t0s.get(ref.key) ?? 0) + dt);
+          const on = screens.find((x) => Math.abs(t - x.t) < 1e-3);
+          return on ? { screen: on.id, t: undefined } : { t, screen: undefined };
+        },
+        `key-${d.grab}`,
+      );
     }
   };
-  const onUp = () => (drag.current = null);
+  const onUp = () => {
+    const d = drag.current;
+    // A click on a key (not a drag) also brings the playhead to it, so you see what you're editing
+    if (d?.kind === 'key' && !d.moved) {
+      if (d.collapse) st.select(selectKeys([d.collapse]));
+      st.setTime(d.t0);
+    }
+    // A click on an empty lane picks its layer (or the book) and leaves the playhead alone
+    if (d?.kind === 'lane' && !d.moved && !d.base.length) st.select(d.row.owner ? { kind: 'layers', ids: [d.row.owner] } : { kind: 'none' });
+    drag.current = null;
+    setBox(null);
+  };
 
   const end = screens.length ? screens[screens.length - 1].t + screens[screens.length - 1].hold : 0;
   const ticks = [];
@@ -162,7 +265,7 @@ export default function Timeline() {
       </div>
 
       <div ref={scrollRef} className={s.tracks} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
-        <div className={s.tracksInner} style={{ width: width + HEAD }}>
+        <div ref={innerRef} className={s.tracksInner} style={{ width: width + HEAD }}>
           {/* Ruler */}
           <div className={s.rulerRow}>
             <div className={s.trackHead} />
@@ -172,6 +275,7 @@ export default function Timeline() {
                   {Math.abs(t - Math.round(t)) < 1e-6 ? `${t}s` : ''}
                 </span>
               ))}
+              <span className={s.playheadHandle} style={{ transform: `translateX(${time * pps}px)` }} />
             </div>
           </div>
 
@@ -242,22 +346,32 @@ export default function Timeline() {
 
           {/* Keyframes */}
           {rows.map((r, i) => {
-            const first = i === 0 || rows[i - 1].layerId !== r.layerId;
+            const first = i === 0 || rows[i - 1].owner !== r.owner;
+            const label = rowLabel(r);
+            const picked = r.owner ? selIds.includes(r.owner) : selection.kind === 'look' && selection.owner === null;
+            // The stretches where the value is changing, drawn between keys
+            const pts = keyPoints(r.keys as (Key | LookKey)[], screens, (k) => ('v' in k && typeof k.v === 'number' ? k.v : 0));
             return (
-              <div key={`${r.layerId}-${r.prop}`} className={s.trackRow} data-first={first}>
+              <div key={`${r.owner}-${r.kind === 'prop' ? r.prop : 'look'}`} className={s.trackRow} data-first={first} data-look={r.kind === 'look'} data-on={picked}>
                 <div
                   className={s.trackHead}
-                  onClick={() => st.select({ kind: 'layers', ids: [r.layerId] })}
-                  data-on={selIds.includes(r.layerId)}
+                  onClick={() => st.select(r.owner ? { kind: 'layers', ids: [r.owner] } : { kind: 'none' })}
+                  data-on={picked}
                 >
                   {first ? <strong className={s.ellipsis}>{r.name}</strong> : <span />}
-                  <span className={s.faint}>{PROP_LABEL[r.prop]}</span>
+                  <span className={s.faint}>{label}</span>
                 </div>
-                <div className={s.lane} style={{ width }} onPointerDown={onScrubDown}>
-                  {r.keys.map((k) => {
+                <div className={s.lane} style={{ width }} onPointerDown={(e) => onLaneDown(e, r)} title="Click to pick this layer · drag to box-select keys (⇧ to add)">
+                  {pts.slice(1).map((b, j) => {
+                    const a = pts[j];
+                    if (b.t - a.t < 1e-3 || (r.kind === 'prop' && a.v === b.v)) return null;
+                    return <span key={`span-${j}`} className={s.keySpan} style={{ transform: `translateX(${a.t * pps}px)`, width: (b.t - a.t) * pps }} />;
+                  })}
+                  {r.keys.map((k: Key | LookKey) => {
                     const t = keyTime(k, screens);
                     const sc = k.screen ? screens.find((x) => x.id === k.screen) : null;
-                    const on = selection.kind === 'key' && selection.key === k.id;
+                    const on = selKeys.has(k.id);
+                    const value = r.kind === 'prop' ? `= ${(k as Key).v.toFixed(2)}` : '';
                     return (
                       <Fragment key={k.id}>
                         {sc && sc.hold > 0 && <span className={s.keyHold} style={{ transform: `translateX(${t * pps}px)`, width: sc.hold * pps }} />}
@@ -266,14 +380,11 @@ export default function Timeline() {
                           data-on={on}
                           data-screen={!!sc}
                           style={{ transform: `translateX(${t * pps - 6}px) rotate(45deg)` }}
-                          onPointerDown={(e) => {
-                            e.stopPropagation();
-                            (e.currentTarget as Element).setPointerCapture(e.pointerId);
-                            st.select({ kind: 'key', layer: r.layerId, prop: r.prop, key: k.id });
-                            drag.current = { kind: 'key', layer: r.layerId, prop: r.prop, key: k.id, x: e.clientX, t0: t, moved: false };
-                          }}
-                          onDoubleClick={() => st.setTime(t)}
-                          title={`${PROP_LABEL[r.prop]} = ${k.v.toFixed(2)}${sc ? ` · held on ${sc.name}` : ` · at ${t.toFixed(2)}s`} · drag to retime · double-click to jump`}
+                          data-key={k.id}
+                          data-owner={r.owner ?? ''}
+                          data-prop={r.kind === 'prop' ? r.prop : ''}
+                          onPointerDown={(e) => onKeyDown(e, r, k, t)}
+                          title={`${label} ${value}${sc ? `, held on ${sc.name}` : `, at ${t.toFixed(2)}s`}. Click to go there, ⇧-click to add to the selection, drag to retime (drop on a screen's start to hold it there)`}
                         />
                       </Fragment>
                     );
@@ -286,11 +397,12 @@ export default function Timeline() {
             <div className={s.trackRow}>
               <div className={s.trackHead} />
               <div className={s.laneHint}>
-                Layers ride the camera on their own. To move one between screens, select it and press ◆ beside a property in the inspector (or turn on Record and just move it).
+                Layers ride the camera on their own. To move one between screens, select it and press ◆ beside a property in the inspector (or turn on Record and just move it). To change its colour over time, use Keyframes in its Colour folder.
               </div>
             </div>
           )}
 
+          {box && <div className={s.marquee} style={{ left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0) }} />}
           <div className={s.playhead} style={{ transform: `translateX(${HEAD + time * pps}px)` }} />
         </div>
       </div>
