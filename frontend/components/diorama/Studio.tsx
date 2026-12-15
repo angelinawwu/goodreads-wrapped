@@ -242,16 +242,19 @@ function SaveStatus() {
 
 /* =============================================================== present */
 
-let loopBefore = true;
+/** The studio as it was before presenting, put back afterwards so presenting never rearranges your setup */
+let before: Pick<ReturnType<typeof useStudio.getState>, 'loop' | 'view' | 'board' | 'time' | 'selection'> | null = null;
 
 function startPresent() {
-  loopBefore = useStudio.getState().loop;
+  const { loop, view, board, time, selection } = useStudio.getState();
+  before = { loop, view, board, time, selection };
   useStudio.setState({ present: true, fly: null, selection: { kind: 'none' }, time: 0, playing: false, view: 'screen', board: { zoom: 0, x: 0, y: 0 } });
   document.documentElement.requestFullscreen?.().catch(() => {});
 }
 
 function stopPresent() {
-  useStudio.setState({ present: false, playing: false, loop: loopBefore });
+  useStudio.setState({ present: false, playing: false, ...before });
+  before = null;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
 

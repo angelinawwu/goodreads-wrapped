@@ -86,6 +86,8 @@ type State = {
   colour: { open: boolean; tab: 'keys' | 'always' };
   /** Screen-view board: zoom of the frame and pan, in screen px. Zoom 0 fits the frame to the pane. */
   board: { zoom: number; x: number; y: number };
+  /** The timeline's zoom (px per second) and scroll, kept here so they outlast the timeline being hidden (presenting) */
+  timeline: { pps: number; scroll: number };
   /**
    * The one screen whose camera can be aimed by eye (3D arrows, the dashed "Next" frame,
    * Explore + M), switched on from the inspector. Every other screen's framing is locked.
@@ -170,6 +172,7 @@ export const useStudio = create<State & Actions>((set, get) => ({
   present: false,
   colour: { open: false, tab: 'always' },
   board: { zoom: 0, x: 0, y: 0 },
+  timeline: { pps: 120, scroll: 0 },
   reframe: null,
   past: [],
   future: [],

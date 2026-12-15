@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronFirst, ChevronLast, Circle, Pause, Play, Plus, Repeat } from 'lucide-react';
 import { ease, fmtTime, keyPoints, keyTime } from './anim';
 import { ANIMATABLE, duration, type Key, type LookKey, type Prop } from './model';
@@ -25,7 +25,8 @@ export default function Timeline() {
   const record = useStudio((st) => st.record);
   const selection = useStudio((st) => st.selection);
   const st = useStudio.getState();
-  const [pps, setPps] = useState(120); // px per second
+  const pps = useStudio((st) => st.timeline.pps); // px per second
+  const setPps = (f: (v: number) => number) => useStudio.setState((st) => ({ timeline: { ...st.timeline, pps: f(st.timeline.pps) } }));
   const scrollRef = useRef<HTMLDivElement>(null);
   const total = duration(project);
   const width = Math.max(total + 3, 8) * pps;
@@ -57,6 +58,11 @@ export default function Timeline() {
     const r = scrollRef.current!.getBoundingClientRect();
     return (clientX - r.left + scrollRef.current!.scrollLeft - HEAD) / pps;
   };
+
+  // Back where it was scrolled to, after being hidden (presenting) and shown again
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollLeft = useStudio.getState().timeline.scroll;
+  }, []);
 
   // Keep the playhead in view while playing
   useEffect(() => {
@@ -264,7 +270,17 @@ export default function Timeline() {
         </button>
       </div>
 
-      <div ref={scrollRef} className={s.tracks} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+      <div
+        ref={scrollRef}
+        className={s.tracks}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+        onScroll={(e) => {
+          const scroll = e.currentTarget.scrollLeft;
+          useStudio.setState((st) => ({ timeline: { ...st.timeline, scroll } }));
+        }}
+      >
         <div ref={innerRef} className={s.tracksInner} style={{ width: width + HEAD }}>
           {/* Ruler */}
           <div className={s.rulerRow}>
