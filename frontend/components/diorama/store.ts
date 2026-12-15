@@ -47,7 +47,15 @@ export type Selection =
   | { kind: 'travel'; id: string } // the screen the travel arrives at
   | { kind: 'key'; layer: string; prop: Prop; key: string }
   /** A colour key: a layer's, or the book's grade when owner is null */
-  | { kind: 'look'; owner: LookOwner; key: string };
+  | { kind: 'look'; owner: LookOwner; key: string }
+  /** Several keys at once, of any rows (layer keys and colour keys mixed) */
+  | { kind: 'keys'; keys: KeyRef[] };
+
+/** One key on the timeline: a layer property's (prop set) or a colour key (prop null; owner null for the book's grade) */
+export type KeyRef = { owner: LookOwner; prop: Prop | null; key: string };
+
+/** What a key edit can change on any kind of key */
+export type KeyPatch = Partial<Pick<Key, 't' | 'screen' | 'ease'>>;
 
 /** Whose colour: a layer id, or null for the whole book's grade */
 export type LookOwner = string | null;
@@ -118,6 +126,10 @@ type Actions = {
   toggleKey(layerId: string, prop: Prop): void;
   removeKey(layerId: string, prop: Prop, keyId: string): void;
   updateKey(layerId: string, prop: Prop, keyId: string, patch: Partial<Key>, tag?: string): void;
+  /** Patches many keys in one undo step; fn gets each key and its ref, and returns its patch (or null to leave it). */
+  updateKeys(refs: KeyRef[], fn: (k: Key | LookKey, ref: KeyRef) => KeyPatch | null, tag?: string): void;
+  /** Deletes many keys in one undo step, and the selection with them. */
+  removeKeys(refs: KeyRef[]): void;
 
   /** Edits the always-on adjustments of each owner. */
   setAlways(owners: LookOwner[], fn: (a: Adjust) => Adjust, tag?: string): void;
@@ -345,22 +357,30 @@ export const useStudio = create<State & Actions>((set, get) => ({
   },
 
   removeKey(layerId, prop, keyId) {
-    get().edit((p) => ({
-      ...p,
-      layers: p.layers.map((l) => {
-        if (l.id !== layerId) return l;
-        const keys = (l.tracks[prop] ?? []).filter((k) => k.id !== keyId);
-        const tracks = { ...l.tracks, [prop]: keys };
-        // The last key going away leaves the property at the value it had
-        const next = { ...l, tracks };
-        if (!keys.length) {
-          delete tracks[prop];
-          const gone = l.tracks[prop]?.find((k) => k.id === keyId);
-          if (gone) (next as Record<Prop, number>)[prop] = gone.v;
-        }
-        return next;
-      }),
-    }));
+    get().edit((p) => dropKey(p, layerId, prop, keyId));
+  },
+  updateKeys(refs, fn, tag) {
+    get().edit((p) => {
+      let out = p;
+      for (const ref of refs) {
+        const patch = (k: Key | LookKey) => {
+          if (k.id !== ref.key) return k;
+          const d = fn(k, ref);
+          return d ? { ...k, ...d } : k;
+        };
+        if (ref.prop) {
+          const prop = ref.prop;
+          out = { ...out, layers: out.layers.map((l) => (l.id !== ref.owner ? l : { ...l, tracks: { ...l.tracks, [prop]: (l.tracks[prop] ?? []).map((k) => patch(k) as Key) } })) };
+        } else out = withLooks(out, ref.owner, (keys) => keys.map((k) => patch(k) as LookKey));
+      }
+      return out;
+    }, tag);
+  },
+  removeKeys(refs) {
+    get().edit((p) => refs.reduce((out, r) => (r.prop && r.owner ? dropKey(out, r.owner, r.prop, r.key) : withLooks(out, r.owner, (keys) => keys.filter((k) => k.id !== r.key))), p));
+    // Back to the layers the keys belonged to (or the book)
+    const owners = [...new Set(refs.flatMap((r) => (r.owner ? [r.owner] : [])))];
+    set({ selection: owners.length ? { kind: 'layers', ids: owners } : { kind: 'none' } });
   },
 
   updateKey(layerId, prop, keyId, patch, tag) {
@@ -534,7 +554,47 @@ export const useStudio = create<State & Actions>((set, get) => ({
   },
 }));
 
-export const selectedLayerIds = (s: Selection) => (s.kind === 'layers' ? s.ids : s.kind === 'key' ? [s.layer] : s.kind === 'look' && s.owner ? [s.owner] : []);
+export const selectedLayerIds = (s: Selection): string[] =>
+  s.kind === 'layers'
+    ? s.ids
+    : s.kind === 'key'
+      ? [s.layer]
+      : s.kind === 'look' && s.owner
+        ? [s.owner]
+        : s.kind === 'keys'
+          ? [...new Set(s.keys.flatMap((k) => (k.owner ? [k.owner] : [])))]
+          : [];
+
+/** The keys a selection holds: one, several, or none. */
+export const selectedKeyRefs = (s: Selection): KeyRef[] =>
+  s.kind === 'key' ? [{ owner: s.layer, prop: s.prop, key: s.key }] : s.kind === 'look' ? [{ owner: s.owner, prop: null, key: s.key }] : s.kind === 'keys' ? s.keys : [];
+
+/** A selection of these keys: the single-key kinds for one, 'keys' for more. */
+export function selectKeys(refs: KeyRef[]): Selection {
+  if (!refs.length) return { kind: 'none' };
+  if (refs.length > 1) return { kind: 'keys', keys: refs };
+  const [r] = refs;
+  return r.prop && r.owner ? { kind: 'key', layer: r.owner, prop: r.prop, key: r.key } : { kind: 'look', owner: r.owner, key: r.key };
+}
+
+/** Removes a layer key; the last key going away leaves the property at the value it had. */
+function dropKey(p: Project, layerId: string, prop: Prop, keyId: string): Project {
+  return {
+    ...p,
+    layers: p.layers.map((l) => {
+      if (l.id !== layerId) return l;
+      const keys = (l.tracks[prop] ?? []).filter((k) => k.id !== keyId);
+      const tracks = { ...l.tracks, [prop]: keys };
+      const next = { ...l, tracks };
+      if (!keys.length) {
+        delete tracks[prop];
+        const gone = l.tracks[prop]?.find((k) => k.id === keyId);
+        if (gone) (next as Record<Prop, number>)[prop] = gone.v;
+      }
+      return next;
+    }),
+  };
+}
 
 /* ------------------------------------------------------------ colour keys -- */
 

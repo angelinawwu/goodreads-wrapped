@@ -3,10 +3,10 @@
 import { useRef, useState } from 'react';
 import { Copy, Eye, EyeOff, Lock, LockOpen, Scissors, Trash2, Crosshair, Navigation } from 'lucide-react';
 import { bezierOf, EASES, ease, keyAt, keyEase, keyedLook, locate, poseAt } from './anim';
-import { clampAdjust, EASE_MATCH, EASE_TRAVEL, FRAMES, newTurn, PAPER_SWATCHES, SOFTNESS, tidyAdjust, uid, type Adjust, type Easing, type Idle, type Key, type Layer, type Pivot, type Prop, type Screen } from './model';
+import { clampAdjust, EASE_MATCH, EASE_TRAVEL, FRAMES, newTurn, PAPER_SWATCHES, SOFTNESS, tidyAdjust, uid, type Adjust, type Easing, type Idle, type Key, type Layer, type LookKey, type Pivot, type Prop, type Screen } from './model';
 import { atDistance } from './place';
 import { eyeOf } from './Stage';
-import { selectedLayerIds, useStudio } from './store';
+import { looksOf, selectedLayerIds, useStudio, type KeyRef } from './store';
 import { Slider, Toggle } from './cut/CutTable';
 import ColourFolder, { LookKeyPanel } from './Adjust';
 import s from './diorama.module.css';
@@ -22,6 +22,7 @@ export default function Inspector() {
   let body: React.ReactNode;
   if (selection.kind === 'look') body = <LookKeyPanel key={selection.key} owner={selection.owner} keyId={selection.key} />;
   else if (selection.kind === 'key') body = <KeyPanel />;
+  else if (selection.kind === 'keys') body = <KeysPanel refs={selection.keys} />;
   else if (selection.kind === 'travel') body = <TravelPanel id={selection.id} />;
   else if (selection.kind === 'screen') body = <ScreenPanel id={selection.id} />;
   else if (layers.length === 1) body = <LayerPanel layer={layers[0]} />;
@@ -716,6 +717,56 @@ function KeyPanel() {
       <button className={s.btnDanger} onClick={() => st.removeKey(layer.id, sel.prop, key.id)}>
         <Trash2 size={13} /> Delete key
       </button>
+    </>
+  );
+}
+
+/** Several keys picked on the timeline: set their curve all at once. */
+function KeysPanel({ refs }: { refs: KeyRef[] }) {
+  const project = useStudio((st) => st.project);
+  const st = useStudio.getState();
+  const PROP_NAME: Record<Prop, string> = { x: 'X', y: 'Y', z: 'Depth', scale: 'Scale', rotation: 'Rotation', tiltX: 'Fold', tiltY: 'Turn', opacity: 'Opacity' };
+  const found = refs.flatMap((ref) => {
+    const keys: (Key | LookKey)[] | undefined = ref.prop ? project.layers.find((l) => l.id === ref.owner)?.tracks[ref.prop] : looksOf(project, ref.owner);
+    const k = keys?.find((x) => x.id === ref.key);
+    return k && keys ? [{ ref, k, keys }] : [];
+  });
+  if (!found.length) return <BookPanel />;
+  const same = (a: Easing, b: Easing) => JSON.stringify(a) === JSON.stringify(b);
+  const first = found[0];
+  const mixed = found.some((f) => !same(f.k.ease, first.k.ease));
+  const matched = found.map((f) => keyEase(f.keys, project.screens, f.k.id));
+  const ownTravels = !mixed && first.k.ease.id === 'travel' && matched.some((m) => !same(m, matched[0]));
+  const rows = [
+    ...new Set(
+      found.map(({ ref }) => {
+        const layer = ref.owner ? project.layers.find((l) => l.id === ref.owner)?.name : 'Book';
+        return `${layer} · ${ref.prop ? PROP_NAME[ref.prop] : ref.owner ? 'Colour' : 'Grade'}`;
+      }),
+    ),
+  ];
+  const live = found.map((f) => f.ref);
+  return (
+    <>
+      <Section title={`${found.length} keys`}>
+        <p className={s.hint}>
+          {rows.slice(0, 4).join(', ')}
+          {rows.length > 4 ? ` and ${rows.length - 4} more` : ''}. ⇧-click a diamond to add or drop it; drag one to move them all.
+        </p>
+      </Section>
+      <Section title="Easing into these keys">
+        <EaseEditor value={first.k.ease} match={matched[0]} onChange={(e, tag) => st.updateKeys(live, () => ({ ease: e }), tag)} />
+        {mixed && <p className={s.hint}>They have different curves; this shows the first. Picking or dragging a curve sets it on all {found.length}.</p>}
+        {ownTravels && <p className={s.hint}>Each follows the travel it plays during, so their curves differ; this shows the first.</p>}
+      </Section>
+      <div className={s.row}>
+        <button className={`${s.btnGhost} ${s.grow}`} onClick={() => st.select({ kind: 'none' })}>
+          Deselect
+        </button>
+        <button className={s.btnDanger} onClick={() => st.removeKeys(live)}>
+          <Trash2 size={13} /> Delete {found.length} keys
+        </button>
+      </div>
     </>
   );
 }

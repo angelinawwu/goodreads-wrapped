@@ -8,7 +8,7 @@ import { newProject, uid, type CameraPose, type Layer, type Project } from './mo
 import { disk, loadBooks, local } from './persist';
 import { atDistance, framePoint, placeCutout, slotDistance, stackAround } from './place';
 import { addUpload, boardFor, eyeOf, markHere, stage } from './Stage';
-import { selectedLayerIds, useStudio, type LayerClip, type View } from './store';
+import { selectedKeyRefs, selectedLayerIds, useStudio, type LayerClip, type View } from './store';
 import { sam } from './cut/segment';
 import { setCompare } from './Adjust';
 import Stage from './Stage';
@@ -552,10 +552,10 @@ function useShortcuts() {
           break;
         case 'Backspace':
         case 'Delete':
-          if (ids.length) st.removeLayers(ids);
+          // Keys first: a selected key also names its layer, and Delete should take the key, not the layer
+          if (selectedKeyRefs(st.selection).length) st.removeKeys(selectedKeyRefs(st.selection));
+          else if (ids.length) st.removeLayers(ids);
           else if (st.selection.kind === 'screen' && screens.length > 1) st.removeScreen(st.selection.id);
-          else if (st.selection.kind === 'key') st.removeKey(st.selection.layer, st.selection.prop, st.selection.key);
-          else if (st.selection.kind === 'look') st.removeLookKey(st.selection.owner, st.selection.key);
           else return;
           break;
         case 'c':

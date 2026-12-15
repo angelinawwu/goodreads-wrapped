@@ -1510,6 +1510,13 @@
   background: rgba(240, 195, 90, 0.45);
   pointer-events: none;
 }
+.marquee {
+  position: absolute;
+  z-index: 4;
+  border: 1px solid var(--ui-key);
+  background: rgba(240, 195, 90, 0.08);
+  pointer-events: none;
+}
 .keyHold {
   position: absolute;
   top: 12px;
