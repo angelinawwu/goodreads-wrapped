@@ -955,22 +955,29 @@ export class World {
     this.raycaster.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), cam);
     const meshes = [...this.layers.values()].filter((n) => n.root.visible && !exclude.has(n.id)).map((n) => n.mesh);
     const hits = this.raycaster.intersectObjects(meshes, false);
+    // Text in front whose box (not its letters) is under the pointer: picked unless other text's letters are
+    let near: string | null = null;
     for (const h of hits) {
       const id = h.object.userData.layerId as string;
       const node = this.layers.get(id);
       if (!node || node.mesh.material.uniforms.opacity.value < 0.05) continue;
       const piece = node.piece;
-      if (!piece || !h.uv) return id;
-      const ax = Math.min(piece.alpha.w - 1, Math.max(0, Math.floor(h.uv.x * piece.alpha.w)));
-      const ay = Math.min(piece.alpha.h - 1, Math.max(0, Math.floor((1 - h.uv.y) * piece.alpha.h)));
+      if (!piece || !h.uv) return near ?? id;
+      const { data, w, h: ah } = piece.alpha;
+      const ax = Math.min(w - 1, Math.max(0, Math.floor(h.uv.x * w)));
+      const ay = Math.min(ah - 1, Math.max(0, Math.floor((1 - h.uv.y) * ah)));
       if (node.text) {
+        // On its letters (give or take a pixel of the small alpha, which thins fine strokes)
+        for (let y = Math.max(0, ay - 1); y <= Math.min(ah - 1, ay + 1); y++)
+          for (let x = Math.max(0, ax - 1); x <= Math.min(w - 1, ax + 1); x++) if (data[y * w + x] > 24) return id;
         const b = inkBounds(piece.alpha);
-        if (b && ax >= b.x0 && ax <= b.x1 && ay >= b.y0 && ay <= b.y1) return id;
+        if (!near && b && ax >= b.x0 && ax <= b.x1 && ay >= b.y0 && ay <= b.y1) near = id;
         continue;
       }
-      if (piece.alpha.data[ay * piece.alpha.w + ax] > 24) return id;
+      // Paper behind text: the text in front wins, even between its letters
+      if (data[ay * w + ax] > 24) return near ?? id;
     }
-    return null;
+    return near;
   }
 
   pickScreen(ndc: { x: number; y: number }): string | null {
