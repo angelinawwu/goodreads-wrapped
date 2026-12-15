@@ -26,6 +26,12 @@ const LAST = 'last-book';
 export default function Studio() {
   const hydrated = useStudio((st) => st.hydrated);
   const present = useStudio((st) => st.present);
+  useEffect(() => {
+    try {
+      const m = localStorage.getItem(PRESENT_MODE);
+      if (m === 'play' || m === 'tap') useStudio.setState({ presentMode: m });
+    } catch {}
+  }, []);
   const cut = useStudio((st) => st.cut);
   const leftTab = useStudio((st) => st.leftTab);
   const [books, setBooks] = useState<Project[]>([]);
@@ -115,6 +121,7 @@ export default function Studio() {
 function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]) => void }) {
   const project = useStudio((st) => st.project);
   const view = useStudio((st) => st.view);
+  const presentMode = useStudio((st) => st.presentMode);
   const canUndo = useStudio((st) => st.past.length > 0);
   const canRedo = useStudio((st) => st.future.length > 0);
   const st = useStudio.getState();
@@ -220,6 +227,18 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
           </button>
         ))}
       </div>
+      <div className={s.seg}>
+        {(
+          [
+            ['play', 'Play', 'Present plays every screen straight through, like the timeline. ← → jump between screens, Space pauses'],
+            ['tap', 'Tap', 'Present rests on each screen (idle loops keep moving) until you tap or press → to go on'],
+          ] as const
+        ).map(([m, label, title]) => (
+          <button key={m} className={s.segItem} data-on={presentMode === m} onClick={() => setPresentMode(m)} title={title}>
+            {label}
+          </button>
+        ))}
+      </div>
       <button className={`${s.btn} ${s.btnPrimary}`} onClick={() => startPresent()} title="Present (P)">
         <Play size={13} /> Present
       </button>
@@ -246,13 +265,24 @@ function SaveStatus() {
 
 /* =============================================================== present */
 
+const PRESENT_MODE = 'diorama:present-mode';
+
+function setPresentMode(m: 'play' | 'tap') {
+  useStudio.setState({ presentMode: m });
+  try {
+    localStorage.setItem(PRESENT_MODE, m);
+  } catch {}
+}
+
 /** The studio as it was before presenting, put back afterwards so presenting never rearranges your setup */
 let before: Pick<ReturnType<typeof useStudio.getState>, 'loop' | 'view' | 'board' | 'time' | 'selection'> | null = null;
 
 function startPresent() {
   const { loop, view, board, time, selection } = useStudio.getState();
   before = { loop, view, board, time, selection };
-  useStudio.setState({ present: true, fly: null, selection: { kind: 'none' }, time: 0, playing: false, view: 'screen', board: { zoom: 0, x: 0, y: 0 } });
+  // Play mode runs the whole book once, then rests on the last screen; tap mode waits on the first
+  const playing = useStudio.getState().presentMode === 'play';
+  useStudio.setState({ present: true, fly: null, selection: { kind: 'none' }, time: 0, playing, loop: false, view: 'screen', board: { zoom: 0, x: 0, y: 0 } });
   document.documentElement.requestFullscreen?.().catch(() => {});
 }
 
@@ -313,6 +343,7 @@ function holdEnd() {
 
 /** Tap-through: click, → or Space travel to the next screen; ← goes back; A plays it all; Esc leaves. Hold screens take a press-and-hold. */
 function PresentChrome() {
+  const playThrough = useStudio((st) => st.presentMode === 'play');
   useEffect(() => {
     const onFs = () => !document.fullscreenElement && useStudio.getState().present && stopPresent();
     document.addEventListener('fullscreenchange', onFs);
@@ -322,10 +353,12 @@ function PresentChrome() {
     <div
       className={s.presentLayer}
       onPointerDown={() => {
+        if (playMode()) return;
         pressedOnHold = !!holdScreen();
         holdStart();
       }}
       onPointerUp={() => {
+        if (playMode()) return skip(1);
         // A press that started a hold never also taps on, even once the hold has arrived
         if (holding) holdEnd();
         else if (!pressedOnHold) step(1);
@@ -333,7 +366,7 @@ function PresentChrome() {
       }}
       onPointerCancel={() => holdEnd()}
     >
-      <HoldRing />
+      {!playThrough && <HoldRing />}
       <button
         className={s.presentClose}
         onPointerDown={(e) => e.stopPropagation()}
@@ -372,6 +405,28 @@ function HoldRing() {
 }
 
 /** Travel to the next (or previous) screen, playing the flight between. */
+/** Play mode: jump to the next or previous screen and keep playing from there */
+function skip(dir: 1 | -1) {
+  const st = useStudio.getState();
+  const screens = st.project.screens;
+  if (!screens.length) return;
+  const cur = Math.max(0, screens.findLastIndex((x) => x.t <= st.time + 1e-3));
+  const target = screens[Math.max(0, Math.min(screens.length - 1, cur + dir))];
+  if (dir > 0 && target === screens[cur]) return;
+  useStudio.setState({ time: target.t, playing: true, loop: false });
+}
+
+/** Play mode: pause and go on; from the end, start over */
+function playPause() {
+  const st = useStudio.getState();
+  const last = st.project.screens.at(-1);
+  const end = last ? last.t + last.hold : 0;
+  if (!st.playing && st.time >= end - 1e-3) useStudio.setState({ time: 0, playing: true, loop: false });
+  else useStudio.setState({ playing: !st.playing, loop: false });
+}
+
+const playMode = () => useStudio.getState().presentMode === 'play';
+
 function step(dir: 1 | -1) {
   const st = useStudio.getState();
   const screens = st.project.screens;
@@ -517,7 +572,13 @@ function useShortcuts() {
 
       if (st.present) {
         if (e.key === 'Escape') stopPresent();
-        else if ((e.key === ' ' || e.key === 'Enter') && (holdScreen() || holding)) {
+        else if (st.presentMode === 'play') {
+          if (e.key === 'ArrowRight') skip(1);
+          else if (e.key === 'ArrowLeft') skip(-1);
+          else if (e.key === ' ' || e.key === 'Enter') playPause();
+          else if (e.key === 'a' || e.key === 'A') useStudio.setState({ playing: !st.playing, loop: true });
+          else return;
+        } else if ((e.key === ' ' || e.key === 'Enter') && (holdScreen() || holding)) {
           if (!e.repeat) holdStart();
         } else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') step(1);
         else if (e.key === 'ArrowLeft') step(-1);

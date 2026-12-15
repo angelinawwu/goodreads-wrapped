@@ -80,6 +80,11 @@ type State = {
   leftTab: 'layers' | 'library';
   cut: CutTarget | null;
   present: boolean;
+  /**
+   * How Present runs: 'play' plays the whole book through like the timeline (← → jump between screens);
+   * 'tap' rests on each screen, idle loops still moving, until it's tapped on (or held, or moves on by itself)
+   */
+  presentMode: 'play' | 'tap';
   /** The shortcuts sheet is open */
   help: boolean;
   /**
@@ -175,6 +180,7 @@ export const useStudio = create<State & Actions>((set, get) => ({
   leftTab: 'library',
   cut: null,
   present: false,
+  presentMode: 'play',
   help: false,
   colour: { open: false, tab: 'always' },
   board: { zoom: 0, x: 0, y: 0 },
