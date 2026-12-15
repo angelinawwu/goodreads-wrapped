@@ -224,34 +224,40 @@ void main() {
   float r = max(radius * clamp(0.65 + cone * along / span, 0.45, 2.2), 0.5);
   // And the fold is never ruler-straight
   float L = fold + (fbm(vec2(along * 0.006, seed)) - 0.5) * radius * 0.9;
-  vec3 ink = vec3(0.07, 0.05, 0.035);
+  // Shadow on paper isn't black: it's the paper's own colour, dimmed
+  vec3 ink = vec3(0.2, 0.15, 0.1);
   vec2 l2 = normalize(light.xy * flip);
   vec4 col = vec4(0.0);
 
-  // 1. The screen underneath, in the curl's shade: a tight contact shadow under its rim and a wide dimming
+  // 1. The screen underneath, in the curl's shade. The roll is lifted, so its shadow is a soft
+  //    penumbra that starts under the roll and fades out smoothly: no hard line at the rim
   {
     float rim = (L - r) - s;
     vec2 q = p + (L - r * PI * 0.5 - s) * dir;
-    float there = cover(sdBox(q, halfSize), r + aa);
-    float facing = 0.45 + 0.55 * max(0.0, dot(dir, l2));
-    float a = there * facing * smoothstep(-r * 0.5, 0.0, rim) * (0.5 * exp(-max(rim, 0.0) / (r * 0.35 + 2.0)) + 0.28 * exp(-max(rim, 0.0) / (r * 2.6 + 18.0)));
+    float there = cover(sdBox(q, halfSize), r * 1.5 + 6.0);
+    float facing = 0.5 + 0.5 * max(0.0, dot(dir, l2));
+    float reach = r * 2.2 + 14.0;
+    float k = 1.0 - smoothstep(-r, reach, rim);
+    float a = there * facing * k * k * 0.26;
     col = over(col, ink, a * appear);
   }
 
   // 2. The page still lying flat, shaded where it starts to lift
   {
     float a = cover(sdBox(p, halfSize), aa) * smoothstep(L - aa, L + aa, s);
-    float lift = 1.0 - appear * 0.22 * (1.0 - smoothstep(0.0, r * 3.0, s - L));
+    float lift = 1.0 - appear * 0.08 * (1.0 - smoothstep(0.0, r * 3.0, s - L));
     col = over(col, printed(p) * lift, a);
   }
 
   // 3. The turned-over part's shadow, thrown away from the light onto both pages
   {
-    float blur = r * 0.9 + 4.0;
-    vec2 pp = p + l2 * (r * 0.8 + 3.0);
+    // Wide and faint: the sheet is only a little above the page, lit mostly from overhead
+    float blur = r * 1.4 + 8.0;
+    vec2 pp = p + l2 * (r * 0.6 + 2.0);
     float sp = dot(pp - corner, dir);
     vec2 q = pp + ((2.0 * L - PI * r - sp) - sp) * dir;
-    float a = 0.38 * cover(sheetSd(q, 1.0), blur) * smoothstep(L - blur, L + blur * 0.5, sp);
+    float c = cover(sheetSd(q, 1.0), blur);
+    float a = 0.16 * c * c * smoothstep(L - blur, L + blur, sp);
     col = over(col, ink, a * appear);
   }
 
@@ -812,8 +818,8 @@ export class World {
     if (!this.pageTarget) this.pageTarget = new THREE.WebGLRenderTarget(pw, ph, { samples: 4 });
     else if (this.pageTarget.width !== pw || this.pageTarget.height !== ph) this.pageTarget.setSize(pw, ph);
 
-    // The leaving page, frozen at the moment it started to turn
-    this.pose(turn.start, turn.from.camera, [], true);
+    // The leaving page: its keys hold where they were when it started to turn, but its idle loops (sway, float…) keep going
+    this.pose(turn.start, turn.from.camera, [], true, t);
     this.aimScreen(turn.from.camera, pane, board);
     this.helpers.visible = false;
     this.live.visible = false;
