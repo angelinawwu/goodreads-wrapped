@@ -13,8 +13,8 @@ export const EASES: { id: EaseId; label: string; bezier?: [number, number, numbe
   { id: 'out-expo', label: 'Out expo', bezier: [0.19, 1, 0.22, 1] },
   { id: 'out-cubic', label: 'Out cubic', bezier: [0.215, 0.61, 0.355, 1] },
   { id: 'out-quad', label: 'Out quad', bezier: [0.25, 0.46, 0.45, 0.94] },
-  /** Overshoots the target a little (about 7%), then settles back smoothly. A curve like any other, so its handles can be dragged. */
-  { id: 'bounce', label: 'Bounce', bezier: [0.34, 1.45, 0.64, 1] },
+  /** Overshoots the target a little (about 9%), then settles back smoothly. A curve like any other, so its handles can be dragged. */
+  { id: 'bounce', label: 'Bounce', bezier: [0.34, 1.52, 0.64, 1] },
   { id: 'ease', label: 'Ease', bezier: [0.25, 0.1, 0.25, 1] },
   { id: 'linear', label: 'Linear', bezier: [0, 0, 1, 1] },
   { id: 'hold', label: 'Hold (step)' },
