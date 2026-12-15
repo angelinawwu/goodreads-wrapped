@@ -1576,8 +1576,8 @@
    "borderColor": "#f4ecdc",
    "shadow": 0.2,
    "idle": {
-    "type": "none",
-    "amount": 0.5,
+    "type": "float",
+    "amount": 0.25,
     "period": 4
    },
    "tracks": {
@@ -1624,8 +1624,8 @@
    "borderColor": "#f4ecdc",
    "shadow": 0.2,
    "idle": {
-    "type": "none",
-    "amount": 0.5,
+    "type": "float",
+    "amount": 0.25,
     "period": 4
    },
    "tracks": {
@@ -1939,7 +1939,7 @@
   }
  ],
  "createdAt": 1797142717646,
- "updatedAt": 1797303531190,
+ "updatedAt": 1797303629165,
  "gradeKeys": [
   {
    "id": "c_hgxiarcc04",
