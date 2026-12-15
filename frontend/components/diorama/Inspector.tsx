@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { Copy, Eye, EyeOff, Lock, LockOpen, Scissors, Trash2, Crosshair, Navigation } from 'lucide-react';
 import { bezierOf, EASES, ease, keyAt, keyEase, keyedLook, locate, poseAt } from './anim';
-import { clampAdjust, EASE_MATCH, EASE_TRAVEL, FRAMES, newTurn, PAPER_SWATCHES, SOFTNESS, tidyAdjust, uid, type Adjust, type Easing, type Idle, type Key, type Layer, type LookKey, type Pivot, type Prop, type Screen } from './model';
+import { clampAdjust, EASE_MATCH, EASE_TRAVEL, FRAMES, newPage, newTurn, PAPER_SWATCHES, type PageCurl, SOFTNESS, tidyAdjust, uid, type Adjust, type Easing, type Idle, type Key, type Layer, type LookKey, type Pivot, type Prop, type Screen } from './model';
 import { atDistance } from './place';
 import { eyeOf } from './Stage';
 import { looksOf, selectedLayerIds, useStudio, type KeyRef } from './store';
@@ -535,10 +535,40 @@ function TravelPanel({ id, embedded }: { id: string; embedded?: boolean }) {
       <EaseEditor value={to.travel.ease} onChange={(e, tag) => setTravel({ ease: e }, tag)} />
       {to.travel.mode === 'turn' ? (
         <TurnFields from={from} to={to} />
-      ) : to.travel.mode === 'page' ? null : (
+      ) : to.travel.mode === 'page' ? (
+        <PageFields to={to} />
+      ) : (
         <NumberField label="Twist" value={to.travel.twist} suffix="°" onChange={(v, tag) => setTravel({ twist: v }, tag ?? `twist-${id}`)} title="Rolls the camera on the way and back out, like turning a page" />
       )}
     </Section>
+  );
+}
+
+const CORNERS: { id: PageCurl['corner']; label: string; name: string }[] = [
+  { id: 'tl', label: '↖', name: 'top left' },
+  { id: 'tr', label: '↗', name: 'top right' },
+  { id: 'bl', label: '↙', name: 'bottom left' },
+  { id: 'br', label: '↘', name: 'bottom right' },
+];
+
+/** How a page turns: which corner lifts, its paper, how loosely it rolls, and whether it wipes the page. */
+function PageFields({ to }: { to: Screen }) {
+  const st = useStudio.getState();
+  const page = to.travel.page ?? newPage();
+  const setPage = (patch: Partial<PageCurl>, tag?: string) => st.updateScreen(to.id, { travel: { ...to.travel, page: { ...page, ...patch } } }, tag);
+  return (
+    <>
+      <div className={s.seg} role="radiogroup" aria-label="Corner that lifts">
+        {CORNERS.map((c) => (
+          <button key={c.id} className={s.segItem} data-on={page.corner === c.id} aria-pressed={page.corner === c.id} onClick={() => setPage({ corner: c.id })} title={`Lift the ${c.name} corner first`}>
+            {c.label}
+          </button>
+        ))}
+      </div>
+      <Slider label="Roll size" value={Math.round(page.roll * 100)} min={30} max={250} unit="%" onChange={(v) => setPage({ roll: v / 100 }, `roll-${to.id}`)} />
+      <Swatches value={page.paper} onChange={(c) => setPage({ paper: c }, `paper-${to.id}`)} />
+      <Toggle label="Wipe: start on a blank page" value={page.wipe} onChange={(v) => setPage({ wipe: v })} />
+    </>
   );
 }
 

@@ -1,4 +1,4 @@
-import { ADJUSTMENTS, clampAdjust, EASE_TRAVEL, type Adjust, type AdjustId, type CameraPose, type Easing, type EaseId, type Key, type Layer, type LookKey, type Project, type Prop, type Screen } from './model';
+import { ADJUSTMENTS, clampAdjust, EASE_TRAVEL, newPage, type PageCurl, type Adjust, type AdjustId, type CameraPose, type Easing, type EaseId, type Key, type Layer, type LookKey, type Project, type Prop, type Screen } from './model';
 
 /* ----------------------------------------------------------------- easing -- */
 
@@ -155,14 +155,46 @@ export function cameraAt(project: Pick<Project, 'screens' | 'focal'>, t: number)
 }
 
 /** A page turn in progress: the screen it leaves, when that was, and how far it has turned (0–1, eased). */
-export type PageTurn = { from: Screen; to: Screen; start: number; e: number };
+export type PageTurn = { from: Screen; to: Screen; start: number; e: number; curl: PageCurl };
 
 export function pageAt(project: Pick<Project, 'screens'>, t: number): PageTurn | null {
   const where = locate(project.screens, t);
   if (!('seg' in where) || where.seg.to.travel.mode !== 'page') return null;
   const { seg } = where;
   const u = clamp((t - seg.start) / Math.max(1e-4, seg.end - seg.start), 0, 1);
-  return { from: seg.from, to: seg.to, start: seg.start, e: clamp(ease(seg.to.travel.ease, u), 0, 1) };
+  return { from: seg.from, to: seg.to, start: seg.start, e: clamp(ease(seg.to.travel.ease, u), 0, 1), curl: seg.to.travel.page ?? newPage() };
+}
+
+/**
+ * What the page wipes have cleared by time t: every layer from a screen
+ * before a wiping page turn that has started (layers on no screen count as
+ * before), and the blank paper left behind, if any. Drawing only: nothing is
+ * removed from the book.
+ */
+export function wipedAt(project: Pick<Project, 'screens' | 'layers'>, t: number): { layers: Set<string>; paper: string | null } {
+  const screens = project.screens;
+  let cut = -1;
+  let paper: string | null = null;
+  for (let i = 1; i < screens.length; i++) {
+    const to = screens[i];
+    if (to.travel.mode !== 'page') continue;
+    const curl = to.travel.page ?? newPage();
+    if (!curl.wipe) continue;
+    const from = screens[i - 1];
+    // Strictly after: the leaving page is drawn at the very moment it starts to turn
+    if (t > from.t + from.hold) {
+      cut = i;
+      paper = curl.paper;
+    }
+  }
+  const layers = new Set<string>();
+  if (cut < 0) return { layers, paper };
+  const index = new Map(screens.map((x, i) => [x.id, i]));
+  for (const l of project.layers) {
+    const i = l.screen ? index.get(l.screen) : -1;
+    if (i == null || i < cut) layers.add(l.id);
+  }
+  return { layers, paper };
 }
 
 /** Samples of the whole camera path, for drawing it. */

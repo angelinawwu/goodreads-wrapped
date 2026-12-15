@@ -138,6 +138,27 @@ export type Turn = {
 
 export const newTurn = (): Turn => ({ out: [], in: [], swing: 180, pivot: { x: 0.5, y: 0.92 } });
 
+/**
+ * A page turn: the screen before is a printed sheet that lifts at `corner`,
+ * rolls over and turns away, face down.
+ */
+export type PageCurl = {
+  /** The corner that lifts first */
+  corner: 'br' | 'bl' | 'tr' | 'tl';
+  /** The sheet's paper: its back, and the blank page a wipe leaves */
+  paper: string;
+  /** How loose the roll is, 1 = the default; bigger rolls wider */
+  roll: number;
+  /**
+   * Starts afresh: from the turn on, layers from the screens before it (and
+   * layers on no screen) aren't drawn, and the backdrop is blank paper. Only
+   * drawing changes, so the layers are all still there to undo or reuse.
+   */
+  wipe: boolean;
+};
+
+export const newPage = (): PageCurl => ({ corner: 'br', paper: '#efe5d0', roll: 1, wipe: true });
+
 /** How the camera gets *to* a screen from the one before it */
 export type Travel = {
   ease: Easing;
@@ -155,6 +176,8 @@ export type Travel = {
   twist: number;
   /** What swings, when mode is turn */
   turn?: Turn;
+  /** How the page turns, when mode is page. Unset means newPage(). */
+  page?: PageCurl;
 };
 
 export type Screen = {

@@ -299,7 +299,7 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
   };
   const world = stage.world;
   const pane: Rect = { x: 0, y: 0, w: rect.w, h: rect.h };
-  const sel = selectedLayerIds(st.selection).filter((id) => project.layers.some((l) => l.id === id && !l.hidden));
+  const sel = selectedLayerIds(st.selection).filter((id) => project.layers.some((l) => l.id === id && !l.hidden) && (world?.shown(id) ?? true));
   const resting = st.restingScreen();
   const restIndex = resting ? project.screens.findIndex((x) => x.id === resting.id) : -1;
   const next = restIndex >= 0 ? project.screens[restIndex + 1] : null;
