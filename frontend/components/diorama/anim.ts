@@ -13,7 +13,8 @@ export const EASES: { id: EaseId; label: string; bezier?: [number, number, numbe
   { id: 'out-expo', label: 'Out expo', bezier: [0.19, 1, 0.22, 1] },
   { id: 'out-cubic', label: 'Out cubic', bezier: [0.215, 0.61, 0.355, 1] },
   { id: 'out-quad', label: 'Out quad', bezier: [0.25, 0.46, 0.45, 0.94] },
-  { id: 'bounce', label: 'Bounce' },
+  /** Overshoots the target a little (about 7%), then settles back smoothly. A curve like any other, so its handles can be dragged. */
+  { id: 'bounce', label: 'Bounce', bezier: [0.34, 1.45, 0.64, 1] },
   { id: 'ease', label: 'Ease', bezier: [0.25, 0.1, 0.25, 1] },
   { id: 'linear', label: 'Linear', bezier: [0, 0, 1, 1] },
   { id: 'hold', label: 'Hold (step)' },
@@ -62,18 +63,8 @@ function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
   return f;
 }
 
-/** Lands, then bounces a few times, each smaller (never past the target). */
-function bounce(x: number) {
-  const n = 7.5625, d = 2.75;
-  if (x < 1 / d) return n * x * x;
-  if (x < 2 / d) return n * (x -= 1.5 / d) * x + 0.75;
-  if (x < 2.5 / d) return n * (x -= 2.25 / d) * x + 0.9375;
-  return n * (x -= 2.625 / d) * x + 0.984375;
-}
-
 export function ease(e: Easing, t: number): number {
   if (e.id === 'hold') return t < 1 ? 0 : 1;
-  if (e.id === 'bounce') return bounce(Math.min(1, Math.max(0, t)));
   // Unresolved "match the travel" (no screens to hand): the travel's own default
   if (e.id === 'travel') return ease(EASE_TRAVEL, t);
   const b = bezierOf(e);
