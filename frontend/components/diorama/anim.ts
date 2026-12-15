@@ -125,6 +125,10 @@ function segmentPose(screens: Screen[], seg: Segment, u: number, focal: number):
   // The plane you land facing on the next screen
   const target = b.z - focal;
   const d0 = a.z - target, d1 = focal;
+  if (travel.mode === 'page') {
+    // The camera is already waiting on the page underneath; the curl hides the cut
+    return { ...b };
+  }
   if (travel.mode === 'turn') {
     // The scenery moves, not the camera: a straight ease, so equal framings stay perfectly still
     pos = { x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), z: lerp(a.z, b.z, e) };
@@ -148,6 +152,17 @@ export function cameraAt(project: Pick<Project, 'screens' | 'focal'>, t: number)
   const { seg } = where;
   const u = (t - seg.start) / Math.max(1e-4, seg.end - seg.start);
   return segmentPose(screens, seg, clamp(u, 0, 1), project.focal);
+}
+
+/** A page turn in progress: the screen it leaves, when that was, and how far it has turned (0–1, eased). */
+export type PageTurn = { from: Screen; to: Screen; start: number; e: number };
+
+export function pageAt(project: Pick<Project, 'screens'>, t: number): PageTurn | null {
+  const where = locate(project.screens, t);
+  if (!('seg' in where) || where.seg.to.travel.mode !== 'page') return null;
+  const { seg } = where;
+  const u = clamp((t - seg.start) / Math.max(1e-4, seg.end - seg.start), 0, 1);
+  return { from: seg.from, to: seg.to, start: seg.start, e: clamp(ease(seg.to.travel.ease, u), 0, 1) };
 }
 
 /** Samples of the whole camera path, for drawing it. */

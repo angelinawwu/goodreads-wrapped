@@ -3,7 +3,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import { Compass, CornerDownRight, Pause, Play, Plus } from 'lucide-react';
-import { cameraAt, locate, poseAt } from './anim';
+import { cameraAt, locate, pageAt, poseAt } from './anim';
 import { findAsset, readImageFile } from './assets';
 import { uid, type CameraPose, type Layer, type Project } from './model';
 import { atDistance, framePoint, placeAsset, placeCutout } from './place';
@@ -130,8 +130,11 @@ export default function Stage() {
       const or = st.view !== 'screen' ? rel(orbitRef.current) : null;
       world.pose(st.time, eye, sel, true);
       if (sr && sr.w > 0) {
-        world.aimScreen(eye, sr, boardFor(st, sr));
+        const board = boardFor(st, sr);
+        world.aimScreen(eye, sr, board);
         world.render('screen', sr, H, { showHelpers: false, eye, gizmoOn: false });
+        const turn = st.fly ? null : pageAt(st.project, st.time);
+        if (turn) world.renderPageTurn(turn, sr, H, board, st.time, eye, sel);
       }
       if (or && or.w > 0 && orbitRef.current) {
         // A remounted 3D pane gets fresh controls; a drag the old ones were in the middle of is over

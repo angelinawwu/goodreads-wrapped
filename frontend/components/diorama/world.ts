@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { cameraAt, lookAt, poseAt, samplePath, turnPose } from './anim';
+import { cameraAt, lookAt, poseAt, samplePath, turnPose, type PageTurn } from './anim';
 import { buildPiece, pieceKey, sourceSize, type Piece } from './assets';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
 
@@ -98,6 +98,123 @@ function packAdjust(a: Adjust | undefined, out: [THREE.Vector3, THREE.Vector3, T
   out[2].set(v('tint'), ((a?.hue ?? 0) * Math.PI) / 180, v('fade'));
 }
 
+/**
+ * A page turn, drawn over the screen it reveals. The page is the screen being
+ * left, rendered into `page`. It rolls round a cylinder of radius `radius`
+ * whose axis lies along the fold line, `fold` in from the bottom right corner
+ * along `dir`, and lies flat again, face down, once it has rolled half way
+ * round. Everything is in frame px, y up, origin at the frame's centre.
+ */
+const CURL_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}`;
+
+const CURL_FRAG = /* glsl */ `
+uniform sampler2D page;
+uniform vec2 paneSize;
+uniform vec2 center;
+uniform float zoom;
+uniform vec2 halfSize;
+uniform vec2 dir;
+uniform float fold;
+uniform float radius;
+uniform vec3 paper;
+varying vec2 vUv;
+
+const float PI = 3.14159265;
+
+float sdBox(vec2 p, vec2 b) {
+  vec2 d = abs(p) - b;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+
+// How much of a frame px is on the page, anti-aliased to a screen px
+float onPage(vec2 q, float aa) { return 1.0 - smoothstep(-aa, aa, sdBox(q, halfSize)); }
+
+vec3 printed(vec2 q) { return texture2D(page, (center + q * zoom) / paneSize).rgb; }
+
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+// The back of the sheet: paper, with the print showing faintly through
+vec3 backOf(vec2 q) { return paper * mix(1.0, 0.72 + 0.28 * luma(printed(q)), 0.35); }
+
+// Premultiplied "over"
+vec4 over(vec4 under, vec3 rgb, float a) { return vec4(rgb * a, a) + under * (1.0 - a); }
+
+void main() {
+  vec2 p = (vUv * paneSize - center) / zoom;
+  float aa = 0.75 / zoom;
+  vec2 corner = vec2(halfSize.x, -halfSize.y);
+  // Distance in from the corner, across the fold
+  float s = dot(p - corner, dir);
+  float r = max(radius, 0.5);
+  float L = fold;
+  vec4 col = vec4(0.0);
+
+  // 1. The curl's shadow on the screen underneath, deepest right under its rim
+  {
+    float rim = (L - r) - s;
+    vec2 q = p + (L - r * PI * 0.5 - s) * dir;
+    float there = onPage(q, r * 0.6 + aa);
+    float a = 0.42 * there * (1.0 - smoothstep(0.0, r * 1.8 + 6.0, rim)) * smoothstep(-r, 0.0, rim);
+    col = over(col, vec3(0.0), a);
+  }
+
+  // 2. The page still lying flat, dimming a little as it starts to lift
+  {
+    float a = onPage(p, aa) * smoothstep(L - aa, L + aa, s);
+    float lift = 1.0 - 0.14 * (1.0 - smoothstep(0.0, r * 2.5, s - L));
+    col = over(col, printed(p) * lift, a);
+  }
+
+  // 3. The turned-over part's shadow, falling down and right onto both pages
+  {
+    vec2 off = vec2(0.35, -0.55) * r + vec2(1.5, -2.0);
+    float blur = r * 0.7 + 3.0;
+    vec2 pp = p - off;
+    float sp = dot(pp - corner, dir);
+    vec2 q = pp + ((2.0 * L - PI * r - sp) - sp) * dir;
+    float a = 0.32 * onPage(q, blur) * smoothstep(L - blur, L + blur * 0.5, sp);
+    col = over(col, vec3(0.0), a);
+  }
+
+  // 4. The roll. Seen from above, its far half (the back of the sheet) hides its near half (the print)
+  if (s > L - r - aa && s < L + aa) {
+    float k = clamp((L - s) / r, 0.0, 1.0);
+    float th = asin(k);
+    float edge = smoothstep(L - r - aa, L - r + aa, s);
+    // Near half: the printed side, curving away from the light
+    vec2 q1 = p + ((L - r * th) - s) * dir;
+    float a1 = onPage(q1, aa) * edge;
+    col = over(col, printed(q1) * (0.5 + 0.45 * cos(th)), a1);
+    // Far half: the back, brightest where it faces up, with a soft sheen along the roll
+    float th2 = PI - th;
+    vec2 q2 = p + ((L - r * th2) - s) * dir;
+    float a2 = onPage(q2, aa) * edge;
+    float nz = -cos(th2);
+    float shade = 0.62 + 0.36 * nz + 0.14 * exp(-pow((th2 - 0.72 * PI) * 3.2, 2.0));
+    col = over(col, backOf(q2) * shade, a2);
+  }
+
+  // 5. The turned-over part, lying face down on top
+  {
+    float u = s - L + PI * r;
+    vec2 q = p + ((L - u) - s) * dir;
+    float a = onPage(q, aa) * smoothstep(L - aa, L + aa, s);
+    float shade = 0.9 + 0.08 * smoothstep(0.0, r * 3.0, s - L);
+    col = over(col, backOf(q) * shade, a);
+  }
+
+  if (col.a < 0.002) discard;
+  gl_FragColor = col;
+}`;
+
+/** Where a page turn starts its fold, and how the fold turns as it goes */
+const CURL_ANGLE = { start: 34, end: 10 };
+
 const SHADOW_PAD = 0.1;
 /** Just behind its piece: layers on one page sit 1.5 apart, so the shadow must land in front of the next one back */
 const SHADOW_Z = -0.25;
@@ -190,6 +307,35 @@ export class World {
   /** Held while comparing: draws every layer without its colour adjustments or the book's grade */
   compare = false;
   private orbitDom: HTMLElement | null = null;
+  /** Page turns: the leaving page is drawn here, then curled over the screen below */
+  private pageTarget: THREE.WebGLRenderTarget | null = null;
+  private curlCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private curl = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({
+      vertexShader: CURL_VERT,
+      fragmentShader: CURL_FRAG,
+      uniforms: {
+        page: { value: null },
+        paneSize: { value: new THREE.Vector2() },
+        center: { value: new THREE.Vector2() },
+        zoom: { value: 1 },
+        halfSize: { value: new THREE.Vector2() },
+        dir: { value: new THREE.Vector2() },
+        fold: { value: 0 },
+        radius: { value: 0 },
+        // Raw sRGB, like the paper layers' textures, so the back of a page matches them
+        paper: { value: new THREE.Color().setStyle('#f4ecdc', THREE.LinearSRGBColorSpace) },
+      },
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      // The shader composites its layers itself, premultiplied
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+    }),
+  );
   private orbitAimed = false;
   onPieceReady: (() => void) | null = null;
 
@@ -498,6 +644,65 @@ export class World {
     }
   }
 
+  /**
+   * Draws a page turn over the screen pane, which must already show the
+   * screen it turns to. The screen it leaves is drawn as it was when the turn
+   * began, into a texture, then curled off from the bottom right corner.
+   * Leaves the layers posed (and the camera aimed) for `t` and `eye` again.
+   */
+  renderPageTurn(turn: PageTurn, pane: Rect, canvasH: number, board: Board, t: number, eye: CameraPose, selected: string[]) {
+    const project = this.project;
+    if (!project || turn.e >= 1) return;
+    const r = this.renderer;
+    const dpr = r.getPixelRatio();
+    const pw = Math.max(1, Math.round(pane.w * dpr)), ph = Math.max(1, Math.round(pane.h * dpr));
+    if (!this.pageTarget) this.pageTarget = new THREE.WebGLRenderTarget(pw, ph, { samples: 4 });
+    else if (this.pageTarget.width !== pw || this.pageTarget.height !== ph) this.pageTarget.setSize(pw, ph);
+
+    // The leaving page, frozen at the moment it started to turn
+    this.pose(turn.start, turn.from.camera, [], true);
+    this.aimScreen(turn.from.camera, pane, board);
+    this.helpers.visible = false;
+    this.live.visible = false;
+    const gizmo = this.gizmo?.getHelper();
+    const gizmoWas = gizmo?.visible ?? false;
+    if (gizmo) gizmo.visible = false;
+    r.setRenderTarget(this.pageTarget);
+    r.setClearColor(new THREE.Color(project.background));
+    r.clear();
+    r.render(this.scene, this.screenCam);
+    r.setRenderTarget(null);
+    if (gizmo) gizmo.visible = gizmoWas;
+
+    // The curl, over the pane
+    const { w, h } = project.frame;
+    const e = turn.e;
+    const a = ((CURL_ANGLE.start + (CURL_ANGLE.end - CURL_ANGLE.start) * e) * Math.PI) / 180;
+    const dir = { x: -Math.cos(a), y: Math.sin(a) };
+    // The roll is tight as the corner lifts, loosest mid-turn
+    const radius = Math.min(w, h) * (0.035 + 0.075 * Math.sin(Math.PI * Math.min(1, e * 1.15)));
+    // Far enough that the far corner has rolled over and its shadow has cleared the frame
+    const far = w * Math.cos(a) + h * Math.sin(a);
+    const fold = e * (far + (Math.PI * radius) / 2 + radius * 2 + 24);
+    const u = this.curl.material.uniforms;
+    u.page.value = this.pageTarget.texture;
+    u.paneSize.value.set(pane.w, pane.h);
+    // The frame's centre in pane px from the bottom, as aimScreen places it
+    u.center.value.set(pane.w / 2 + board.x, pane.h / 2 - board.y);
+    u.zoom.value = board.zoom;
+    u.halfSize.value.set(w / 2, h / 2);
+    u.dir.value.set(dir.x, dir.y);
+    u.fold.value = fold;
+    u.radius.value = radius;
+    const y = canvasH - pane.y - pane.h;
+    r.setViewport(pane.x, y, pane.w, pane.h);
+    r.setScissor(pane.x, y, pane.w, pane.h);
+    r.render(this.curl, this.curlCam);
+
+    this.pose(t, eye, selected, true);
+    this.aimScreen(eye, pane, board);
+  }
+
   /** Frames the whole book in the 3D view. */
   aimOrbit(project: Project, force = false) {
     if (this.orbitAimed && !force) return;
@@ -647,6 +852,9 @@ export class World {
       node.mesh.geometry.dispose();
       node.shadow.geometry.dispose();
     }
+    this.pageTarget?.dispose();
+    this.curl.geometry.dispose();
+    this.curl.material.dispose();
     this.renderer.dispose();
   }
 }

@@ -146,8 +146,11 @@ export type Travel = {
    * scene reads as a steady dive (infinite-zoom feel). glide: plain spline.
    * turn: the camera keeps (or eases straight to) its framing while `turn`
    * swings scenery out and in.
+   * page: the screen before is a printed page that curls up from its bottom
+   * right corner and turns over, showing this screen underneath. The camera
+   * cuts straight to this screen's framing.
    */
-  mode: 'zoom' | 'glide' | 'turn';
+  mode: 'zoom' | 'glide' | 'turn' | 'page';
   /** Extra roll added along the way, degrees */
   twist: number;
   /** What swings, when mode is turn */

@@ -528,11 +528,14 @@ function TravelPanel({ id, embedded }: { id: string; embedded?: boolean }) {
         >
           Turn
         </button>
+        <button className={s.segItem} data-on={to.travel.mode === 'page'} onClick={() => setTravel({ mode: 'page', twist: 0 })} title="The screen before curls up from its bottom right corner and turns over like a page, showing this one underneath">
+          Page
+        </button>
       </div>
       <EaseEditor value={to.travel.ease} onChange={(e, tag) => setTravel({ ease: e }, tag)} />
       {to.travel.mode === 'turn' ? (
         <TurnFields from={from} to={to} />
-      ) : (
+      ) : to.travel.mode === 'page' ? null : (
         <NumberField label="Twist" value={to.travel.twist} suffix="°" onChange={(v, tag) => setTravel({ twist: v }, tag ?? `twist-${id}`)} title="Rolls the camera on the way and back out, like turning a page" />
       )}
     </Section>
