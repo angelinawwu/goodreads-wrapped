@@ -2,8 +2,8 @@
 
 import { useRef, useState } from 'react';
 import { Copy, Eye, EyeOff, Lock, LockOpen, Scissors, Trash2, Crosshair, Navigation } from 'lucide-react';
-import { bezierOf, EASES, ease, keyAt, keyedLook, locate, poseAt } from './anim';
-import { clampAdjust, FRAMES, newTurn, PAPER_SWATCHES, SOFTNESS, tidyAdjust, uid, type Adjust, type Easing, type Idle, type Key, type Layer, type Pivot, type Prop, type Screen } from './model';
+import { bezierOf, EASES, ease, keyAt, keyEase, keyedLook, locate, poseAt } from './anim';
+import { clampAdjust, EASE_MATCH, EASE_TRAVEL, FRAMES, newTurn, PAPER_SWATCHES, SOFTNESS, tidyAdjust, uid, type Adjust, type Easing, type Idle, type Key, type Layer, type Pivot, type Prop, type Screen } from './model';
 import { atDistance } from './place';
 import { eyeOf } from './Stage';
 import { selectedLayerIds, useStudio } from './store';
@@ -331,11 +331,11 @@ function applyPreset(layer: Layer, id: (typeof PRESETS)[number]['id']) {
   const arriveFrom = prev ? Math.max(prev.t + prev.hold, sc.t - 0.9) : Math.max(0, sc.t - 0.9);
   const eye = eyeOf();
   const d = (eye.z - pose.z) / project.focal;
-  const k = (p: Prop, from: number, to: number, out = false, ez: Easing = { id: 'out-quart' }) => {
+  const k = (p: Prop, from: number, to: number, out = false, ez: Easing = EASE_MATCH) => {
     const keys: Key[] = (layer.tracks[p] ?? []).filter((x) => x.screen !== sc.id);
     if (out) {
       keys.push({ id: uid('k_'), screen: sc.id, v: from, ease: ez });
-      keys.push({ id: uid('k_'), t: sc.t + sc.hold + Math.min(0.9, nx ? nx.t - sc.t - sc.hold : 0.9), v: to, ease: { id: 'in-out-cubic' } });
+      keys.push({ id: uid('k_'), t: sc.t + sc.hold + Math.min(0.9, nx ? nx.t - sc.t - sc.hold : 0.9), v: to, ease: EASE_MATCH });
     } else {
       keys.push({ id: uid('k_'), t: arriveFrom, v: from, ease: { id: 'linear' } });
       keys.push({ id: uid('k_'), screen: sc.id, v: to, ease: ez });
@@ -363,7 +363,7 @@ function applyPreset(layer: Layer, id: (typeof PRESETS)[number]['id']) {
       tracks.y = k('y', pose.y - project.frame.h * 0.9 * d, pose.y);
       break;
     case 'fade':
-      tracks.opacity = k('opacity', 0, pose.opacity, false, { id: 'ease' });
+      tracks.opacity = k('opacity', 0, pose.opacity);
       break;
     case 'door':
       patch.pivot = 'left';
@@ -567,11 +567,11 @@ function TurnFields({ from, to }: { from: Screen; to: Screen }) {
       const here = keyedLook(keys, p.screens, from.t);
       const rest = keys.filter((k) => k.screen !== from.id && k.screen !== to.id);
       // Hold the day look up to the turn, then ease into night in step with it
-      const day = keys.find((k) => k.screen === from.id) ?? { id: uid('c_'), screen: from.id, v: here, ease: to.travel.ease };
+      const day = keys.find((k) => k.screen === from.id) ?? { id: uid('c_'), screen: from.id, v: here, ease: EASE_MATCH };
       const night: Adjust = { ...here };
       for (const [k, v] of Object.entries(NIGHT) as [keyof Adjust, number][]) night[k] = (night[k] ?? 0) + v;
       const prev = keys.find((k) => k.screen === to.id);
-      return { ...p, gradeKeys: [...rest, day, { id: prev?.id ?? uid('c_'), screen: to.id, v: tidyAdjust(clampAdjust(night)) ?? {}, ease: to.travel.ease }] };
+      return { ...p, gradeKeys: [...rest, day, { id: prev?.id ?? uid('c_'), screen: to.id, v: tidyAdjust(clampAdjust(night)) ?? {}, ease: EASE_MATCH }] };
     });
   };
   return (
@@ -611,8 +611,16 @@ function TurnFields({ from, to }: { from: Screen; to: Screen }) {
 
 /* ================================================================ easing === */
 
-export function EaseEditor({ value, onChange }: { value: Easing; onChange: (e: Easing, tag?: string) => void }) {
-  const b = bezierOf(value) ?? [0, 0, 1, 1];
+/**
+ * A curve, drawn and editable. Pass `match` (the curve of the travel a key plays
+ * during) to offer "Match screen travel"; a key keeps following the travel
+ * until you pick or drag a curve of its own.
+ */
+export function EaseEditor({ value, match, onChange }: { value: Easing; match?: Easing; onChange: (e: Easing, tag?: string) => void }) {
+  const matching = value.id === 'travel';
+  const shown = matching ? (match ?? EASE_TRAVEL) : value;
+  const bz = bezierOf(shown);
+  const b = bz ?? [0, 0, 1, 1];
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<0 | 1 | null>(null);
   const tag = useRef('');
@@ -620,9 +628,9 @@ export function EaseEditor({ value, onChange }: { value: Easing; onChange: (e: E
   const X = (x: number) => P + x * (W - P * 2);
   const Y = (y: number) => H - P - y * (H - P * 2);
   const pts: string[] = [];
-  for (let i = 0; i <= 40; i++) {
-    const u = i / 40;
-    pts.push(`${X(u).toFixed(1)},${Y(ease(value, u)).toFixed(1)}`);
+  for (let i = 0; i <= 80; i++) {
+    const u = i / 80;
+    pts.push(`${X(u).toFixed(1)},${Y(ease(shown, u)).toFixed(1)}`);
   }
   const move = (e: React.PointerEvent) => {
     if (drag.current == null) return;
@@ -634,18 +642,19 @@ export function EaseEditor({ value, onChange }: { value: Easing; onChange: (e: E
     nb[drag.current * 2 + 1] = Math.round(y * 1000) / 1000;
     onChange({ id: 'custom', bezier: nb }, tag.current);
   };
+  const label = (e: Easing) => (e.id === 'custom' ? 'Custom curve' : (EASES.find((x) => x.id === e.id)?.label ?? e.id));
   return (
     <div className={s.easeEditor}>
       <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className={s.easeSvg} onPointerMove={move} onPointerUp={() => (drag.current = null)}>
         <rect x={X(0)} y={Y(1)} width={X(1) - X(0)} height={Y(0) - Y(1)} className={s.easeBox} />
-        {value.id !== 'hold' && (
+        {bz && (
           <>
             <line x1={X(0)} y1={Y(0)} x2={X(b[0])} y2={Y(b[1])} className={s.easeArm} />
             <line x1={X(1)} y1={Y(1)} x2={X(b[2])} y2={Y(b[3])} className={s.easeArm} />
           </>
         )}
         <polyline points={pts.join(' ')} className={s.easeCurve} />
-        {value.id !== 'hold' &&
+        {bz &&
           ([0, 1] as const).map((h) => (
             <circle
               key={h}
@@ -662,6 +671,7 @@ export function EaseEditor({ value, onChange }: { value: Easing; onChange: (e: E
           ))}
       </svg>
       <select className={s.select} value={value.id} onChange={(e) => onChange({ id: e.target.value as Easing['id'] })}>
+        {match && <option value="travel">Match screen travel</option>}
         {EASES.map((x) => (
           <option key={x.id} value={x.id}>
             {x.label}
@@ -669,6 +679,7 @@ export function EaseEditor({ value, onChange }: { value: Easing; onChange: (e: E
         ))}
         <option value="custom">Custom curve</option>
       </select>
+      {matching && <span className={s.faint}>Following the travel: {label(shown)}. Pick a curve, or drag a handle, to set its own.</span>}
       {value.id === 'custom' && <span className={`${s.mono} ${s.faint}`}>cubic-bezier({b.join(', ')})</span>}
     </div>
   );
@@ -690,7 +701,7 @@ function KeyPanel() {
         <NumberField label="Value" value={key.v} step={sel.prop === 'scale' || sel.prop === 'opacity' ? 0.01 : 1} digits={sel.prop === 'scale' || sel.prop === 'opacity' ? 2 : 1} onChange={(v, tag) => st.updateKey(layer.id, sel.prop, key.id, { v }, tag ?? `kv-${key.id}`)} />
         {sc ? (
           <p className={s.hint}>
-            Held for all of <strong>{sc.name}</strong>. It moves with the screen when you retime it. Drag the diamond off the screen to pin it to a time instead.
+            Held for all of <strong>{sc.name}</strong>. It moves with the screen when you retime it. Drag the diamond off the screen&rsquo;s start to pin it to a time instead.
           </p>
         ) : (
           <NumberField label="At" value={key.t ?? 0} step={0.02} digits={2} suffix="s" min={0} onChange={(v, tag) => st.updateKey(layer.id, sel.prop, key.id, { t: v }, tag ?? `kt-${key.id}`)} />
@@ -700,7 +711,7 @@ function KeyPanel() {
         </button>
       </Section>
       <Section title="Easing into this key">
-        <EaseEditor value={key.ease} onChange={(e, tag) => st.updateKey(layer.id, sel.prop, key.id, { ease: e }, tag)} />
+        <EaseEditor value={key.ease} match={keyEase(layer.tracks[sel.prop] ?? [], st.project.screens, key.id)} onChange={(e, tag) => st.updateKey(layer.id, sel.prop, key.id, { ease: e }, tag)} />
       </Section>
       <button className={s.btnDanger} onClick={() => st.removeKey(layer.id, sel.prop, key.id)}>
         <Trash2 size={13} /> Delete key

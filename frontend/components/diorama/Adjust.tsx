@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Eye, RotateCcw, Trash2 } from 'lucide-react';
-import { keyAt, keyedLook, keyTime, lookNeighbours } from './anim';
+import { keyAt, keyEase, keyedLook, keyTime, lookNeighbours } from './anim';
 import { ADJUSTMENTS, tidyAdjust, type Adjust, type AdjustId, type LookKey } from './model';
 import { stage } from './Stage';
 import { alwaysOf, looksOf, useStudio, type LookOwner } from './store';
@@ -210,7 +210,7 @@ export function LookKeyPanel({ owner, keyId }: { owner: LookOwner; keyId: string
         <h3 className={s.sectionTitle}>{layer ? `${layer.name}: colour key` : 'Grade key'}</h3>
         {sc ? (
           <p className={s.hint}>
-            Held for all of <strong>{sc.name}</strong>, and moves with it when you retime it. Drag the diamond off the screen to pin it to a time instead.
+            Held for all of <strong>{sc.name}</strong>, and moves with it when you retime it. Drag the diamond off the screen&rsquo;s start to pin it to a time instead.
           </p>
         ) : (
           <NumberField label="At" value={key.t ?? 0} step={0.02} digits={2} suffix="s" min={0} onChange={(v, t) => st.updateLookKey(owner, keyId, { t: v }, t ?? `${tag}-t`)} />
@@ -219,7 +219,7 @@ export function LookKeyPanel({ owner, keyId }: { owner: LookOwner; keyId: string
       </section>
       <section className={s.section}>
         <h3 className={s.sectionTitle}>Easing into this key</h3>
-        <EaseEditor value={key.ease} onChange={(e, t) => st.updateLookKey(owner, keyId, { ease: e }, t)} />
+        <EaseEditor value={key.ease} match={keyEase(looksOf(project, owner) ?? [], project.screens, keyId)} onChange={(e, t) => st.updateLookKey(owner, keyId, { ease: e }, t)} />
       </section>
       <section className={s.section}>
         <div className={s.row}>

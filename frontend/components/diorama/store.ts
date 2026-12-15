@@ -6,8 +6,8 @@ import { sourceSize } from './assets';
 import {
   ANIMATABLE,
   duration,
-  EASE_LOOK,
-  EASE_OUT,
+  EASE_MATCH,
+  matchTravelEases,
   newLayer,
   newProject,
   newScreen,
@@ -166,6 +166,7 @@ export const useStudio = create<State & Actions>((set, get) => ({
   hydrated: false,
 
   load(project) {
+    project = matchTravelEases(project);
     set({ project, past: [], future: [], selection: { kind: 'none' }, time: 0, fly: null, reframe: null, hydrated: true });
   },
 
@@ -248,11 +249,11 @@ export const useStudio = create<State & Actions>((set, get) => ({
               if (!list.length && record) {
                 const base = l[prop];
                 if (!(resting && resting.id === screens[0]?.id) && time > 0)
-                  list.push({ id: uid('k_'), screen: screens[0]?.id, v: base, ease: EASE_OUT });
+                  list.push({ id: uid('k_'), screen: screens[0]?.id, v: base, ease: EASE_MATCH });
               }
               const hit = keyAt(list, screens, time);
               if (hit) list[list.indexOf(hit)] = { ...hit, v };
-              else list.push(resting ? { id: uid('k_'), screen: resting.id, v, ease: EASE_OUT } : { id: uid('k_'), t: time, v, ease: EASE_OUT });
+              else list.push(resting ? { id: uid('k_'), screen: resting.id, v, ease: EASE_MATCH } : { id: uid('k_'), t: time, v, ease: EASE_MATCH });
               next.tracks[prop] = list;
             } else {
               (next as Record<Prop, number>)[prop] = v;
@@ -336,7 +337,7 @@ export const useStudio = create<State & Actions>((set, get) => ({
     const where = locate(project.screens, time);
     const resting = 'rest' in where ? where.rest : null;
     const v = poseAt(layer, project.screens, time, false)[prop];
-    const key: Key = resting ? { id: uid('k_'), screen: resting.id, v, ease: EASE_OUT } : { id: uid('k_'), t: time, v, ease: EASE_OUT };
+    const key: Key = resting ? { id: uid('k_'), screen: resting.id, v, ease: EASE_MATCH } : { id: uid('k_'), t: time, v, ease: EASE_MATCH };
     get().edit((p) => ({
       ...p,
       layers: p.layers.map((l) => (l.id === layerId ? { ...l, tracks: { ...l.tracks, [prop]: [...keys, key] } } : l)),
@@ -562,7 +563,7 @@ function withAlways(p: Project, owner: LookOwner, fn: (a: Adjust | undefined) =>
 function newLookKey(screens: Screen[], time: number, v: Adjust): LookKey {
   const where = locate(screens, time);
   const resting = 'rest' in where ? where.rest : null;
-  return resting ? { id: uid('c_'), screen: resting.id, v, ease: EASE_LOOK } : { id: uid('c_'), t: time, v, ease: EASE_LOOK };
+  return resting ? { id: uid('c_'), screen: resting.id, v, ease: EASE_MATCH } : { id: uid('c_'), t: time, v, ease: EASE_MATCH };
 }
 
 export { cloneProject, newLayer };

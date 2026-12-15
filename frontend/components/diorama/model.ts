@@ -56,7 +56,10 @@ export type EaseId =
   | 'in-out-quart'
   | 'in-out-quint'
   | 'in-out-expo'
+  | 'bounce'
   | 'hold'
+  /** A key's default: whatever the screen travel it plays during uses */
+  | 'travel'
   | 'custom';
 
 export type Easing = { id: EaseId; /** cubic-bezier control points when id = custom */ bezier?: [number, number, number, number] };
@@ -188,6 +191,8 @@ export type Project = {
   cutouts: Cutout[];
   layers: Layer[];
   screens: Screen[];
+  /** Set once the book's old default key eases were switched to match the travel */
+  matchTravel?: true;
   createdAt: number;
   updatedAt: number;
 };
@@ -234,10 +239,29 @@ export const SOFTNESS = 0.6;
 
 export const uid = (p = '') => `${p}${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`;
 
-export const EASE_OUT: Easing = { id: 'out-quart' };
 export const EASE_TRAVEL: Easing = { id: 'in-out-cubic' };
-/** Colour keys ease like the camera does by default, so a look changes in step with the travel */
-export const EASE_LOOK: Easing = EASE_TRAVEL;
+/** Keys (layer and colour) ease like the camera does until you pick a curve, so they move in step with the travel */
+export const EASE_MATCH: Easing = { id: 'travel' };
+
+/**
+ * Books made before keys matched the travel stored the old fixed defaults
+ * (out-quart and in-out-cubic) on every key. Switches those to match, once.
+ */
+export function matchTravelEases(p: Project): Project {
+  if (p.matchTravel) return p;
+  const swap = <K extends { ease: Easing }>(keys: K[] | undefined, old: EaseId[]) =>
+    keys?.map((k) => (old.includes(k.ease.id) ? { ...k, ease: EASE_MATCH } : k));
+  return {
+    ...p,
+    matchTravel: true,
+    gradeKeys: swap(p.gradeKeys, ['in-out-cubic']),
+    layers: p.layers.map((l) => {
+      const tracks = { ...l.tracks };
+      for (const prop of Object.keys(tracks) as Prop[]) tracks[prop] = swap(tracks[prop], ['out-quart', 'in-out-cubic']);
+      return { ...l, tracks, looks: swap(l.looks, ['in-out-cubic']) };
+    }),
+  };
+}
 
 export function newScreen(partial: Partial<Screen> = {}): Screen {
   return {
@@ -289,6 +313,7 @@ export function newProject(name = 'Untitled book'): Project {
     cutouts: [],
     layers: [],
     screens: [newScreen({ name: 'Cover', t: 0, hold: 1.5 })],
+    matchTravel: true,
     createdAt: now,
     updatedAt: now,
   };

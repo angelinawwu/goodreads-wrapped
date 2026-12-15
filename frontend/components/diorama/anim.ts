@@ -1,4 +1,4 @@
-import { ADJUSTMENTS, clampAdjust, type Adjust, type AdjustId, type CameraPose, type Easing, type EaseId, type Key, type Layer, type LookKey, type Project, type Prop, type Screen } from './model';
+import { ADJUSTMENTS, clampAdjust, EASE_TRAVEL, type Adjust, type AdjustId, type CameraPose, type Easing, type EaseId, type Key, type Layer, type LookKey, type Project, type Prop, type Screen } from './model';
 
 /* ----------------------------------------------------------------- easing -- */
 
@@ -13,6 +13,7 @@ export const EASES: { id: EaseId; label: string; bezier?: [number, number, numbe
   { id: 'out-expo', label: 'Out expo', bezier: [0.19, 1, 0.22, 1] },
   { id: 'out-cubic', label: 'Out cubic', bezier: [0.215, 0.61, 0.355, 1] },
   { id: 'out-quad', label: 'Out quad', bezier: [0.25, 0.46, 0.45, 0.94] },
+  { id: 'bounce', label: 'Bounce' },
   { id: 'ease', label: 'Ease', bezier: [0.25, 0.1, 0.25, 1] },
   { id: 'linear', label: 'Linear', bezier: [0, 0, 1, 1] },
   { id: 'hold', label: 'Hold (step)' },
@@ -61,8 +62,20 @@ function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
   return f;
 }
 
-export function ease(e: Easing, t: number) {
+/** Lands, then bounces a few times, each smaller (never past the target). */
+function bounce(x: number) {
+  const n = 7.5625, d = 2.75;
+  if (x < 1 / d) return n * x * x;
+  if (x < 2 / d) return n * (x -= 1.5 / d) * x + 0.75;
+  if (x < 2.5 / d) return n * (x -= 2.25 / d) * x + 0.9375;
+  return n * (x -= 2.625 / d) * x + 0.984375;
+}
+
+export function ease(e: Easing, t: number): number {
   if (e.id === 'hold') return t < 1 ? 0 : 1;
+  if (e.id === 'bounce') return bounce(Math.min(1, Math.max(0, t)));
+  // Unresolved "match the travel" (no screens to hand): the travel's own default
+  if (e.id === 'travel') return ease(EASE_TRAVEL, t);
   const b = bezierOf(e);
   if (!b) return t;
   return cubicBezier(b[0], b[1], b[2], b[3])(Math.min(1, Math.max(0, t)));
@@ -160,10 +173,28 @@ export function samplePath(project: Pick<Project, 'screens' | 'focal'>, step = 1
 
 export type Pose = Pick<Layer, Prop>;
 
-type Point = { t: number; v: number; ease: Easing };
+type Point = { t: number; v: number; ease: Easing; id?: string };
 
 /** Anything placed on the timeline the way keys are: at a time, or held across a screen's rest. */
-type Timed = { t?: number; screen?: string; ease: Easing };
+type Timed = { id: string; t?: number; screen?: string; ease: Easing };
+
+/**
+ * The easing of the screen travel a stretch of the timeline plays during:
+ * the travel its middle falls in, or else the nearest one.
+ */
+export function travelEaseAt(screens: Screen[], a: number, b: number): Easing {
+  const m = (a + b) / 2;
+  let best = EASE_TRAVEL, gap = Infinity;
+  for (let i = 1; i < screens.length; i++) {
+    const lo = screens[i - 1].t + screens[i - 1].hold, hi = screens[i].t;
+    const d = m < lo ? lo - m : m > hi ? m - hi : 0;
+    if (d < gap) {
+      gap = d;
+      best = screens[i].travel.ease;
+    }
+  }
+  return best;
+}
 
 /** A track's keys as plain timed points; a screen key holds across its rest. */
 export function keyPoints<K extends Timed>(keys: K[], screens: Screen[], value: (k: K) => number = (k) => (k as unknown as Key).v): Point[] {
@@ -173,13 +204,27 @@ export function keyPoints<K extends Timed>(keys: K[], screens: Screen[], value: 
     if (k.screen) {
       const s = screens.find((x) => x.id === k.screen);
       if (!s) continue;
-      pts.push({ t: s.t, v, ease: k.ease });
+      pts.push({ t: s.t, v, ease: k.ease, id: k.id });
       if (s.hold > 0) pts.push({ t: s.t + s.hold, v, ease: { id: 'linear' } });
     } else if (k.t != null) {
-      pts.push({ t: k.t, v, ease: k.ease });
+      pts.push({ t: k.t, v, ease: k.ease, id: k.id });
     }
   }
-  return pts.sort((a, b) => a.t - b.t);
+  pts.sort((a, b) => a.t - b.t);
+  // A key that matches the travel takes the curve of the travel it plays during
+  for (let i = 0; i < pts.length; i++) {
+    if (pts[i].ease.id !== 'travel') continue;
+    const from = i > 0 ? pts[i - 1].t : pts[i].t;
+    pts[i] = { ...pts[i], ease: travelEaseAt(screens, from, pts[i].t) };
+  }
+  return pts;
+}
+
+/** The curve a key actually eases in with: its own, or the travel's when it matches it. */
+export function keyEase<K extends Timed>(keys: K[], screens: Screen[], id: string): Easing {
+  const k = keys.find((x) => x.id === id);
+  if (!k || k.ease.id !== 'travel') return k?.ease ?? EASE_TRAVEL;
+  return keyPoints(keys, screens, () => 0).find((p) => p.id === id)?.ease ?? EASE_TRAVEL;
 }
 
 export function keyTime(k: Pick<Timed, 't' | 'screen'>, screens: Screen[]) {
