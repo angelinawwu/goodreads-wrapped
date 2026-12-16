@@ -70,6 +70,8 @@ export default function Studio() {
     const place = (e: Event) => {
       const { cutoutId } = (e as CustomEvent<{ cutoutId: string }>).detail;
       const st = useStudio.getState();
+      // The genre windows tool places it in its own scene
+      if (st.windows) return;
       const c = st.project.cutouts.find((x) => x.id === cutoutId);
       if (!c) return;
       st.addLayer(placeCutout(st.project, c, eyeOf(), st.restingScreen()?.id ?? null));
@@ -112,8 +114,9 @@ export default function Studio() {
         {!present && <Inspector />}
       </div>
       {!present && <Timeline />}
-      {cut && <CutTable />}
       {windows && <GenreWindows />}
+      {/* After the windows tool, so the cutting table opens over it */}
+      {cut && <CutTable />}
       <Toaster theme="dark" position="bottom-center" toastOptions={{ className: s.toast }} />
     </div>
   );

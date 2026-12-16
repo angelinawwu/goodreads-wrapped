@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppWindow, Copy, Eye, EyeOff, Pause, Play, Plus, Redo2, ScanEye, Trash2, Undo2, X } from 'lucide-react';
+import { AppWindow, Copy, Eye, EyeOff, Pause, Play, Plus, Redo2, ScanEye, Scissors, Trash2, Undo2, X } from 'lucide-react';
 import { EASES } from './anim';
 import { buildPiece, sourceSize, thumbOf, usePlates } from './assets';
 import { DialSlider } from './controls';
@@ -63,6 +63,27 @@ function setValue(l: WindowLayer, prop: InsideProp, v: number, inside: boolean):
   else next[prop] = v;
   return { ...l, inside: Object.keys(next).length ? next : undefined };
 }
+
+/**
+ * Adds a layer to a template `depth` behind the page, sized to `width` frame
+ * px as seen through the window, or (cover) to fill the whole screen once
+ * inside. Type reads at its own size. Returns the new layer's id.
+ */
+function addLayer(project: Project, template: WindowTemplate, slot: number, name: string, source: Layer['source'], depth: number, size: { width?: number; cover?: boolean }, extra: Partial<Layer> = {}): string {
+  const l = newLayer({ name, source, x: 0, y: 0, z: -depth, shadow: 0.5, ...extra }) as WindowLayer;
+  const genre = template.genres[0] ?? template.name;
+  const box = sourceSize(l, bookFor(project, genre, '34'));
+  if (source.kind === 'text') l.scale = round(1 / depthScale(1, depth), 3);
+  else if (size.cover) {
+    const kIn = depthScale(viewInto(kitOf(project), slot, template, 1, project.frame.w, project.frame.h).kp, depth);
+    l.scale = round(Math.max(project.frame.w / (box.w * kIn), project.frame.h / (box.h * kIn)) * 1.04, 3);
+  } else l.scale = round((size.width ?? 160) / (box.w * depthScale(1, depth)), 3);
+  editTemplate(template.id, (t) => ({ ...t, layers: [...t.layers, l] }));
+  return l.id;
+}
+
+/** Opens the cutting table over the tool: on a plate, a piece to re-cut, or a layer to turn into its piece */
+const openCut = (assetId: string, cutoutId: string | null = null, layerId?: string) => st().set('cut', { assetId, cutoutId, layerId });
 
 const valueIn = (l: WindowLayer, prop: InsideProp, inside: boolean) => (inside ? (l.inside?.[prop] ?? l[prop]) : l[prop]);
 
@@ -196,10 +217,31 @@ export default function GenreWindows() {
     };
   };
 
+  // A piece saved with "Place" on the cutting table lands in this scene
+  const placeRef = useRef<(cutoutId: string) => void>(() => {});
+  useEffect(() => {
+    placeRef.current = (cutoutId) => {
+      // Read fresh: the piece was saved a moment ago, after this render
+      const book = st().project;
+      const c = book.cutouts.find((x) => x.id === cutoutId);
+      const t = book.windows?.templates.find((x) => x.id === template?.id);
+      if (!c || !t || tab !== 'templates') return;
+      tween.set(0);
+      setLid(addLayer(book, t, slot, c.name, { kind: 'cutout', id: c.id }, 250, { width: 140 }));
+    };
+  });
+  useEffect(() => {
+    const on = (e: Event) => placeRef.current((e as CustomEvent<{ cutoutId: string }>).detail.cutoutId);
+    window.addEventListener('diorama:place-cutout', on);
+    return () => window.removeEventListener('diorama:place-cutout', on);
+  }, []);
+
   /* -------------------------------------------------------- keys */
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
     keyRef.current = (e: KeyboardEvent) => {
+      // The cutting table, open over the tool, has its own keys
+      if (st().cut) return;
       const t = e.target as HTMLElement | null;
       const typing = t instanceof HTMLInputElement ? !['range', 'checkbox', 'color', 'button'].includes(t.type) : t?.tagName === 'TEXTAREA' || t?.tagName === 'SELECT';
       const mod = e.metaKey || e.ctrlKey;
@@ -533,7 +575,6 @@ function LayerList({ template, current, onPick, project, slot }: { template: Win
 function AddMenu({ at, template, project, slot, onClose, onAdded }: { at: { x: number; y: number }; template: WindowTemplate; project: Project; slot: number; onClose: () => void; onAdded: (id: string) => void }) {
   const plates = usePlates();
   const ref = useRef<HTMLDivElement>(null);
-  const kit = kitOf(project);
   useEffect(() => {
     const close = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest?.(`.${w.addWrap}`)) onClose();
@@ -547,19 +588,12 @@ function AddMenu({ at, template, project, slot, onClose, onAdded }: { at: { x: n
    * through the window, or (cover) to fill the whole screen once inside.
    */
   const add = (name: string, source: Layer['source'], depth: number, size: { width?: number; cover?: boolean }, extra: Partial<Layer> = {}) => {
-    const l = newLayer({ name, source, x: 0, y: 0, z: -depth, shadow: 0.5, ...extra }) as WindowLayer;
-    const genre = template.genres[0] ?? template.name;
-    const box = sourceSize(l, bookFor(project, genre, '34'));
-    if (source.kind === 'text') {
-      // Type reads at its own size through the window
-      l.scale = round(1 / depthScale(1, depth), 3);
-    } else if (size.cover) {
-      const kIn = depthScale(viewInto(kit, slot, template, 1, project.frame.w, project.frame.h).kp, depth);
-      l.scale = round(Math.max(project.frame.w / (box.w * kIn), project.frame.h / (box.h * kIn)) * 1.04, 3);
-    } else l.scale = round((size.width ?? 160) / (box.w * depthScale(1, depth)), 3);
-    editTemplate(template.id, (t) => ({ ...t, layers: [...t.layers, l] }));
-    onAdded(l.id);
+    onAdded(addLayer(project, template, slot, name, source, depth, size, extra));
     onClose();
+  };
+  const cut = (assetId: string, cutoutId: string | null = null) => {
+    onClose();
+    openCut(assetId, cutoutId);
   };
 
   const scenery: ShapeId[] = ['hill', 'wave', 'cloud', 'star', 'arch', 'circle', 'rounded', 'rect'];
@@ -598,20 +632,30 @@ function AddMenu({ at, template, project, slot, onClose, onAdded }: { at: { x: n
           <div className={w.menuGroup}>Pieces</div>
           <div className={w.thumbs}>
             {project.cutouts.map((c) => (
-              <button key={c.id} className={w.thumb} title={c.name} onClick={() => add(c.name, { kind: 'cutout', id: c.id }, 250, { width: 140 })}>
-                <PieceThumb project={project} layer={newLayer({ id: `thumb-${c.id}`, name: c.name, source: { kind: 'cutout', id: c.id } })} />
-              </button>
+              <div key={c.id} className={w.tile}>
+                <button className={w.thumb} title={`${c.name}: click to add · ✂ to re-cut`} onClick={() => add(c.name, { kind: 'cutout', id: c.id }, 250, { width: 140 })}>
+                  <PieceThumb project={project} layer={newLayer({ id: `thumb-${c.id}`, name: c.name, source: { kind: 'cutout', id: c.id } })} />
+                </button>
+                <button className={w.tileCut} onClick={() => cut(c.assetId, c.id)} title="Re-cut this piece">
+                  <Scissors size={12} />
+                </button>
+              </div>
             ))}
           </div>
         </>
       )}
-      <div className={w.menuGroup}>Plates · fill the screen once inside</div>
+      <div className={w.menuGroup}>Plates · ✂ cuts a piece out, a click adds it whole to fill the screen once inside</div>
       <div className={w.thumbs}>
         {[...own, ...plates].map((a: Asset) => (
-          <button key={a.id} className={w.thumb} title={a.name} onClick={() => add(a.name, { kind: 'asset', id: a.id }, 1000, { cover: true }, { shadow: 0 })}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={thumbOf(a)} alt="" loading="lazy" />
-          </button>
+          <div key={a.id} className={w.tile}>
+            <button className={w.thumb} title={`${a.name}: click to add it whole · ✂ to cut a piece from it`} onClick={() => add(a.name, { kind: 'asset', id: a.id }, 1000, { cover: true }, { shadow: 0 })} onDoubleClick={() => cut(a.id)}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={thumbOf(a)} alt="" loading="lazy" />
+            </button>
+            <button className={w.tileCut} onClick={() => cut(a.id)} title="Cut a piece from this plate">
+              <Scissors size={12} />
+            </button>
+          </div>
         ))}
       </div>
     </div>
@@ -689,11 +733,14 @@ function Swatches({ value, colors, onChange }: { value: string; colors: string[]
 }
 
 function LayerInspector({ template, layer, inside, onGone, onDuplicate }: { template: WindowTemplate; layer: WindowLayer; inside: boolean; onGone: () => void; onDuplicate: (id: string) => void }) {
+  const cutouts = useStudio((x) => x.project.cutouts);
   const set = (prop: InsideProp, v: number) => editLayer(template.id, layer.id, (l) => setValue(l, prop, v, inside), `wprop-${layer.id}-${prop}-${inside}`);
   const patch = (p: Partial<WindowLayer>, tag?: string) => editLayer(template.id, layer.id, (l) => ({ ...l, ...p }), tag);
   const v = (prop: InsideProp) => valueIn(layer, prop, inside);
   const depth = -layer.z;
   const src = layer.source;
+  const cutout = src.kind === 'cutout' ? cutouts.find((c) => c.id === src.id) : null;
+  const plateId = cutout?.assetId ?? (src.kind === 'asset' ? src.id : null);
 
   /** Moves it nearer or further while it keeps its place and size through the window: only its parallax changes */
   const setDepth = (d: number) =>
@@ -720,6 +767,11 @@ function LayerInspector({ template, layer, inside, onGone, onDuplicate }: { temp
           </button>
         </span>
       </h3>
+      {plateId && (
+        <button className={s.btnWide} onClick={() => openCut(plateId, cutout?.id ?? null, layer.id)}>
+          <Scissors size={13} /> {cutout ? 'Edit the cut' : 'Cut a piece from it'}
+        </button>
+      )}
       <div className={w.state} data-inside={inside}>
         {inside ? 'Inside: changes here give it a move of its own as you step in' : 'In the window'}
       </div>

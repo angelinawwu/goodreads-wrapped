@@ -241,6 +241,40 @@
   overflow: hidden;
   transition: background-color 200ms ease;
 }
+.tile {
+  position: relative;
+}
+.tile .thumb {
+  width: 100%;
+}
+.tileCut {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: rgba(20, 20, 20, 0.78);
+  color: var(--ui-fg);
+  cursor: pointer;
+  transition: background-color 200ms ease, opacity 200ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  /* On a mouse the scissors wait for the tile to be pointed at; on touch they always show */
+  .tileCut {
+    opacity: 0;
+  }
+  .tile:hover .tileCut,
+  .tileCut:focus-visible {
+    opacity: 1;
+  }
+  .tileCut:hover {
+    background: rgba(20, 20, 20, 0.95);
+  }
+}
 .thumb img,
 .thumb canvas {
   max-width: 100%;

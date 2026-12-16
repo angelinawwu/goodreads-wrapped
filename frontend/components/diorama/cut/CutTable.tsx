@@ -867,27 +867,32 @@ export default function CutTable() {
       : { id: uid('c_'), name, assetId: asset.id, bbox, mask, rev: 1, createdAt: Date.now() };
     const centre = (b: { x: number; y: number; w: number; h: number }) => [b.x + b.w / 2, b.y + b.h / 2];
     const [nx, ny] = centre(bbox);
+    const recut = <L extends Layer>(l: L): L => {
+      // Layers already showing this piece: the new cut's box may have moved
+      if (existing && l.source.kind === 'cutout' && l.source.id === existing.id) {
+        const [ox, oy] = centre(existing.bbox);
+        return reanchor(l, nx - ox, ny - oy);
+      }
+      // The layer the table was opened from, still showing the whole plate: it becomes the piece
+      if (l.id === target?.layerId && l.source.kind === 'asset' && l.source.id === asset.id) {
+        const moved = reanchor(l, nx - m.w / 2, ny - m.h / 2);
+        return { ...moved, source: { kind: 'cutout', id: cutout.id }, name: l.name === asset.name ? name : l.name };
+      }
+      return l;
+    };
     edit((p) => ({
       ...p,
       cutouts: existing ? p.cutouts.map((c) => (c.id === cutout.id ? cutout : c)) : [...p.cutouts, cutout],
-      layers: p.layers.map((l) => {
-        // Layers already showing this piece: the new cut's box may have moved
-        if (existing && l.source.kind === 'cutout' && l.source.id === existing.id) {
-          const [ox, oy] = centre(existing.bbox);
-          return reanchor(l, nx - ox, ny - oy);
-        }
-        // The layer the table was opened from, still showing the whole plate: it becomes the piece
-        if (l.id === target?.layerId && l.source.kind === 'asset' && l.source.id === asset.id) {
-          const moved = reanchor(l, nx - m.w / 2, ny - m.h / 2);
-          return { ...moved, source: { kind: 'cutout', id: cutout.id }, name: l.name === asset.name ? name : l.name };
-        }
-        return l;
-      }),
+      layers: p.layers.map(recut),
+      // The genre windows' scenes use the book's pieces too
+      windows: p.windows && { ...p.windows, templates: p.windows.templates.map((t) => ({ ...t, layers: t.layers.map(recut) })) },
     }));
     setCutoutId(cutout.id);
     historyRef.current.past = [];
     rerender();
-    const swapped = !!target?.layerId && project.layers.some((l) => l.id === target.layerId && l.source.kind === 'asset');
+    const swapped =
+      !!target?.layerId &&
+      [...project.layers, ...(project.windows?.templates.flatMap((t) => t.layers) ?? [])].some((l) => l.id === target.layerId && l.source.kind === 'asset');
     toast.success(existing ? 'Piece updated' : 'Piece saved', {
       description: swapped ? 'The layer now shows the cut piece.' : existing ? 'Every layer using it has been re-cut.' : 'Find it under Library → Pieces.',
     });
@@ -1315,7 +1320,7 @@ export function Toggle({ label, value, onChange }: { label: string; value: boole
  * Moves a layer so its art stays put when its piece's centre shifts by (dx, dy) source pixels,
  * e.g. a whole plate swapped for a piece cut from it. Keyframed x/y move by the same amount.
  */
-function reanchor(l: Layer, dx: number, dy: number): Layer {
+function reanchor<L extends Layer & { inside?: { x?: number; y?: number } }>(l: L, dx: number, dy: number): L {
   if (!dx && !dy) return l;
   const a = (l.rotation * Math.PI) / 180;
   // Image y runs down, world y up
@@ -1325,5 +1330,7 @@ function reanchor(l: Layer, dx: number, dy: number): Layer {
   const tracks = { ...l.tracks };
   if (tracks.x) tracks.x = shift(tracks.x, wx);
   if (tracks.y) tracks.y = shift(tracks.y, wy);
-  return { ...l, x: l.x + wx, y: l.y + wy, tracks };
+  // A window layer's own spot once inside moves with it
+  const inside = l.inside && { ...l.inside, ...(l.inside.x != null && { x: l.inside.x + wx }), ...(l.inside.y != null && { y: l.inside.y + wy }) };
+  return { ...l, x: l.x + wx, y: l.y + wy, tracks, ...(inside && { inside }) };
 }
