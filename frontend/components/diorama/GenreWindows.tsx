@@ -14,10 +14,8 @@ import {
   bookFor,
   depthScale,
   easedEnter,
-  gradeOf,
   hitTest,
   kitOf,
-  lookOf,
   matchTemplate,
   newKit,
   newTemplate,
@@ -90,18 +88,7 @@ const openCut = (assetId: string, cutoutId: string | null = null, layerId?: stri
 
 const valueIn = (l: WindowLayer, prop: InsideProp, inside: boolean) => (inside ? (l.inside?.[prop] ?? l[prop]) : l[prop]);
 
-/** A look, kept only if it changes something; inside, kept only if it differs from the window's */
-const tidyLook = (v: Adjust) => tidyAdjust(v);
 const sameLook = (a: Adjust | undefined, b: Adjust | undefined) => JSON.stringify(tidyAdjust(a ?? {}) ?? {}) === JSON.stringify(tidyAdjust(b ?? {}) ?? {});
-
-function setLayerLook(l: WindowLayer, v: Adjust, inside: boolean): WindowLayer {
-  if (!inside) return { ...l, adjust: tidyLook(v) };
-  return { ...l, insideLook: sameLook(v, l.adjust) ? undefined : (tidyLook(v) ?? {}) };
-}
-function setGrade(t: WindowTemplate, v: Adjust, inside: boolean): WindowTemplate {
-  if (!inside) return { ...t, grade: tidyLook(v) };
-  return { ...t, insideGrade: sameLook(v, t.grade) ? undefined : (tidyLook(v) ?? {}) };
-}
 
 const round = (v: number, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 
@@ -176,6 +163,28 @@ export default function GenreWindows() {
     setTab(t);
     tween.set(0);
   };
+
+  // Colour used to have a separate inside look; now there's one. Fold any left in the book into it, once
+  useEffect(() => {
+    type Old = { insideLook?: Adjust; insideGrade?: Adjust };
+    const k = st().project.windows;
+    if (!k?.templates.some((t) => (t as Old).insideGrade || t.layers.some((l) => (l as Old).insideLook))) return;
+    editKit((kit) => ({
+      ...kit,
+      templates: kit.templates.map((t) => {
+        const { insideGrade, ...rest } = t as WindowTemplate & Old;
+        return {
+          ...rest,
+          // An inside look made where the window had none was the only look made: keep it
+          grade: tidyAdjust(rest.grade ?? {}) ? rest.grade : tidyAdjust(insideGrade ?? {}),
+          layers: rest.layers.map((l) => {
+            const { insideLook, ...lr } = l as WindowLayer & Old;
+            return { ...lr, adjust: tidyAdjust(lr.adjust ?? {}) ? lr.adjust : tidyAdjust(insideLook ?? {}) };
+          }),
+        };
+      }),
+    }));
+  }, []);
 
   /* ----------------------------------------------------- the scene */
   const scene = useMemo<Omit<Scene, 'px' | 'time' | 'onReady'>>(() => {
@@ -401,7 +410,7 @@ export default function GenreWindows() {
           template ? (
             <>
               {layer && <LayerInspector template={template} layer={layer} inside={inside} onGone={() => setLid(null)} onDuplicate={(id) => setLid(id)} onCompare={setPlain} />}
-              <TemplateInspector template={template} kit={kit} inside={inside} onGone={() => pick(null)} onCompare={setPlain} />
+              <TemplateInspector template={template} kit={kit} onGone={() => pick(null)} onCompare={setPlain} />
             </>
           ) : (
             <p className={`${s.hint} ${w.pad}`}>Make a template to start: each one is a scene for a kind of genre, seen through its own torn window.</p>
@@ -822,11 +831,8 @@ function LayerInspector({ template, layer, inside, onGone, onDuplicate, onCompar
       )}
       <LookFolder
         title="Colour"
-        inside={inside}
-        values={lookOf(layer, inside) ?? {}}
-        own={!!layer.insideLook}
-        onWrite={(fn, tag) => editLayer(template.id, layer.id, (l) => setLayerLook(l, fn(lookOf(l, inside) ?? {}), inside), tag && `${tag}-${layer.id}-${inside}`)}
-        onSame={() => editLayer(template.id, layer.id, (l) => ({ ...l, insideLook: undefined }))}
+        values={layer.adjust ?? {}}
+        onWrite={(fn, tag) => editLayer(template.id, layer.id, (l) => ({ ...l, adjust: tidyAdjust(fn(l.adjust ?? {})) }), tag && `${tag}-${layer.id}`)}
         onCompare={onCompare}
       />
       {src.kind === 'paper' && <Swatches value={src.color} colors={PAPER_SWATCHES} onChange={(c) => patch({ source: { ...src, color: c } }, `wcolor-${layer.id}`)} />}
@@ -843,7 +849,7 @@ function LayerInspector({ template, layer, inside, onGone, onDuplicate, onCompar
   );
 }
 
-function TemplateInspector({ template, kit, inside, onGone, onCompare }: { template: WindowTemplate; kit: WindowKit; inside: boolean; onGone: () => void; onCompare: (on: boolean) => void }) {
+function TemplateInspector({ template, kit, onGone, onCompare }: { template: WindowTemplate; kit: WindowKit; onGone: () => void; onCompare: (on: boolean) => void }) {
   const patch = (p: Partial<WindowTemplate>, tag?: string) => editTemplate(template.id, (t) => ({ ...t, ...p }), tag);
   const enter = (p: Partial<WindowTemplate['enter']>, tag?: string) => editTemplate(template.id, (t) => ({ ...t, enter: { ...t.enter, ...p } }), tag);
   const fallback = kit.fallback === template.id;
@@ -898,11 +904,8 @@ function TemplateInspector({ template, kit, inside, onGone, onCompare }: { templ
         <Swatches value={template.backdrop} colors={['#e9dfc7', '#f4ecdc', '#d8c7a3', '#b9c4c9', '#33476b', '#2b2620', '#7a2e2a']} onChange={(c) => patch({ backdrop: c }, `wbg-${template.id}`)} />
         <LookFolder
           title="Colour grade"
-          inside={inside}
-          values={gradeOf(template, inside) ?? {}}
-          own={!!template.insideGrade}
-          onWrite={(fn, tag) => editTemplate(template.id, (t) => setGrade(t, fn(gradeOf(t, inside) ?? {}), inside), tag && `${tag}-grade-${template.id}-${inside}`)}
-          onSame={() => editTemplate(template.id, (t) => ({ ...t, insideGrade: undefined }))}
+          values={template.grade ?? {}}
+          onWrite={(fn, tag) => editTemplate(template.id, (t) => ({ ...t, grade: tidyAdjust(fn(t.grade ?? {})) }), tag && `${tag}-grade-${template.id}`)}
           onCompare={onCompare}
         />
       </section>
@@ -930,27 +933,9 @@ function TemplateInspector({ template, kit, inside, onGone, onCompare }: { templ
 
 /**
  * Colour adjustments, as in the studio's Colour folder: a preset to start
- * from, then the sliders. While Inside is on they set the look once you've
- * stepped in, which the window's look fades into.
+ * from, then the sliders. One look, the same in the window and inside.
  */
-function LookFolder({
-  title,
-  inside,
-  values,
-  own,
-  onWrite,
-  onSame,
-  onCompare,
-}: {
-  title: string;
-  inside: boolean;
-  values: Adjust;
-  /** Inside has a look of its own */
-  own: boolean;
-  onWrite: (fn: (a: Adjust) => Adjust, tag?: string) => void;
-  onSame: () => void;
-  onCompare: (on: boolean) => void;
-}) {
+function LookFolder({ title, values, onWrite, onCompare }: { title: string; values: Adjust; onWrite: (fn: (a: Adjust) => Adjust, tag?: string) => void; onCompare: (on: boolean) => void }) {
   const [open, setOpen] = useState(false);
   const touched = Object.values(values).some(Boolean);
   const preset = PRESETS.find((p) => sameLook(values, p.values));
@@ -958,7 +943,7 @@ function LookFolder({
   return (
     <Folder
       title={title}
-      summary={[touched ? (preset?.label ?? 'Adjusted') : null, own ? 'own look inside' : null].filter(Boolean).join(' · ') || undefined}
+      summary={touched ? (preset?.label ?? 'Adjusted') : undefined}
       open={open}
       onToggle={() => setOpen((o) => !o)}
       actions={
@@ -979,7 +964,7 @@ function LookFolder({
         </>
       }
     >
-      <p className={s.hint}>{inside ? 'Inside: the look once you’ve stepped in. The window’s look fades into it.' : 'Through the window. Switch to Inside to give it a different look once you’re in.'}</p>
+      <p className={s.hint}>The same through the window and once you&rsquo;re inside.</p>
       <label className={s.dialSelect}>
         <span>Preset</span>
         <select className={s.select} value={preset?.id ?? ''} onChange={(e) => onWrite(() => ({ ...(PRESETS.find((x) => x.id === e.target.value)?.values ?? {}) }))}>
@@ -992,11 +977,6 @@ function LookFolder({
         </select>
       </label>
       <AdjustSliders values={values} onChange={(k: AdjustId, v: number) => onWrite((a) => ({ ...a, [k]: v }), `wlook-${k}`)} />
-      {inside && own && (
-        <button className={s.btnGhost} onClick={onSame}>
-          Same as in the window
-        </button>
-      )}
     </Folder>
   );
 }

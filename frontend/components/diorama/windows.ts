@@ -315,7 +315,7 @@ const looked = new Map<string, HTMLCanvasElement>();
 const lastLook = new Map<string, HTMLCanvasElement>();
 let lookBudget = 0;
 
-/** A piece in a look (its own colour, then the grade), made at most one or two a frame */
+/** A piece in its colour (its own, then the scene's grade), made at most one or two a frame */
 function inLook(piece: Piece, id: string, look: Adjust | undefined, grade: Adjust | undefined): HTMLCanvasElement {
   const a = tidyAdjust(look ?? {}), g = tidyAdjust(grade ?? {});
   if (!a && !g) return piece.canvas;
@@ -339,10 +339,6 @@ function inLook(piece: Piece, id: string, look: Adjust | undefined, grade: Adjus
   lastLook.set(id, c);
   return c;
 }
-
-/** A layer's look in the window (u = 0) or inside (u = 1) */
-export const lookOf = (l: WindowLayer, inside: boolean) => (inside ? (l.insideLook ?? l.adjust) : l.adjust);
-export const gradeOf = (t: WindowTemplate, inside: boolean) => (inside ? (t.insideGrade ?? t.grade) : t.grade);
 
 /* ------------------------------------------------------------------- draw -- */
 
@@ -452,17 +448,10 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
     ctx.closePath();
     if (scene.page !== false) ctx.clip();
     const t = sv.template;
-    // Out of the window's look and into the inside one as you step in
-    const grades = t && !scene.plain ? ([gradeOf(t, false), gradeOf(t, true)] as const) : ([undefined, undefined] as const);
-    const backdrop = t?.backdrop ?? '#2b2620';
-    ctx.fillStyle = u >= 1 ? adjustColor(backdrop, grades[1]) : adjustColor(backdrop, grades[0]);
+    // Colour is the same in the window and inside: only the camera and the layers' own moves change
+    const grade = t && !scene.plain ? t.grade : undefined;
+    ctx.fillStyle = adjustColor(t?.backdrop ?? '#2b2620', grade);
     ctx.fill();
-    if (u > 0 && u < 1 && JSON.stringify(grades[0] ?? {}) !== JSON.stringify(grades[1] ?? {})) {
-      ctx.globalAlpha = u;
-      ctx.fillStyle = adjustColor(backdrop, grades[1]);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-    }
     if (!t) {
       // No template stands for this genre yet
       const [fx, fy] = toFrame(hx, hy, view.kp);
@@ -502,17 +491,7 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
       ctx.translate(x, y);
       ctx.rotate(rot);
       ctx.scale(s, s);
-      const out = scene.plain ? piece.canvas : inLook(piece, `${l.id}:0`, lookOf(l, false), grades[0]);
-      ctx.drawImage(out, -w / 2, -h / 2, w, h);
-      if (u > 0 && !scene.plain) {
-        const into = inLook(piece, `${l.id}:1`, lookOf(l, true), grades[1]);
-        // The inside look fades in over the window's
-        if (into !== out) {
-          ctx.shadowColor = 'transparent';
-          ctx.globalAlpha = Math.min(1, pose.opacity) * Math.min(1, u);
-          ctx.drawImage(into, -w / 2, -h / 2, w, h);
-        }
-      }
+      ctx.drawImage(scene.plain ? piece.canvas : inLook(piece, l.id, l.adjust, grade), -w / 2, -h / 2, w, h);
       ctx.restore();
       placements.push({ layer: l.id, slot: i, x, y, k, scale: pose.scale, rot, w, h, piece, solid: l.source.kind === 'text' });
     }
