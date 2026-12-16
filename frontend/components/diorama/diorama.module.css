@@ -1318,11 +1318,14 @@
   display: flex;
   min-height: 26px;
 }
-.rulerRow {
+/* The ruler and the Story row, pinned to the top as the keyframe rows scroll */
+.pinned {
   position: sticky;
   top: 0;
   z-index: 6;
   background: var(--ui-panel);
+}
+.rulerRow {
   border-bottom: 1px solid var(--ui-line);
 }
 .trackHead {
@@ -1539,6 +1542,17 @@
   background: var(--ui-accent);
   pointer-events: none;
   z-index: 4;
+}
+/* The pinned rows cover the playhead, so the Story lane draws its own stretch of it */
+.playheadLine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  width: 1px;
+  background: var(--ui-accent);
+  pointer-events: none;
 }
 /* The playhead's grip lives in the ruler, so the line can pass under the sticky track names */
 .playheadHandle {
