@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
-import { BookOpen, ChevronDown, Copy, FilePlus2, Pencil, Play, Redo2, Trash2, Undo2, X } from 'lucide-react';
+import { AppWindow, BookOpen, ChevronDown, Copy, FilePlus2, Pencil, Play, Redo2, Trash2, Undo2, X } from 'lucide-react';
 import { locate, poseAt } from './anim';
 import { InsertBar, insertCover, insertShape, insertText, ShortcutsButton } from './Insert';
 import { newProject, uid, type CameraPose, type Layer, type Project } from './model';
@@ -18,6 +18,7 @@ import Inspector from './Inspector';
 import LayersPanel from './LayersPanel';
 import Library from './Library';
 import CutTable from './cut/CutTable';
+import GenreWindows from './GenreWindows';
 import { fontVariables } from '../cutout/fonts';
 import s from './diorama.module.css';
 
@@ -33,6 +34,7 @@ export default function Studio() {
     } catch {}
   }, []);
   const cut = useStudio((st) => st.cut);
+  const windows = useStudio((st) => st.windows);
   const leftTab = useStudio((st) => st.leftTab);
   const [books, setBooks] = useState<Project[]>([]);
 
@@ -111,6 +113,7 @@ export default function Studio() {
       </div>
       {!present && <Timeline />}
       {cut && <CutTable />}
+      {windows && <GenreWindows />}
       <Toaster theme="dark" position="bottom-center" toastOptions={{ className: s.toast }} />
     </div>
   );
@@ -205,6 +208,9 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
       <div className={s.spacer} />
       <InsertBar />
       <div className={s.spacer} />
+      <button className={s.btn} onClick={() => st.set('windows', true)} title="Genre windows: a scene for each kind of genre, for the Top genres page">
+        <AppWindow size={13} /> Windows
+      </button>
       <div className={s.iconRow}>
         <button className={s.iconBtn} disabled={!canUndo} onClick={() => st.undo()} title="Undo (⌘Z)">
           <Undo2 size={14} />
@@ -583,7 +589,7 @@ function useShortcuts() {
     const down = (e: KeyboardEvent) => {
       const st = useStudio.getState();
       const mod = e.metaKey || e.ctrlKey;
-      if (st.cut || typing(e) || (onControl(e) && !mod)) return;
+      if (st.cut || st.windows || typing(e) || (onControl(e) && !mod)) return;
       const ids = selectedLayerIds(st.selection);
 
       if (st.present) {
@@ -775,7 +781,7 @@ function useShortcuts() {
       if ((e.key === ' ' || e.key === 'Enter') && holding) holdEnd();
       if (e.key === ' ' && space) {
         const st = useStudio.getState();
-        if (!space.panned && !st.present && !st.cut) st.setPlaying(!st.playing);
+        if (!space.panned && !st.present && !st.cut && !st.windows) st.setPlaying(!st.playing);
         space = null;
       }
     };
@@ -827,7 +833,7 @@ let pastes = { text: '', n: 0 };
 
 function copyLayers(e: ClipboardEvent, cut: boolean) {
   const st = useStudio.getState();
-  if (st.cut || st.present || typing(e) || !e.clipboardData) return;
+  if (st.cut || st.windows || st.present || typing(e) || !e.clipboardData) return;
   if (window.getSelection()?.toString()) return; // copying page text
   const ids = selectedLayerIds(st.selection);
   const { project } = st;
@@ -881,7 +887,7 @@ function usePaste() {
     };
     const paste = async (e: ClipboardEvent) => {
       const st = useStudio.getState();
-      if (st.cut || st.present || typing(e) || !e.clipboardData) return;
+      if (st.cut || st.windows || st.present || typing(e) || !e.clipboardData) return;
       const data = e.clipboardData;
       const plain = data.getData('text/plain');
       if (plain.startsWith(CLIP_MARK)) {

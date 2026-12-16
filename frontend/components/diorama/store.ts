@@ -79,6 +79,8 @@ type State = {
   record: boolean;
   leftTab: 'layers' | 'library';
   cut: CutTarget | null;
+  /** The genre windows tool is open over the studio */
+  windows: boolean;
   present: boolean;
   /**
    * How Present runs: 'play' plays the whole book through like the timeline (← → jump between screens);
@@ -179,6 +181,7 @@ export const useStudio = create<State & Actions>((set, get) => ({
   record: false,
   leftTab: 'library',
   cut: null,
+  windows: false,
   present: false,
   presentMode: 'play',
   help: false,

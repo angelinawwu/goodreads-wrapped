@@ -310,8 +310,64 @@ export type Project = {
   matchTravel?: true;
   /** The sample reader's values, over the defaults in data.ts */
   sample?: Record<string, string>;
+  /** The Top genres windows: one scene per kind of genre, see windows.ts */
+  windows?: WindowKit;
   createdAt: number;
   updatedAt: number;
+};
+
+/* ---------------------------------------------------------- genre windows -- */
+
+/** The three holes a window can be torn as: a dome (flat underneath), an oval, a pane */
+export type WindowShape = 'dome' | 'oval' | 'pane';
+
+/** What a window layer can move to once you're inside */
+export const INSIDE_PROPS = ['x', 'y', 'scale', 'rotation', 'opacity'] as const;
+export type InsideProp = (typeof INSIDE_PROPS)[number];
+
+/**
+ * A piece of a window's scene. x and y are world units from the window's
+ * centre (y up), z is how far behind the page it stands (negative). `inside`
+ * holds where it ends up once you're through the window; whatever it leaves
+ * out stays put, so only the camera move plays.
+ */
+export type WindowLayer = Layer & { inside?: Partial<Record<InsideProp, number>> };
+
+/** How stepping through a window plays: the camera pushes in until the hole covers the frame */
+export type WindowEnter = {
+  /** Seconds */
+  duration: number;
+  ease: Easing;
+  /** How far past "just covers the frame" the camera ends up, 1 = just covers */
+  zoom: number;
+  /** Where the camera ends up, world units from the window's centre (y up) */
+  pan: { x: number; y: number };
+};
+
+/** One scene, shown through a window for any genre it stands for */
+export type WindowTemplate = {
+  id: string;
+  name: string;
+  /** The genres it stands for, matched without case against the reader's */
+  genres: string[];
+  shape: WindowShape;
+  /** What shows where nothing in the scene does */
+  backdrop: string;
+  layers: WindowLayer[];
+  enter: WindowEnter;
+};
+
+/** A window's place on the page: centre and size as fractions of the frame */
+export type WindowSlot = { x: number; y: number; w: number; h: number };
+
+export type WindowKit = {
+  /** The page the windows are torn through */
+  paper: string;
+  /** Top, middle and bottom: genre 1, 2 and 3 */
+  slots: WindowSlot[];
+  templates: WindowTemplate[];
+  /** The template for a genre nothing else stands for */
+  fallback?: string;
 };
 
 /** Colour adjustments. Values are slider units: −100…100, hue in degrees, fade 0…100. 0 is untouched. */
