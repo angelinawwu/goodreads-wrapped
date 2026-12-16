@@ -197,6 +197,22 @@ export function wipedAt(project: Pick<Project, 'screens' | 'layers'>, t: number)
   return { layers, paper };
 }
 
+/**
+ * Whether a page sheet (a paper layer with `page`) is still waiting for its
+ * page turn at time t. It is drawn under the turning page, so it appears only
+ * once the turn to its screen has started: before that it would hang in view
+ * wherever the next screen's camera is. Strictly after, like wipedAt, so the
+ * leaving page is drawn without it.
+ */
+export function pageSheetHidden(project: Pick<Project, 'screens'>, layer: Layer, t: number) {
+  if (layer.source.kind !== 'paper' || !layer.source.page || !layer.screen) return false;
+  const screens = project.screens;
+  const i = screens.findIndex((x) => x.id === layer.screen);
+  if (i <= 0) return false;
+  const from = screens[i - 1];
+  return t <= from.t + from.hold;
+}
+
 /** Samples of the whole camera path, for drawing it. */
 export function samplePath(project: Pick<Project, 'screens' | 'focal'>, step = 1 / 30) {
   const out: { t: number; pose: CameraPose }[] = [];
