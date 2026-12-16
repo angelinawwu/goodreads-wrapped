@@ -5,7 +5,9 @@ import { buildPiece, pieceKey, type Piece } from './assets';
 import { drawPaper, holeOutline } from './make';
 import {
   newLayer,
+  tidyAdjust,
   uid,
+  type Adjust,
   type Hole,
   type HoleShape,
   type InsideProp,
@@ -231,6 +233,117 @@ export function bookFor(project: Book, genre: string, pct: string): Book {
   return { ...project, sample: { ...project.sample, genre, genrePct: pct } };
 }
 
+/* ----------------------------------------------------------------- colour -- */
+
+/**
+ * The studio's colour adjustments (world.ts, `adjust` in the layer shader),
+ * done on the CPU: the windows are drawn on a 2D canvas, so each piece is
+ * recoloured once per look and kept.
+ */
+export function adjustPixels(px: Uint8ClampedArray, look: Adjust) {
+  const v = (k: keyof Adjust) => (look[k] ?? 0) / 100;
+  const [bright, contrast, high] = [v('brightness'), v('contrast'), v('highlights')];
+  const [shadows, sat, warm] = [v('shadows'), v('saturation'), v('warmth')];
+  const [tint, hue, fade] = [v('tint'), ((look.hue ?? 0) * Math.PI) / 180, v('fade')];
+  const gain = Math.pow(2, bright * 1.2);
+  const k = 1 + contrast * (contrast > 0 ? 1.2 : 0.85);
+  const ss = (a: number, b: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  // Hue: a turn about the grey axis (Rodrigues), as a 3×3 matrix
+  const ca = Math.cos(hue), sa = Math.sin(hue), q = (1 - ca) / 3, r = Math.sqrt(1 / 3) * sa;
+  const m = [ca + q, q - r, q + r, q + r, ca + q, q - r, q - r, q + r, ca + q];
+  const turn = Math.abs(hue) > 0;
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] === 0) continue;
+    let R = (px[i] / 255) * gain, G = (px[i + 1] / 255) * gain, B = (px[i + 2] / 255) * gain;
+    const l = 0.2126 * R + 0.7152 * G + 0.0722 * B;
+    if (shadows) {
+      const f = 1 + shadows * 0.9 * (1 - ss(0, 0.55, l));
+      R *= f;
+      G *= f;
+      B *= f;
+    }
+    if (high) {
+      const h = high * 0.45 * ss(0.45, 1, l);
+      R += h * (high > 0 ? 1 - R : R);
+      G += h * (high > 0 ? 1 - G : G);
+      B += h * (high > 0 ? 1 - B : B);
+    }
+    R = (R - 0.5) * k + 0.5;
+    G = (G - 0.5) * k + 0.5;
+    B = (B - 0.5) * k + 0.5;
+    if (sat) {
+      const y = 0.2126 * R + 0.7152 * G + 0.0722 * B;
+      R = y + (R - y) * (1 + sat);
+      G = y + (G - y) * (1 + sat);
+      B = y + (B - y) * (1 + sat);
+    }
+    R += warm * 0.09 + tint * 0.05;
+    G += warm * 0.02 - tint * 0.08;
+    B += -warm * 0.1 + tint * 0.05;
+    if (turn) {
+      const r0 = R, g0 = G, b0 = B;
+      R = m[0] * r0 + m[1] * g0 + m[2] * b0;
+      G = m[3] * r0 + m[4] * g0 + m[5] * b0;
+      B = m[6] * r0 + m[7] * g0 + m[8] * b0;
+    }
+    if (fade) {
+      R = R * (1 - fade * 0.28) + fade * 0.16;
+      G = G * (1 - fade * 0.28) + fade * 0.16;
+      B = B * (1 - fade * 0.28) + fade * 0.16;
+    }
+    px[i] = Math.min(1, Math.max(0, R)) * 255;
+    px[i + 1] = Math.min(1, Math.max(0, G)) * 255;
+    px[i + 2] = Math.min(1, Math.max(0, B)) * 255;
+  }
+}
+
+/** A colour through a layer's look and then the scene's grade */
+export function adjustColor(hex: string, ...looks: (Adjust | undefined)[]) {
+  const n = parseInt(hex.replace('#', '').padEnd(6, '0').slice(0, 6), 16) || 0;
+  const px = new Uint8ClampedArray([(n >> 16) & 255, (n >> 8) & 255, n & 255, 255]);
+  for (const l of looks) if (tidyAdjust(l ?? {})) adjustPixels(px, l!);
+  return `rgb(${px[0]}, ${px[1]}, ${px[2]})`;
+}
+
+/** Largest edge a recoloured piece is kept at: plenty on screen, and quick enough to redo while a slider moves */
+const LOOK_EDGE = 1400;
+const looked = new Map<string, HTMLCanvasElement>();
+/** Each layer's last recoloured piece, shown while its new look waits its turn */
+const lastLook = new Map<string, HTMLCanvasElement>();
+let lookBudget = 0;
+
+/** A piece in a look (its own colour, then the grade), made at most one or two a frame */
+function inLook(piece: Piece, id: string, look: Adjust | undefined, grade: Adjust | undefined): HTMLCanvasElement {
+  const a = tidyAdjust(look ?? {}), g = tidyAdjust(grade ?? {});
+  if (!a && !g) return piece.canvas;
+  const key = `${piece.key}|${JSON.stringify(a ?? {})}|${JSON.stringify(g ?? {})}`;
+  const hit = looked.get(key);
+  if (hit) return hit;
+  if (lookBudget <= 0) return lastLook.get(id) ?? piece.canvas;
+  lookBudget--;
+  const s = Math.min(1, LOOK_EDGE / Math.max(piece.canvas.width, piece.canvas.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(piece.canvas.width * s));
+  c.height = Math.max(1, Math.round(piece.canvas.height * s));
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(piece.canvas, 0, 0, c.width, c.height);
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  if (a) adjustPixels(img.data, a);
+  if (g) adjustPixels(img.data, g);
+  ctx.putImageData(img, 0, 0);
+  if (looked.size > 60) looked.clear();
+  looked.set(key, c);
+  lastLook.set(id, c);
+  return c;
+}
+
+/** A layer's look in the window (u = 0) or inside (u = 1) */
+export const lookOf = (l: WindowLayer, inside: boolean) => (inside ? (l.insideLook ?? l.adjust) : l.adjust);
+export const gradeOf = (t: WindowTemplate, inside: boolean) => (inside ? (t.insideGrade ?? t.grade) : t.grade);
+
 /* ------------------------------------------------------------------- draw -- */
 
 /** What one window shows */
@@ -271,6 +384,8 @@ export type Scene = {
   selected?: string | null;
   /** Draw the page and its shadow (off to see the whole of a scene) */
   page?: boolean;
+  /** Leave every colour adjustment off, to compare */
+  plain?: boolean;
   onReady: () => void;
 };
 
@@ -307,6 +422,7 @@ const grow = (pts: Pt[], cx: number, cy: number, by: number): Pt[] => pts.map(([
 export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Placement[] {
   const { W, H, kit, px } = scene;
   const placements: Placement[] = [];
+  lookBudget = 2;
   const active = scene.active != null ? scene.slots[scene.active] : null;
   const view: View = active?.template && scene.u > 0 ? viewInto(kit, scene.active!, active.template, scene.u, W, H) : { cx: W / 2, cy: H / 2, kp: 1 };
   const toFrame = (x: number, y: number, k: number): Pt => [W / 2 + (x - view.cx) * k, H / 2 + (y - view.cy) * k];
@@ -336,8 +452,17 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
     ctx.closePath();
     if (scene.page !== false) ctx.clip();
     const t = sv.template;
-    ctx.fillStyle = t?.backdrop ?? '#2b2620';
+    // Out of the window's look and into the inside one as you step in
+    const grades = t && !scene.plain ? ([gradeOf(t, false), gradeOf(t, true)] as const) : ([undefined, undefined] as const);
+    const backdrop = t?.backdrop ?? '#2b2620';
+    ctx.fillStyle = u >= 1 ? adjustColor(backdrop, grades[1]) : adjustColor(backdrop, grades[0]);
     ctx.fill();
+    if (u > 0 && u < 1 && JSON.stringify(grades[0] ?? {}) !== JSON.stringify(grades[1] ?? {})) {
+      ctx.globalAlpha = u;
+      ctx.fillStyle = adjustColor(backdrop, grades[1]);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
     if (!t) {
       // No template stands for this genre yet
       const [fx, fy] = toFrame(hx, hy, view.kp);
@@ -377,7 +502,17 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
       ctx.translate(x, y);
       ctx.rotate(rot);
       ctx.scale(s, s);
-      ctx.drawImage(piece.canvas, -w / 2, -h / 2, w, h);
+      const out = scene.plain ? piece.canvas : inLook(piece, `${l.id}:0`, lookOf(l, false), grades[0]);
+      ctx.drawImage(out, -w / 2, -h / 2, w, h);
+      if (u > 0 && !scene.plain) {
+        const into = inLook(piece, `${l.id}:1`, lookOf(l, true), grades[1]);
+        // The inside look fades in over the window's
+        if (into !== out) {
+          ctx.shadowColor = 'transparent';
+          ctx.globalAlpha = Math.min(1, pose.opacity) * Math.min(1, u);
+          ctx.drawImage(into, -w / 2, -h / 2, w, h);
+        }
+      }
       ctx.restore();
       placements.push({ layer: l.id, slot: i, x, y, k, scale: pose.scale, rot, w, h, piece, solid: l.source.kind === 'text' });
     }

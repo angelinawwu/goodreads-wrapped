@@ -331,7 +331,11 @@ export type InsideProp = (typeof INSIDE_PROPS)[number];
  * holds where it ends up once you're through the window; whatever it leaves
  * out stays put, so only the camera move plays.
  */
-export type WindowLayer = Layer & { inside?: Partial<Record<InsideProp, number>> };
+export type WindowLayer = Layer & {
+  inside?: Partial<Record<InsideProp, number>>;
+  /** Its colour once you're inside, in place of `adjust`; unset keeps the window's */
+  insideLook?: Adjust;
+};
 
 /** How stepping through a window plays: the camera pushes in until the hole covers the frame */
 export type WindowEnter = {
@@ -355,6 +359,10 @@ export type WindowTemplate = {
   backdrop: string;
   layers: WindowLayer[];
   enter: WindowEnter;
+  /** A colour grade over the whole scene, after each layer's own colour */
+  grade?: Adjust;
+  /** The grade once you're inside; unset keeps `grade` */
+  insideGrade?: Adjust;
 };
 
 /** A window's place on the page: centre and size as fractions of the frame */

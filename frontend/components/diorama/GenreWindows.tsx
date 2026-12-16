@@ -1,20 +1,23 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppWindow, Copy, Eye, EyeOff, Pause, Play, Plus, Redo2, ScanEye, Scissors, Trash2, Undo2, X } from 'lucide-react';
+import { AppWindow, Copy, Eye, EyeOff, Pause, Play, Plus, Redo2, RotateCcw, ScanEye, Scissors, Trash2, Undo2, X } from 'lucide-react';
+import { AdjustSliders, PRESETS } from './Adjust';
 import { EASES } from './anim';
 import { buildPiece, sourceSize, thumbOf, usePlates } from './assets';
-import { DialSlider } from './controls';
+import { DialSlider, Folder } from './controls';
 import { sampleOf } from './data';
-import { INK_SWATCHES, newLayer, PAPER_SWATCHES, uid, type Asset, type Idle, type InsideProp, type Layer, type Project, type ShapeId, type WindowKit, type WindowLayer, type WindowShape, type WindowTemplate } from './model';
+import { INK_SWATCHES, newLayer, PAPER_SWATCHES, tidyAdjust, uid, type Adjust, type AdjustId, type Asset, type Idle, type InsideProp, type Layer, type Project, type ShapeId, type WindowKit, type WindowLayer, type WindowShape, type WindowTemplate } from './model';
 import { SHAPES, TEXT_DEFAULT } from './place';
 import { useStudio } from './store';
 import {
   bookFor,
   depthScale,
   easedEnter,
+  gradeOf,
   hitTest,
   kitOf,
+  lookOf,
   matchTemplate,
   newKit,
   newTemplate,
@@ -87,6 +90,19 @@ const openCut = (assetId: string, cutoutId: string | null = null, layerId?: stri
 
 const valueIn = (l: WindowLayer, prop: InsideProp, inside: boolean) => (inside ? (l.inside?.[prop] ?? l[prop]) : l[prop]);
 
+/** A look, kept only if it changes something; inside, kept only if it differs from the window's */
+const tidyLook = (v: Adjust) => tidyAdjust(v);
+const sameLook = (a: Adjust | undefined, b: Adjust | undefined) => JSON.stringify(tidyAdjust(a ?? {}) ?? {}) === JSON.stringify(tidyAdjust(b ?? {}) ?? {});
+
+function setLayerLook(l: WindowLayer, v: Adjust, inside: boolean): WindowLayer {
+  if (!inside) return { ...l, adjust: tidyLook(v) };
+  return { ...l, insideLook: sameLook(v, l.adjust) ? undefined : (tidyLook(v) ?? {}) };
+}
+function setGrade(t: WindowTemplate, v: Adjust, inside: boolean): WindowTemplate {
+  if (!inside) return { ...t, grade: tidyLook(v) };
+  return { ...t, insideGrade: sameLook(v, t.grade) ? undefined : (tidyLook(v) ?? {}) };
+}
+
 const round = (v: number, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 
 /* ----------------------------------------------------------------- tween -- */
@@ -138,6 +154,7 @@ export default function GenreWindows() {
   const [lid, setLid] = useState<string | null>(null);
   const [slot, setSlot] = useState(0);
   const [xray, setXray] = useState(false);
+  const [plain, setPlain] = useState(false);
   const [enterSlot, setEnterSlot] = useState(0);
   const tween = useTween();
   const { raw } = tween;
@@ -166,7 +183,7 @@ export default function GenreWindows() {
     if (tab === 'templates') {
       const slots: (SlotView | null)[] = kit.slots.map(() => null);
       if (template) slots[slot] = { template, genre: template.genres[0] ?? template.name, book: bookFor(project, template.genres[0] ?? template.name, genres[0].pct) };
-      return { W, H, kit, slots, active: template ? slot : null, u: easedEnter(template, raw), selected: lid, page: !xray };
+      return { W, H, kit, slots, active: template ? slot : null, u: easedEnter(template, raw), selected: lid, page: !xray, plain };
     }
     const slots = kit.slots.map((_, i): SlotView | null => {
       const g = genres[i];
@@ -174,10 +191,10 @@ export default function GenreWindows() {
       return { template: matched[i], genre: g.genre, book: bookFor(project, g.genre, g.pct) };
     });
     const t = matched[enterSlot];
-    return { W, H, kit, slots, active: raw > 0 && t ? enterSlot : null, u: easedEnter(t, raw), selected: null, page: true };
+    return { W, H, kit, slots, active: raw > 0 && t ? enterSlot : null, u: easedEnter(t, raw), selected: null, page: true, plain };
     // genres and matched are rebuilt from project each render
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, kit, tab, template, slot, raw, lid, xray, enterSlot]);
+  }, [project, kit, tab, template, slot, raw, lid, xray, enterSlot, plain]);
 
   const duration = (tab === 'templates' ? template : matched[enterSlot])?.enter.duration ?? 1.2;
   const toggle = () => tween.play(raw >= 0.999 ? 0 : 1, duration);
@@ -383,8 +400,8 @@ export default function GenreWindows() {
         {tab === 'templates' ? (
           template ? (
             <>
-              {layer && <LayerInspector template={template} layer={layer} inside={inside} onGone={() => setLid(null)} onDuplicate={(id) => setLid(id)} />}
-              <TemplateInspector template={template} kit={kit} onGone={() => pick(null)} />
+              {layer && <LayerInspector template={template} layer={layer} inside={inside} onGone={() => setLid(null)} onDuplicate={(id) => setLid(id)} onCompare={setPlain} />}
+              <TemplateInspector template={template} kit={kit} inside={inside} onGone={() => pick(null)} onCompare={setPlain} />
             </>
           ) : (
             <p className={`${s.hint} ${w.pad}`}>Make a template to start: each one is a scene for a kind of genre, seen through its own torn window.</p>
@@ -732,7 +749,7 @@ function Swatches({ value, colors, onChange }: { value: string; colors: string[]
   );
 }
 
-function LayerInspector({ template, layer, inside, onGone, onDuplicate }: { template: WindowTemplate; layer: WindowLayer; inside: boolean; onGone: () => void; onDuplicate: (id: string) => void }) {
+function LayerInspector({ template, layer, inside, onGone, onDuplicate, onCompare }: { template: WindowTemplate; layer: WindowLayer; inside: boolean; onGone: () => void; onDuplicate: (id: string) => void; onCompare: (on: boolean) => void }) {
   const cutouts = useStudio((x) => x.project.cutouts);
   const set = (prop: InsideProp, v: number) => editLayer(template.id, layer.id, (l) => setValue(l, prop, v, inside), `wprop-${layer.id}-${prop}-${inside}`);
   const patch = (p: Partial<WindowLayer>, tag?: string) => editLayer(template.id, layer.id, (l) => ({ ...l, ...p }), tag);
@@ -803,6 +820,15 @@ function LayerInspector({ template, layer, inside, onGone, onDuplicate }: { temp
           <DialSlider label="Period" value={layer.idle.period} min={0.5} max={12} step={0.1} unit="s" onChange={(x) => patch({ idle: { ...layer.idle, period: x } }, `widlep-${layer.id}`)} />
         </>
       )}
+      <LookFolder
+        title="Colour"
+        inside={inside}
+        values={lookOf(layer, inside) ?? {}}
+        own={!!layer.insideLook}
+        onWrite={(fn, tag) => editLayer(template.id, layer.id, (l) => setLayerLook(l, fn(lookOf(l, inside) ?? {}), inside), tag && `${tag}-${layer.id}-${inside}`)}
+        onSame={() => editLayer(template.id, layer.id, (l) => ({ ...l, insideLook: undefined }))}
+        onCompare={onCompare}
+      />
       {src.kind === 'paper' && <Swatches value={src.color} colors={PAPER_SWATCHES} onChange={(c) => patch({ source: { ...src, color: c } }, `wcolor-${layer.id}`)} />}
       {src.kind === 'text' && (
         <>
@@ -817,7 +843,7 @@ function LayerInspector({ template, layer, inside, onGone, onDuplicate }: { temp
   );
 }
 
-function TemplateInspector({ template, kit, onGone }: { template: WindowTemplate; kit: WindowKit; onGone: () => void }) {
+function TemplateInspector({ template, kit, inside, onGone, onCompare }: { template: WindowTemplate; kit: WindowKit; inside: boolean; onGone: () => void; onCompare: (on: boolean) => void }) {
   const patch = (p: Partial<WindowTemplate>, tag?: string) => editTemplate(template.id, (t) => ({ ...t, ...p }), tag);
   const enter = (p: Partial<WindowTemplate['enter']>, tag?: string) => editTemplate(template.id, (t) => ({ ...t, enter: { ...t.enter, ...p } }), tag);
   const fallback = kit.fallback === template.id;
@@ -870,6 +896,15 @@ function TemplateInspector({ template, kit, onGone }: { template: WindowTemplate
         </div>
         <span className={s.label}>Backdrop</span>
         <Swatches value={template.backdrop} colors={['#e9dfc7', '#f4ecdc', '#d8c7a3', '#b9c4c9', '#33476b', '#2b2620', '#7a2e2a']} onChange={(c) => patch({ backdrop: c }, `wbg-${template.id}`)} />
+        <LookFolder
+          title="Colour grade"
+          inside={inside}
+          values={gradeOf(template, inside) ?? {}}
+          own={!!template.insideGrade}
+          onWrite={(fn, tag) => editTemplate(template.id, (t) => setGrade(t, fn(gradeOf(t, inside) ?? {}), inside), tag && `${tag}-grade-${template.id}-${inside}`)}
+          onSame={() => editTemplate(template.id, (t) => ({ ...t, insideGrade: undefined }))}
+          onCompare={onCompare}
+        />
       </section>
       <section className={s.section}>
         <h3 className={s.sectionTitle}>Stepping in</h3>
@@ -890,6 +925,79 @@ function TemplateInspector({ template, kit, onGone }: { template: WindowTemplate
         <DialSlider label="End Y" value={template.enter.pan.y} min={-200} max={200} step={1} reset={0} onChange={(y) => enter({ pan: { ...template.enter.pan, y } }, `wpan-${template.id}`)} />
       </section>
     </>
+  );
+}
+
+/**
+ * Colour adjustments, as in the studio's Colour folder: a preset to start
+ * from, then the sliders. While Inside is on they set the look once you've
+ * stepped in, which the window's look fades into.
+ */
+function LookFolder({
+  title,
+  inside,
+  values,
+  own,
+  onWrite,
+  onSame,
+  onCompare,
+}: {
+  title: string;
+  inside: boolean;
+  values: Adjust;
+  /** Inside has a look of its own */
+  own: boolean;
+  onWrite: (fn: (a: Adjust) => Adjust, tag?: string) => void;
+  onSame: () => void;
+  onCompare: (on: boolean) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const touched = Object.values(values).some(Boolean);
+  const preset = PRESETS.find((p) => sameLook(values, p.values));
+  useEffect(() => () => onCompare(false), [onCompare]);
+  return (
+    <Folder
+      title={title}
+      summary={[touched ? (preset?.label ?? 'Adjusted') : null, own ? 'own look inside' : null].filter(Boolean).join(' · ') || undefined}
+      open={open}
+      onToggle={() => setOpen((o) => !o)}
+      actions={
+        <>
+          <button
+            className={s.iconBtn}
+            onPointerDown={() => onCompare(true)}
+            onPointerUp={() => onCompare(false)}
+            onPointerLeave={() => onCompare(false)}
+            title="Hold to see it without any colour"
+            aria-label="Hold to compare"
+          >
+            <Eye size={14} />
+          </button>
+          <button className={s.iconBtn} disabled={!touched} onClick={() => onWrite(() => ({}))} title="Reset" aria-label="Reset">
+            <RotateCcw size={13} />
+          </button>
+        </>
+      }
+    >
+      <p className={s.hint}>{inside ? 'Inside: the look once you’ve stepped in. The window’s look fades into it.' : 'Through the window. Switch to Inside to give it a different look once you’re in.'}</p>
+      <label className={s.dialSelect}>
+        <span>Preset</span>
+        <select className={s.select} value={preset?.id ?? ''} onChange={(e) => onWrite(() => ({ ...(PRESETS.find((x) => x.id === e.target.value)?.values ?? {}) }))}>
+          <option value="">{touched ? 'Your own' : 'None'}</option>
+          {PRESETS.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <AdjustSliders values={values} onChange={(k: AdjustId, v: number) => onWrite((a) => ({ ...a, [k]: v }), `wlook-${k}`)} />
+      {inside && own && (
+        <button className={s.btnGhost} onClick={onSame}>
+          Same as in the window
+        </button>
+      )}
+    </Folder>
   );
 }
 
