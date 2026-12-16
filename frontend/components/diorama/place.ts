@@ -1,5 +1,5 @@
 import { findAsset } from './assets';
-import { newLayer, type Asset, type CameraPose, type Cutout, type Layer, type Project } from './model';
+import { newLayer, uid, type Asset, type CameraPose, type Cutout, type Hole, type HoleShape, type Layer, type Project, type Screen, type ShapeId, type TextSource } from './model';
 import { poseAt } from './anim';
 
 /**
@@ -98,3 +98,135 @@ export function framePoint(clientX: number, clientY: number, pane: DOMRect, boar
 }
 
 export { findAsset };
+
+/* ------------------------------------------------------- made in the studio -- */
+
+/** Where a new piece lands: on the page, on top, under the pointer if it was dropped */
+const onPage = (project: Project, cam: CameraPose, screenId: string | null, at?: { x: number; y: number }) => ({
+  screen: screenId,
+  x: cam.x + (at?.x ?? 0),
+  y: cam.y - (at?.y ?? 0),
+  z: pageZ(project, cam, screenId),
+});
+
+export const TEXT_DEFAULT: Omit<TextSource, 'text'> = {
+  kind: 'text',
+  font: 'serif',
+  size: 30,
+  weight: 400,
+  italic: false,
+  color: '#1d1a16',
+  align: 'center',
+  width: 300,
+  leading: 1.2,
+  tracking: 0,
+  initial: 'none',
+  initialColor: '#7a2e2a',
+  finish: 'ink',
+};
+
+export function placeText(project: Project, cam: CameraPose, screenId: string | null, text = 'This year you finished {books} books.', at?: { x: number; y: number }): Layer {
+  return newLayer({ name: 'Text', source: { ...TEXT_DEFAULT, text }, shadow: 0, ...onPage(project, cam, screenId, at) });
+}
+
+/** Each shape's starting card, in frame px */
+export const SHAPES: { id: ShapeId; label: string; w: number; h: number }[] = [
+  { id: 'rect', label: 'Card', w: 220, h: 300 },
+  { id: 'rounded', label: 'Rounded', w: 220, h: 300 },
+  { id: 'arch', label: 'Arch', w: 160, h: 240 },
+  { id: 'circle', label: 'Circle', w: 200, h: 200 },
+  { id: 'star', label: 'Star', w: 90, h: 86 },
+  { id: 'wave', label: 'Waves', w: 520, h: 140 },
+  { id: 'hill', label: 'Hill', w: 520, h: 220 },
+  { id: 'cloud', label: 'Cloud', w: 260, h: 120 },
+];
+
+const SHAPE_COLOR: Partial<Record<ShapeId, string>> = { wave: '#33476b', hill: '#5a6b3a', star: '#c99b3b', cloud: '#fffaf0' };
+
+export function placeShape(project: Project, shape: ShapeId, cam: CameraPose, screenId: string | null, at?: { x: number; y: number }): Layer {
+  const def = SHAPES.find((x) => x.id === shape) ?? SHAPES[0];
+  const name = def.label;
+  return newLayer({
+    name,
+    source: { kind: 'paper', w: def.w, h: def.h, color: SHAPE_COLOR[shape] ?? '#f4ecdc', shape },
+    shadow: 0.3,
+    softness: 0.25,
+    ...onPage(project, cam, screenId, at),
+  });
+}
+
+/** A frame-wide wall with a row of arched doorways cut through it, for "take a guess" */
+export function placeDoorWall(project: Project, cam: CameraPose, screenId: string | null, doors = 4): Layer {
+  const w = Math.round(project.frame.w * 1.1), h = Math.round(project.frame.h * 1.1);
+  return newLayer({
+    name: 'Wall of doors',
+    source: { kind: 'paper', w, h, color: '#e9dcc0', shape: 'rect', holes: doorRow(doors, w, h) },
+    shadow: 0.3,
+    softness: 0.25,
+    ...onPage(project, cam, screenId),
+  });
+}
+
+/** Where the nth tear in a card lands, so tearing again doesn't stack them: the middle, then round it */
+export const TEAR_SPOTS = [
+  [0.5, 0.46],
+  [0.3, 0.26],
+  [0.7, 0.68],
+  [0.7, 0.26],
+  [0.3, 0.68],
+  [0.5, 0.82],
+  [0.5, 0.14],
+] as const;
+
+/**
+ * A torn hole for a w × h card: a roughly round gap, a little lopsided, about
+ * `size` of the card's shorter side across, centred at (x, y).
+ */
+export function tornHole(w: number, h: number, x = 0.5, y = 0.5, size = 0.34, shape: HoleShape = 'circle'): Hole {
+  const side = Math.min(w, h) * size;
+  const squash = 0.82 + Math.random() * 0.3;
+  return { id: uid('h_'), shape, edge: 'torn', x, y, w: (side * squash) / w, h: side / squash / h };
+}
+
+/**
+ * The page a screen sits on, as a sheet you can tear holes in. It fills the
+ * frame exactly, in the page turn's paper, a hair behind everything already
+ * on the screen's page plane, so at rest it looks just like the blank page. Anything
+ * pushed deeper (⌥-scroll) shows through its holes, and a hole's door button
+ * dives through it.
+ */
+export function placePageSheet(project: Project, screen: Screen, paper: string): Layer {
+  const { w, h } = project.frame;
+  const k = 1.002;
+  const cam = screen.camera;
+  return newLayer({
+    name: 'Page',
+    source: { kind: 'paper', w, h, color: paper, shape: 'rect', page: true, holes: [tornHole(w, h, ...TEAR_SPOTS[0])] },
+    screen: screen.id,
+    x: cam.x,
+    y: cam.y,
+    z: cam.z - project.focal * k,
+    scale: k,
+    rotation: cam.roll,
+    shadow: 0.45,
+    softness: 0.2,
+  });
+}
+
+/** n arched doors in two rows if they won't fit one, as fractions of a w × h card */
+export function doorRow(n: number, w: number, h: number): Hole[] {
+  const rows = n > 3 ? 2 : 1;
+  const per = Math.ceil(n / rows);
+  const dw = Math.min(0.8 / per, ((0.34 / rows) * h) / w / 1.5);
+  const out: Hole[] = [];
+  for (let i = 0; i < n; i++) {
+    const r = Math.floor(i / per), c = i % per;
+    const inRow = Math.min(per, n - r * per);
+    out.push({ id: uid('h_'), shape: 'arch', x: 0.5 + (c - (inRow - 1) / 2) * (dw * 1.35), y: rows === 1 ? 0.55 : 0.42 + r * 0.26, w: dw, h: (dw * w * 1.5) / h });
+  }
+  return out;
+}
+
+export function placeCover(project: Project, slot: string, cam: CameraPose, screenId: string | null, at?: { x: number; y: number }): Layer {
+  return newLayer({ name: `Cover · ${slot}`, source: { kind: 'cover', slot }, shadow: 0.4, softness: 0.3, scale: 0.8, ...onPage(project, cam, screenId, at) });
+}

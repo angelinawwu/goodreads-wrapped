@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ChevronRight, Eye, EyeOff, Lock, LockOpen, Navigation } from 'lucide-react';
+import { BookMarked, ChevronRight, Eye, EyeOff, Lock, LockOpen, Navigation, Type } from 'lucide-react';
 import { poseAt } from './anim';
 import { findAsset, thumbOf } from './assets';
 import type { Layer } from './model';
@@ -9,6 +9,7 @@ import { atDistance, slotDistance } from './place';
 import { eyeOf } from './Stage';
 import { selectedLayerIds, useStudio } from './store';
 import { PieceThumb } from './cut/CutTable';
+import { ShapeGlyph } from './MakeFields';
 import s from './diorama.module.css';
 
 export default function LayersPanel() {
@@ -64,7 +65,7 @@ export default function LayersPanel() {
     return (
       <div className={s.panelEmpty}>
         <p>No layers yet.</p>
-        <p className={s.faint}>Drag plates or pieces from the Library onto the screen. Each lands on the screen you’re looking at.</p>
+        <p className={s.faint}>Drag a plate onto the screen, or add text and shapes from the top bar.</p>
         <button className={s.btn} onClick={() => st.set('leftTab', 'library')}>
           Open the Library
         </button>
@@ -125,6 +126,11 @@ export default function LayersPanel() {
                   >
                     <LayerThumb layer={l} />
                     <span className={s.layerName}>{l.name}</span>
+                    {(l.when || l.fill) && (
+                      <span className={s.dataTag} title={l.when ? `Shows when ${l.when.token} ${l.when.op === '>=' ? '≥' : '<'} ${l.when.value}` : `Fills from ${l.fill!.token}`}>
+                        {'{ }'}
+                      </span>
+                    )}
                     {(Object.keys(l.tracks).length > 0 || !!l.looks?.length) && <span className={s.animDot} title="Animated" />}
                     <span className={`${s.depthTag} ${s.mono}`} title="Distance from the camera, in pages">
                       {dist > 0 ? dist.toFixed(dist < 10 ? 2 : 0) : 'behind'}
@@ -172,7 +178,6 @@ export default function LayersPanel() {
           )}
         </div>
       ))}
-      <p className={s.hint}>Nearest at the top. Drag a layer up or down to change its depth; it keeps its size on screen.</p>
     </div>
   );
 }
@@ -180,7 +185,24 @@ export default function LayersPanel() {
 function LayerThumb({ layer }: { layer: Layer }) {
   const project = useStudio((st) => st.project);
   const src = layer.source;
-  if (src.kind === 'paper') return <span className={s.layerThumb} style={{ background: src.color }} />;
+  if (src.kind === 'paper')
+    return (
+      <span className={s.layerThumb} data-made style={{ color: src.color }}>
+        <ShapeGlyph shape={src.shape ?? 'rect'} size={20} />
+      </span>
+    );
+  if (src.kind === 'text')
+    return (
+      <span className={s.layerThumb} data-made>
+        <Type size={13} />
+      </span>
+    );
+  if (src.kind === 'cover')
+    return (
+      <span className={s.layerThumb} data-made>
+        <BookMarked size={13} />
+      </span>
+    );
   if (src.kind === 'asset') {
     const a = findAsset(project, src.id);
     // eslint-disable-next-line @next/next/no-img-element

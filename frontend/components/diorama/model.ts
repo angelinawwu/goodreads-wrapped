@@ -71,17 +71,88 @@ export type Easing = { id: EaseId; /** cubic-bezier control points when id = cus
  */
 export type Key = { id: string; t?: number; screen?: string; v: number; ease: Easing };
 
-export const ANIMATABLE = ['x', 'y', 'z', 'scale', 'rotation', 'tiltX', 'tiltY', 'opacity'] as const;
+export const ANIMATABLE = ['x', 'y', 'z', 'scale', 'rotation', 'tiltX', 'tiltY', 'opacity', 'reveal'] as const;
 export type Prop = (typeof ANIMATABLE)[number];
 
-export type Idle = 'none' | 'sway' | 'float' | 'breathe' | 'flutter' | 'drift';
+/** A property's value on a layer from before it existed */
+export const PROP_DEFAULT: Partial<Record<Prop, number>> = { reveal: 1 };
+
+export type Idle = 'none' | 'sway' | 'float' | 'breathe' | 'flutter' | 'drift' | 'bob' | 'flicker';
+
+/* ------------------------------------------------------------- made here -- */
+
+/** Outlines for paper cards and the holes cut through them */
+export type ShapeId = 'rect' | 'rounded' | 'arch' | 'circle' | 'star' | 'wave' | 'hill' | 'cloud';
+export type HoleShape = 'rect' | 'rounded' | 'arch' | 'circle' | 'star';
+
+export type PaperEdge = 'clean' | 'deckle' | 'torn';
+
+/**
+ * A hole cut right through a card. Centre and size are fractions of the card,
+ * so it keeps its place when the card is resized. `edge` is how it was made:
+ * cut clean (the default), deckled, or torn, which leaves a ragged rim of
+ * paler, fibrous paper round it.
+ */
+export type Hole = { id: string; shape: HoleShape; x: number; y: number; w: number; h: number; edge?: PaperEdge };
+
+export type PaperSource = {
+  kind: 'paper';
+  w: number;
+  h: number;
+  color: string;
+  /** Unset is a plain rectangle */
+  shape?: ShapeId;
+  edge?: PaperEdge;
+  holes?: Hole[];
+  /**
+   * The page itself: a sheet filling the frame, browned towards its edges
+   * like the blank page a page turn leaves, so holes can be torn in it.
+   */
+  page?: true;
+};
+
+/**
+ * Set type. `text` can hold {tokens} that the story fills with the reader's
+ * numbers; the studio shows the book's sample reader in their place.
+ */
+export type TextSource = {
+  kind: 'text';
+  text: string;
+  font: string;
+  /** px at scale 1 */
+  size: number;
+  weight: number;
+  italic: boolean;
+  color: string;
+  align: 'left' | 'center' | 'right';
+  /** Wrap width in px; 0 keeps each line as typed */
+  width: number;
+  /** Line height, as a multiple of the size */
+  leading: number;
+  /** Letter spacing, thousandths of an em */
+  tracking: number;
+  /** A big first letter: plain (drop) or boxed and gilded (illuminated) */
+  initial: 'none' | 'drop' | 'illuminated';
+  initialColor: string;
+  /** Printed flat, pressed into the paper, or raised out of it */
+  finish: 'ink' | 'pressed' | 'raised';
+};
+
+/** One of the reader's books, filled in by the story. The studio draws a sample cover from the sample reader. */
+export type CoverSource = { kind: 'cover'; slot: string };
+
+/** Only drawn while the reader's value passes, e.g. the fourth star when avgRating ≥ 3.5 */
+export type ShowWhen = { token: string; op: '>=' | '<'; value: number };
+
+/** A data value sets how much of the layer is revealed: value ÷ max, times its own reveal. Bars in a chart. */
+export type FillFrom = { token: string; max: number };
 export type Pivot = 'center' | 'bottom' | 'top' | 'left' | 'right';
 
 export type Layer = {
   id: string;
   name: string;
-  /** What it shows: a cut piece, a whole plate, or a plain sheet of paper */
-  source: { kind: 'cutout'; id: string } | { kind: 'asset'; id: string } | { kind: 'paper'; w: number; h: number; color: string };
+  /** What it shows: a cut piece, a whole plate, a sheet of paper (any shape, with holes), set type, or one of the reader's books */
+  source: { kind: 'cutout'; id: string } | { kind: 'asset'; id: string } | PaperSource | TextSource | CoverSource;
   /** The screen it was made on, for grouping in the layers list. Every layer lives in the one shared world. */
   screen: string | null;
   x: number;
@@ -94,6 +165,8 @@ export type Layer = {
   tiltX: number;
   tiltY: number;
   opacity: number;
+  /** How much shows, 0–1, wiped in from the hinge side (centre wipes out from the middle) */
+  reveal: number;
   pivot: Pivot;
   hidden: boolean;
   locked: boolean;
@@ -102,6 +175,17 @@ export type Layer = {
   borderColor: string;
   /** Soft edge: how far the piece fades out inward from its edge, px of the source image. Unset means a crisp cut. */
   feather?: number;
+  /** A thread it hangs from, px long, drawn up from its top edge */
+  thread?: number;
+  /**
+   * Text shows only on its own screen, rising in as the camera arrives (see
+   * screenOnly in anim.ts). False keeps it in the world like any other layer.
+   */
+  screenOnly?: false;
+  /** Only drawn while the reader's data passes this */
+  when?: ShowWhen;
+  /** The reader's data sets its reveal */
+  fill?: FillFrom;
   /** Drop shadow onto whatever is behind, 0–1 */
   shadow: number;
   /** How far the shadow blurs, 0 (hard cut paper) – 1 (very soft). Unset means the soft default. */
@@ -138,6 +222,27 @@ export type Turn = {
 
 export const newTurn = (): Turn => ({ out: [], in: [], swing: 180, pivot: { x: 0.5, y: 0.92 } });
 
+/**
+ * A page turn: the screen before is a printed sheet that lifts at `corner`,
+ * rolls over and turns away, face down.
+ */
+export type PageCurl = {
+  /** The corner that lifts first */
+  corner: 'br' | 'bl' | 'tr' | 'tl';
+  /** The sheet's paper: its back, and the blank page a wipe leaves */
+  paper: string;
+  /** How loose the roll is, 1 = the default; bigger rolls wider */
+  roll: number;
+  /**
+   * Starts afresh: from the turn on, layers from the screens before it (and
+   * layers on no screen) aren't drawn, and the backdrop is blank paper. Only
+   * drawing changes, so the layers are all still there to undo or reuse.
+   */
+  wipe: boolean;
+};
+
+export const newPage = (): PageCurl => ({ corner: 'br', paper: '#efe5d0', roll: 1, wipe: true });
+
 /** How the camera gets *to* a screen from the one before it */
 export type Travel = {
   ease: Easing;
@@ -146,17 +251,27 @@ export type Travel = {
    * scene reads as a steady dive (infinite-zoom feel). glide: plain spline.
    * turn: the camera keeps (or eases straight to) its framing while `turn`
    * swings scenery out and in.
+   * page: the screen before is a printed page that curls up from its bottom
+   * right corner and turns over, showing this screen underneath. The camera
+   * cuts straight to this screen's framing.
    */
-  mode: 'zoom' | 'glide' | 'turn';
+  mode: 'zoom' | 'glide' | 'turn' | 'page';
   /** Extra roll added along the way, degrees */
   twist: number;
   /** What swings, when mode is turn */
   turn?: Turn;
+  /** How the page turns, when mode is page. Unset means newPage(). */
+  page?: PageCurl;
 };
+
+/** How the reader moves on from a screen: a tap, pressing and holding, or on its own after the rest */
+export type Advance = 'tap' | 'hold' | 'auto';
 
 export type Screen = {
   id: string;
   name: string;
+  /** Unset is a tap */
+  advance?: Advance;
   /** When the camera arrives here, seconds from the start */
   t: number;
   /** How long it rests here */
@@ -193,8 +308,68 @@ export type Project = {
   screens: Screen[];
   /** Set once the book's old default key eases were switched to match the travel */
   matchTravel?: true;
+  /** The sample reader's values, over the defaults in data.ts */
+  sample?: Record<string, string>;
+  /** The Top genres windows: one scene per kind of genre, see windows.ts */
+  windows?: WindowKit;
   createdAt: number;
   updatedAt: number;
+};
+
+/* ---------------------------------------------------------- genre windows -- */
+
+/** The three holes a window can be torn as: a dome (flat underneath), an oval, a pane */
+export type WindowShape = 'dome' | 'oval' | 'pane';
+
+/** What a window layer can move to once you're inside */
+export const INSIDE_PROPS = ['x', 'y', 'scale', 'rotation', 'opacity'] as const;
+export type InsideProp = (typeof INSIDE_PROPS)[number];
+
+/**
+ * A piece of a window's scene. x and y are world units from the window's
+ * centre (y up), z is how far behind the page it stands (negative). `inside`
+ * holds where it ends up once you're through the window; whatever it leaves
+ * out stays put, so only the camera move plays.
+ */
+export type WindowLayer = Layer & { inside?: Partial<Record<InsideProp, number>> };
+
+/** How stepping through a window plays: the camera pushes in until the hole covers the frame */
+export type WindowEnter = {
+  /** Seconds */
+  duration: number;
+  ease: Easing;
+  /** How far past "just covers the frame" the camera ends up, 1 = just covers */
+  zoom: number;
+  /** Where the camera ends up, world units from the window's centre (y up) */
+  pan: { x: number; y: number };
+};
+
+/** One scene, shown through a window for any genre it stands for */
+export type WindowTemplate = {
+  id: string;
+  name: string;
+  /** The genres it stands for, matched without case against the reader's */
+  genres: string[];
+  shape: WindowShape;
+  /** What shows where nothing in the scene does */
+  backdrop: string;
+  layers: WindowLayer[];
+  enter: WindowEnter;
+  /** A colour grade over the whole scene, after each layer's own colour. The same in the window and inside. */
+  grade?: Adjust;
+};
+
+/** A window's place on the page: centre and size as fractions of the frame */
+export type WindowSlot = { x: number; y: number; w: number; h: number };
+
+export type WindowKit = {
+  /** The page the windows are torn through */
+  paper: string;
+  /** Top, middle and bottom: genre 1, 2 and 3 */
+  slots: WindowSlot[];
+  templates: WindowTemplate[];
+  /** The template for a genre nothing else stands for */
+  fallback?: string;
 };
 
 /** Colour adjustments. Values are slider units: −100…100, hue in degrees, fade 0…100. 0 is untouched. */
@@ -287,6 +462,7 @@ export function newLayer(partial: Partial<Layer> & Pick<Layer, 'source' | 'name'
     tiltX: 0,
     tiltY: 0,
     opacity: 1,
+    reveal: 1,
     pivot: 'center',
     hidden: false,
     locked: false,
@@ -318,6 +494,14 @@ export function newProject(name = 'Untitled book'): Project {
     updatedAt: now,
   };
 }
+
+/** Fills in what older books' layers don't have yet */
+export function upgradeLayers(p: Project): Project {
+  if (p.layers.every((l) => l.reveal != null)) return p;
+  return { ...p, layers: p.layers.map((l) => (l.reveal != null ? l : { ...l, reveal: 1 })) };
+}
+
+export const INK_SWATCHES = ['#1d1a16', '#f4ecdc', '#7a2e2a', '#33476b', '#c99b3b', '#5a6b3a'];
 
 export const PAPER_SWATCHES = ['#f4ecdc', '#fffaf0', '#e9dcc0', '#d8c7a3', '#2b2620', '#7a2e2a', '#33476b', '#5a6b3a', '#c99b3b'];
 

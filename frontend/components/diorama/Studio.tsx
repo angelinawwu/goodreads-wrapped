@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
-import { BookOpen, ChevronDown, Copy, FilePlus2, Pencil, Play, Redo2, Trash2, Undo2, X } from 'lucide-react';
+import { AppWindow, BookOpen, ChevronDown, Copy, FilePlus2, Pencil, Play, Redo2, Trash2, Undo2, X } from 'lucide-react';
 import { locate, poseAt } from './anim';
+import { InsertBar, insertCover, insertShape, insertText, ShortcutsButton } from './Insert';
 import { newProject, uid, type CameraPose, type Layer, type Project } from './model';
 import { disk, loadBooks, local } from './persist';
 import { atDistance, framePoint, placeCutout, slotDistance, stackAround } from './place';
@@ -17,6 +18,7 @@ import Inspector from './Inspector';
 import LayersPanel from './LayersPanel';
 import Library from './Library';
 import CutTable from './cut/CutTable';
+import GenreWindows from './GenreWindows';
 import { fontVariables } from '../cutout/fonts';
 import s from './diorama.module.css';
 
@@ -25,7 +27,14 @@ const LAST = 'last-book';
 export default function Studio() {
   const hydrated = useStudio((st) => st.hydrated);
   const present = useStudio((st) => st.present);
+  useEffect(() => {
+    try {
+      const m = localStorage.getItem(PRESENT_MODE);
+      if (m === 'play' || m === 'tap') useStudio.setState({ presentMode: m });
+    } catch {}
+  }, []);
   const cut = useStudio((st) => st.cut);
+  const windows = useStudio((st) => st.windows);
   const leftTab = useStudio((st) => st.leftTab);
   const [books, setBooks] = useState<Project[]>([]);
 
@@ -61,6 +70,8 @@ export default function Studio() {
     const place = (e: Event) => {
       const { cutoutId } = (e as CustomEvent<{ cutoutId: string }>).detail;
       const st = useStudio.getState();
+      // The genre windows tool places it in its own scene
+      if (st.windows) return;
       const c = st.project.cutouts.find((x) => x.id === cutoutId);
       if (!c) return;
       st.addLayer(placeCutout(st.project, c, eyeOf(), st.restingScreen()?.id ?? null));
@@ -103,6 +114,8 @@ export default function Studio() {
         {!present && <Inspector />}
       </div>
       {!present && <Timeline />}
+      {windows && <GenreWindows />}
+      {/* After the windows tool, so the cutting table opens over it */}
       {cut && <CutTable />}
       <Toaster theme="dark" position="bottom-center" toastOptions={{ className: s.toast }} />
     </div>
@@ -114,6 +127,7 @@ export default function Studio() {
 function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]) => void }) {
   const project = useStudio((st) => st.project);
   const view = useStudio((st) => st.view);
+  const presentMode = useStudio((st) => st.presentMode);
   const canUndo = useStudio((st) => st.past.length > 0);
   const canRedo = useStudio((st) => st.future.length > 0);
   const st = useStudio.getState();
@@ -141,7 +155,7 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
     const p: Project = { ...structuredClone(project), id: uid('p_'), name: `${project.name} copy`, createdAt: Date.now(), updatedAt: Date.now() };
     setBooks([p, ...books]);
     openBook(p);
-    toast.success('Duplicated', { description: 'You’re in the copy now. The original is untouched.' });
+    toast.success('Duplicated. You’re in the copy.');
   };
   const rename = () => {
     const name = window.prompt('Name this book', project.name)?.trim();
@@ -195,6 +209,11 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
       </div>
       <SaveStatus />
       <div className={s.spacer} />
+      <InsertBar />
+      <div className={s.spacer} />
+      <button className={s.btn} onClick={() => st.set('windows', true)} title="Genre windows: a scene for each kind of genre, for the Top genres page">
+        <AppWindow size={13} /> Windows
+      </button>
       <div className={s.iconRow}>
         <button className={s.iconBtn} disabled={!canUndo} onClick={() => st.undo()} title="Undo (⌘Z)">
           <Undo2 size={14} />
@@ -202,6 +221,7 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
         <button className={s.iconBtn} disabled={!canRedo} onClick={() => st.redo()} title="Redo (⇧⌘Z)">
           <Redo2 size={14} />
         </button>
+        <ShortcutsButton />
       </div>
       <div className={s.seg}>
         {(
@@ -212,6 +232,18 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
           ] as [View, string, string][]
         ).map(([v, label, key]) => (
           <button key={v} className={s.segItem} data-on={view === v} onClick={() => st.setView(v)} title={`${label} view (${key})`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className={s.seg}>
+        {(
+          [
+            ['play', 'Play', 'Present plays every screen straight through, like the timeline. ← → jump between screens, Space pauses'],
+            ['tap', 'Tap', 'Present rests on each screen (idle loops keep moving) until you tap or press → to go on'],
+          ] as const
+        ).map(([m, label, title]) => (
+          <button key={m} className={s.segItem} data-on={presentMode === m} onClick={() => setPresentMode(m)} title={title}>
             {label}
           </button>
         ))}
@@ -235,37 +267,120 @@ function SaveStatus() {
   return (
     <span className={s.saveStatus} data-pending={pending} title={disk.writable ? 'Saved in this browser and to designs/diorama' : 'Saved in this browser'}>
       <span className={s.saveDot} />
-      {pending ? 'Saving' : disk.writable ? 'Saved to designs/' : 'Saved'}
+      {pending ? 'Saving' : 'Saved'}
     </span>
   );
 }
 
 /* =============================================================== present */
 
-let loopBefore = true;
+const PRESENT_MODE = 'diorama:present-mode';
+
+function setPresentMode(m: 'play' | 'tap') {
+  useStudio.setState({ presentMode: m });
+  try {
+    localStorage.setItem(PRESENT_MODE, m);
+  } catch {}
+}
+
+/** The studio as it was before presenting, put back afterwards so presenting never rearranges your setup */
+let before: Pick<ReturnType<typeof useStudio.getState>, 'loop' | 'view' | 'board' | 'time' | 'selection'> | null = null;
 
 function startPresent() {
-  loopBefore = useStudio.getState().loop;
-  useStudio.setState({ present: true, fly: null, selection: { kind: 'none' }, time: 0, playing: false, view: 'screen', board: { zoom: 0, x: 0, y: 0 } });
+  const { loop, view, board, time, selection } = useStudio.getState();
+  before = { loop, view, board, time, selection };
+  // Play mode runs the whole book once, then rests on the last screen; tap mode waits on the first
+  const playing = useStudio.getState().presentMode === 'play';
+  useStudio.setState({ present: true, fly: null, selection: { kind: 'none' }, time: 0, playing, loop: false, view: 'screen', board: { zoom: 0, x: 0, y: 0 } });
+  if (!playing && useStudio.getState().project.screens.length) playRest(0, 0);
   document.documentElement.requestFullscreen?.().catch(() => {});
 }
 
 function stopPresent() {
-  useStudio.setState({ present: false, playing: false, loop: loopBefore });
+  useStudio.setState({ present: false, playing: false, ...before });
+  before = null;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
 
-/** Tap-through: click, → or Space travel to the next screen; ← goes back; A plays it all; Esc leaves. */
+/** The screen being rested on, when it moves on by press-and-hold */
+function holdScreen() {
+  const st = useStudio.getState();
+  const where = locate(st.project.screens, st.time);
+  return 'rest' in where && where.rest?.advance === 'hold' && where.index < st.project.screens.length - 1 ? where.rest : null;
+}
+
+/** A press-and-hold in progress: the travel plays while it's held, and runs back if let go early */
+let holding: { from: number; to: number; unsub: () => void } | null = null;
+let rewind = 0;
+let pressedOnHold = false;
+
+function holdStart() {
+  const st = useStudio.getState();
+  const sc = holdScreen();
+  if (!sc || holding) return;
+  cancelAnimationFrame(rewind);
+  resting?.();
+  const next = st.project.screens[st.project.screens.indexOf(sc) + 1];
+  const from = sc.t + sc.hold;
+  useStudio.setState({ time: Math.max(st.time, from), playing: true, loop: false });
+  const unsub = useStudio.subscribe((s2) => {
+    if (s2.time < next.t) return;
+    unsub();
+    holding = null;
+    // Arrived: play out its rest (and on through screens that move on by themselves)
+    playRest(next.t, st.project.screens.indexOf(next));
+  });
+  holding = { from, to: next.t, unsub };
+}
+
+function holdEnd() {
+  const h = holding;
+  if (!h) return;
+  holding = null;
+  h.unsub();
+  // Let go early: the doors swing back shut, quickly
+  const st = useStudio.getState();
+  useStudio.setState({ playing: false });
+  const t0 = st.time, start = performance.now();
+  const back = (now: number) => {
+    const u = Math.min(1, (now - start) / 260);
+    const e = 1 - Math.pow(1 - u, 4);
+    useStudio.setState({ time: t0 + (h.from - t0) * e });
+    if (u < 1) rewind = requestAnimationFrame(back);
+  };
+  rewind = requestAnimationFrame(back);
+}
+
+/** Tap-through: click, → or Space travel to the next screen; ← goes back; A plays it all; Esc leaves. Hold screens take a press-and-hold. */
 function PresentChrome() {
+  const playThrough = useStudio((st) => st.presentMode === 'play');
   useEffect(() => {
     const onFs = () => !document.fullscreenElement && useStudio.getState().present && stopPresent();
     document.addEventListener('fullscreenchange', onFs);
     return () => document.removeEventListener('fullscreenchange', onFs);
   }, []);
   return (
-    <div className={s.presentLayer} onClick={() => step(1)}>
+    <div
+      className={s.presentLayer}
+      onPointerDown={() => {
+        if (playMode()) return;
+        pressedOnHold = !!holdScreen();
+        holdStart();
+      }}
+      onPointerUp={() => {
+        if (playMode()) return skip(1);
+        // A press that started a hold never also taps on, even once the hold has arrived
+        if (holding) holdEnd();
+        else if (!pressedOnHold) step(1);
+        pressedOnHold = false;
+      }}
+      onPointerCancel={() => holdEnd()}
+    >
+      {!playThrough && <HoldRing />}
       <button
         className={s.presentClose}
+        onPointerDown={(e) => e.stopPropagation()}
+        onPointerUp={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
           stopPresent();
@@ -278,7 +393,75 @@ function PresentChrome() {
   );
 }
 
+/** On a hold screen: a ring that fills as the press is held */
+function HoldRing() {
+  const time = useStudio((st) => st.time);
+  const sc = holdScreen();
+  const next = sc ? useStudio.getState().project.screens[useStudio.getState().project.screens.indexOf(sc) + 1] : null;
+  const travelling = holding && time > holding.from;
+  if (!sc && !travelling) return null;
+  const h = holding ?? (sc && next ? { from: sc.t + sc.hold, to: next.t } : null);
+  const u = h ? Math.min(1, Math.max(0, (time - h.from) / Math.max(0.01, h.to - h.from))) : 0;
+  const C = 2 * Math.PI * 19;
+  return (
+    <div className={s.holdRing} aria-hidden>
+      <svg width="44" height="44" viewBox="0 0 44 44">
+        <circle cx="22" cy="22" r="19" className={s.holdTrack} />
+        <circle cx="22" cy="22" r="19" className={s.holdFill} strokeDasharray={C} strokeDashoffset={C * (1 - u)} />
+      </svg>
+      <span>Hold</span>
+    </div>
+  );
+}
+
 /** Travel to the next (or previous) screen, playing the flight between. */
+/** Play mode: jump to the next or previous screen and keep playing from there */
+function skip(dir: 1 | -1) {
+  const st = useStudio.getState();
+  const screens = st.project.screens;
+  if (!screens.length) return;
+  const cur = Math.max(0, screens.findLastIndex((x) => x.t <= st.time + 1e-3));
+  const target = screens[Math.max(0, Math.min(screens.length - 1, cur + dir))];
+  if (dir > 0 && target === screens[cur]) return;
+  useStudio.setState({ time: target.t, playing: true, loop: false });
+}
+
+/** Play mode: pause and go on; from the end, start over */
+function playPause() {
+  const st = useStudio.getState();
+  const last = st.project.screens.at(-1);
+  const end = last ? last.t + last.hold : 0;
+  if (!st.playing && st.time >= end - 1e-3) useStudio.setState({ time: 0, playing: true, loop: false });
+  else useStudio.setState({ playing: !st.playing, loop: false });
+}
+
+const playMode = () => useStudio.getState().presentMode === 'play';
+
+/** The playback started by a tap, stopped when the next starts so quick taps don't cut each other short */
+let resting: (() => void) | null = null;
+
+/**
+ * Tap mode: play from `from` through screen `index`'s rest, then stop and wait there (idle loops still moving).
+ * Screens that move on by themselves are played straight through.
+ */
+function playRest(from: number, index: number) {
+  resting?.();
+  const screens = useStudio.getState().project.screens;
+  let last = index;
+  while (screens[last]?.advance === 'auto' && last < screens.length - 1) last++;
+  const stopAt = screens[last].t + screens[last].hold;
+  useStudio.setState({ time: from, playing: true, loop: false });
+  const unsub = useStudio.subscribe((s2) => {
+    if (s2.time >= stopAt || !s2.playing) {
+      unsub();
+      if (resting === unsub) resting = null;
+      if (s2.playing) useStudio.setState({ playing: false, time: stopAt });
+    }
+  });
+  resting = unsub;
+}
+
+/** Tap mode: on to the next screen straight away, cutting short whatever is left of this one's rest; back to the one before */
 function step(dir: 1 | -1) {
   const st = useStudio.getState();
   const screens = st.project.screens;
@@ -286,19 +469,11 @@ function step(dir: 1 | -1) {
   const idx = 'rest' in where ? where.index : screens.findIndex((x) => x.t > st.time) - (dir > 0 ? 1 : 0);
   const target = screens[Math.max(0, Math.min(screens.length - 1, idx + dir))];
   if (!target) return;
-  if (dir < 0) {
-    useStudio.setState({ time: target.t, playing: false });
-    return;
-  }
-  // Play forward until the target screen arrives, then stop there
-  useStudio.setState({ playing: true, loop: false });
-  const stopAt = target.t;
-  const unsub = useStudio.subscribe((s2) => {
-    if (s2.time >= stopAt || !s2.playing) {
-      unsub();
-      if (s2.playing) useStudio.setState({ playing: false, time: stopAt });
-    }
-  });
+  if (dir < 0) return playRest(target.t, screens.indexOf(target));
+  if (target === screens[idx]) return;
+  // Resting: the travel starts now
+  const from = 'rest' in where && where.rest ? Math.max(st.time, where.rest.t + where.rest.hold) : st.time;
+  playRest(from, screens.indexOf(target));
 }
 
 /* ============================================================== autosave */
@@ -417,14 +592,25 @@ function useShortcuts() {
     const down = (e: KeyboardEvent) => {
       const st = useStudio.getState();
       const mod = e.metaKey || e.ctrlKey;
-      if (st.cut || typing(e) || (onControl(e) && !mod)) return;
+      if (st.cut || st.windows || typing(e) || (onControl(e) && !mod)) return;
       const ids = selectedLayerIds(st.selection);
 
       if (st.present) {
         if (e.key === 'Escape') stopPresent();
-        else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') step(1);
+        else if (st.presentMode === 'play') {
+          if (e.key === 'ArrowRight') skip(1);
+          else if (e.key === 'ArrowLeft') skip(-1);
+          else if (e.key === ' ' || e.key === 'Enter') playPause();
+          else if (e.key === 'a' || e.key === 'A') useStudio.setState({ playing: !st.playing, loop: true });
+          else return;
+        } else if ((e.key === ' ' || e.key === 'Enter') && (holdScreen() || holding)) {
+          if (!e.repeat) holdStart();
+        } else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') step(1);
         else if (e.key === 'ArrowLeft') step(-1);
-        else if (e.key === 'a' || e.key === 'A') useStudio.setState({ playing: !st.playing, loop: true });
+        else if (e.key === 'a' || e.key === 'A') {
+          resting?.();
+          useStudio.setState({ playing: !st.playing, loop: true });
+        }
         else return;
         e.preventDefault();
         return;
@@ -534,6 +720,21 @@ function useShortcuts() {
         case 'P':
           startPresent();
           break;
+        case 't':
+        case 'T':
+          insertText();
+          break;
+        case 'o':
+        case 'O':
+          insertShape();
+          break;
+        case 'b':
+        case 'B':
+          insertCover();
+          break;
+        case '?':
+          st.set('help', !st.help);
+          break;
         case '1':
           st.setView('screen');
           break;
@@ -567,7 +768,8 @@ function useShortcuts() {
           setCompare(true);
           break;
         case 'Escape':
-          if (st.fly) useStudio.setState({ fly: null });
+          if (st.help) st.set('help', false);
+          else if (st.fly) useStudio.setState({ fly: null });
           else if (st.reframe) st.set('reframe', null);
           else st.select({ kind: 'none' });
           break;
@@ -579,9 +781,10 @@ function useShortcuts() {
     const up = (e: KeyboardEvent) => {
       held.delete(e.code);
       if (e.key === '\\') setCompare(false);
+      if ((e.key === ' ' || e.key === 'Enter') && holding) holdEnd();
       if (e.key === ' ' && space) {
         const st = useStudio.getState();
-        if (!space.panned && !st.present && !st.cut) st.setPlaying(!st.playing);
+        if (!space.panned && !st.present && !st.cut && !st.windows) st.setPlaying(!st.playing);
         space = null;
       }
     };
@@ -633,7 +836,7 @@ let pastes = { text: '', n: 0 };
 
 function copyLayers(e: ClipboardEvent, cut: boolean) {
   const st = useStudio.getState();
-  if (st.cut || st.present || typing(e) || !e.clipboardData) return;
+  if (st.cut || st.windows || st.present || typing(e) || !e.clipboardData) return;
   if (window.getSelection()?.toString()) return; // copying page text
   const ids = selectedLayerIds(st.selection);
   const { project } = st;
@@ -687,7 +890,7 @@ function usePaste() {
     };
     const paste = async (e: ClipboardEvent) => {
       const st = useStudio.getState();
-      if (st.cut || st.present || typing(e) || !e.clipboardData) return;
+      if (st.cut || st.windows || st.present || typing(e) || !e.clipboardData) return;
       const data = e.clipboardData;
       const plain = data.getData('text/plain');
       if (plain.startsWith(CLIP_MARK)) {

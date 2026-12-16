@@ -1,4 +1,4 @@
-import { ADJUSTMENTS, clampAdjust, EASE_TRAVEL, type Adjust, type AdjustId, type CameraPose, type Easing, type EaseId, type Key, type Layer, type LookKey, type Project, type Prop, type Screen } from './model';
+import { ADJUSTMENTS, ANIMATABLE, clampAdjust, PROP_DEFAULT, EASE_TRAVEL, newPage, type PageCurl, type Adjust, type AdjustId, type CameraPose, type Easing, type EaseId, type Key, type Layer, type LookKey, type Project, type Prop, type Screen } from './model';
 
 /* ----------------------------------------------------------------- easing -- */
 
@@ -125,6 +125,10 @@ function segmentPose(screens: Screen[], seg: Segment, u: number, focal: number):
   // The plane you land facing on the next screen
   const target = b.z - focal;
   const d0 = a.z - target, d1 = focal;
+  if (travel.mode === 'page') {
+    // The camera is already waiting on the page underneath; the curl hides the cut
+    return { ...b };
+  }
   if (travel.mode === 'turn') {
     // The scenery moves, not the camera: a straight ease, so equal framings stay perfectly still
     pos = { x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), z: lerp(a.z, b.z, e) };
@@ -148,6 +152,65 @@ export function cameraAt(project: Pick<Project, 'screens' | 'focal'>, t: number)
   const { seg } = where;
   const u = (t - seg.start) / Math.max(1e-4, seg.end - seg.start);
   return segmentPose(screens, seg, clamp(u, 0, 1), project.focal);
+}
+
+/** A page turn in progress: the screen it leaves, when that was, and how far it has turned (0–1, eased). */
+export type PageTurn = { from: Screen; to: Screen; start: number; e: number; curl: PageCurl };
+
+export function pageAt(project: Pick<Project, 'screens'>, t: number): PageTurn | null {
+  const where = locate(project.screens, t);
+  if (!('seg' in where) || where.seg.to.travel.mode !== 'page') return null;
+  const { seg } = where;
+  const u = clamp((t - seg.start) / Math.max(1e-4, seg.end - seg.start), 0, 1);
+  return { from: seg.from, to: seg.to, start: seg.start, e: clamp(ease(seg.to.travel.ease, u), 0, 1), curl: seg.to.travel.page ?? newPage() };
+}
+
+/**
+ * What the page wipes have cleared by time t: every layer from a screen
+ * before a wiping page turn that has started (layers on no screen count as
+ * before), and the blank paper left behind, if any. Drawing only: nothing is
+ * removed from the book.
+ */
+export function wipedAt(project: Pick<Project, 'screens' | 'layers'>, t: number): { layers: Set<string>; paper: string | null } {
+  const screens = project.screens;
+  let cut = -1;
+  let paper: string | null = null;
+  for (let i = 1; i < screens.length; i++) {
+    const to = screens[i];
+    if (to.travel.mode !== 'page') continue;
+    const curl = to.travel.page ?? newPage();
+    if (!curl.wipe) continue;
+    const from = screens[i - 1];
+    // Strictly after: the leaving page is drawn at the very moment it starts to turn
+    if (t > from.t + from.hold) {
+      cut = i;
+      paper = curl.paper;
+    }
+  }
+  const layers = new Set<string>();
+  if (cut < 0) return { layers, paper };
+  const index = new Map(screens.map((x, i) => [x.id, i]));
+  for (const l of project.layers) {
+    const i = l.screen ? index.get(l.screen) : -1;
+    if (i == null || i < cut) layers.add(l.id);
+  }
+  return { layers, paper };
+}
+
+/**
+ * Whether a page sheet (a paper layer with `page`) is still waiting for its
+ * page turn at time t. It is drawn under the turning page, so it appears only
+ * once the turn to its screen has started: before that it would hang in view
+ * wherever the next screen's camera is. Strictly after, like wipedAt, so the
+ * leaving page is drawn without it.
+ */
+export function pageSheetHidden(project: Pick<Project, 'screens'>, layer: Layer, t: number) {
+  if (layer.source.kind !== 'paper' || !layer.source.page || !layer.screen) return false;
+  const screens = project.screens;
+  const i = screens.findIndex((x) => x.id === layer.screen);
+  if (i <= 0) return false;
+  const from = screens[i - 1];
+  return t <= from.t + from.hold;
 }
 
 /** Samples of the whole camera path, for drawing it. */
@@ -238,23 +301,24 @@ function sampleTrack(pts: Point[], t: number, fallback: number) {
   return last.v;
 }
 
-const hash = (s: string) => {
+export const hash = (s: string) => {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return ((h >>> 0) % 1000) / 1000;
 };
 
-/** The layer's pose at time t: base values, overridden by keys, plus its idle loop. */
-export function poseAt(layer: Layer, screens: Screen[], t: number, idle = true): Pose {
+/** The layer's pose at time t: base values, overridden by keys, plus its idle loop (which runs on `idleT`, t unless told otherwise). */
+export function poseAt(layer: Layer, screens: Screen[], t: number, idle = true, idleT = t): Pose {
   const pose = {} as Pose;
-  for (const p of ['x', 'y', 'z', 'scale', 'rotation', 'tiltX', 'tiltY', 'opacity'] as Prop[]) {
+  for (const p of ANIMATABLE) {
     const keys = layer.tracks[p];
-    pose[p] = keys?.length ? sampleTrack(keyPoints(keys, screens), t, layer[p]) : layer[p];
+    const base = layer[p] ?? PROP_DEFAULT[p] ?? 0;
+    pose[p] = keys?.length ? sampleTrack(keyPoints(keys, screens), t, base) : base;
   }
   const { type, amount, period } = layer.idle;
   if (idle && type !== 'none' && amount > 0) {
     const ph = hash(layer.id) * Math.PI * 2;
-    const w = (Math.PI * 2 * t) / Math.max(0.3, period) + ph;
+    const w = (Math.PI * 2 * idleT) / Math.max(0.3, period) + ph;
     const s = Math.sin(w);
     switch (type) {
       case 'sway':
@@ -274,6 +338,21 @@ export function poseAt(layer: Layer, screens: Screen[], t: number, idle = true):
         pose.x += amount * 22 * s;
         pose.y += amount * 9 * Math.cos(w * 0.8);
         break;
+      case 'bob':
+        // Riding a swell: up and down, rocking a quarter-beat behind
+        pose.y += amount * 12 * s;
+        pose.rotation += amount * 5 * Math.cos(w);
+        break;
+      case 'flicker': {
+        // Mostly dark, with the odd double flash. At full amount it's lightning; a little is a guttering candle
+        const beat = idleT / Math.max(0.3, period);
+        const slot = Math.floor(beat * 3);
+        const u = beat * 3 - slot;
+        const strike = hash(`${layer.id}:${slot}`) > 0.62;
+        const flash = strike ? Math.max(Math.exp(-u * 18), u > 0.22 ? 0.8 * Math.exp(-(u - 0.22) * 14) : 0) : 0;
+        pose.opacity *= 1 - amount * (1 - flash);
+        break;
+      }
     }
   }
   return pose;
@@ -316,6 +395,72 @@ export function turnPose(project: Pick<Project, 'screens' | 'focal' | 'frame'>, 
     out = { ...out, x: px + dx * Math.cos(a) - dy * Math.sin(a), y: py + dx * Math.sin(a) + dy * Math.cos(a), rotation: out.rotation + deg };
   }
   return out;
+}
+
+/** Timing of a text layer's own entrance and exit on its screen (see screenOnly). */
+export const CUE = {
+  /** Seconds it rises in over, ending as the camera arrives (shorter if the travel is) */
+  rise: 0.6,
+  /** Seconds it fades out over once the camera leaves */
+  gone: 0.3,
+  /** How far below its place it starts, in frame px */
+  lift: 26,
+};
+
+/**
+ * The screen a layer belongs to alone, if it does: text shows only on the
+ * screen it was made on, rising in as the camera arrives and fading as it
+ * leaves. Not when you've said otherwise: switched off (screenOnly false),
+ * its opacity keyed, or keys of its own on another screen (text that arrives
+ * in chunks and stays for the next one).
+ */
+export function screenOnly(layer: Layer, screens: Screen[]): Screen | null {
+  if (layer.source.kind !== 'text' || layer.screenOnly === false || !layer.screen) return null;
+  if (layer.tracks.opacity?.length) return null;
+  for (const keys of Object.values(layer.tracks)) if (keys?.some((k) => k.screen && k.screen !== layer.screen)) return null;
+  return screens.find((s) => s.id === layer.screen) ?? null;
+}
+
+/** Whether screenOnly would apply but for the layer's own keys, for saying why it doesn't. */
+export function keyedAcross(layer: Layer) {
+  if (layer.tracks.opacity?.length) return true;
+  return Object.values(layer.tracks).some((keys) => keys?.some((k) => k.screen && k.screen !== layer.screen));
+}
+
+const RISE: Easing = { id: 'out-quart' };
+const FADE: Easing = { id: 'out-cubic' };
+
+/**
+ * A pose as it's shown, with its screen's entrance and exit (see screenOnly).
+ * Kept out of poseAt, like turnPose, so editing values never bakes it into keys.
+ */
+export function cuePose(project: Pick<Project, 'screens' | 'focal'>, layer: Layer, pose: Pose, t: number): Pose {
+  const screens = project.screens;
+  const s = screenOnly(layer, screens);
+  if (!s) return pose;
+  const i = screens.indexOf(s);
+  const prev = screens[i - 1], next = screens[i + 1];
+  let opacity = 1, lift = 0;
+  if (prev) {
+    const start = prev.t + prev.hold;
+    const dur = Math.min(CUE.rise, s.t - start);
+    const u = dur > 1e-3 ? clamp((t - (s.t - dur)) / dur, 0, 1) : t >= s.t ? 1 : 0;
+    opacity *= ease(FADE, u);
+    lift = 1 - ease(RISE, u);
+  }
+  if (next) {
+    const end = s.t + s.hold;
+    // A page turn carries it off printed on the leaving sheet, so it goes at once underneath
+    const dur = next.travel.mode === 'page' ? 0 : Math.min(CUE.gone, next.t - end);
+    const u = dur > 1e-3 ? clamp((t - end) / dur, 0, 1) : t > end ? 1 : 0;
+    opacity *= 1 - ease(FADE, u);
+  }
+  if (opacity >= 1 && !lift) return pose;
+  // Frame px to world units at its depth, along the screen's own up
+  const d = Math.max(0, s.camera.z - pose.z) / project.focal;
+  const r = (s.camera.roll * Math.PI) / 180;
+  const by = lift * CUE.lift * d;
+  return { ...pose, opacity: pose.opacity * opacity, x: pose.x + Math.sin(r) * by, y: pose.y - Math.cos(r) * by };
 }
 
 /** The key on a track at this exact moment (time key within a frame, or the screen being rested on). */

@@ -3,9 +3,10 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import { Compass, CornerDownRight, Pause, Play, Plus } from 'lucide-react';
-import { cameraAt, locate, poseAt } from './anim';
+import { cameraAt, locate, pageAt, poseAt } from './anim';
 import { findAsset, readImageFile } from './assets';
-import { uid, type CameraPose, type Layer, type Project } from './model';
+import { uid, type CameraPose, type Hole, type Layer, type PaperSource, type Project } from './model';
+import { holeBox, holeOutline } from './make';
 import { atDistance, framePoint, placeAsset, placeCutout } from './place';
 import { disk } from './persist';
 import { selectedLayerIds, useStudio } from './store';
@@ -75,6 +76,8 @@ export default function Stage() {
     stage.world = world;
     let raf = 0;
     let last = performance.now();
+    // Present keeps idle loops (sway, float…) going while it rests on a screen: they run on the time plus however long it has rested
+    let rested = 0;
     let synced: Project | null = null;
     let size = { w: 0, h: 0 };
 
@@ -109,6 +112,9 @@ export default function Stage() {
         useStudio.setState({ time: t });
         st = useStudio.getState();
       }
+      if (!st.present) rested = 0;
+      else if (!st.playing) rested += dt * st.speed;
+      const idleT = st.time + rested;
       const W = host.clientWidth, H = host.clientHeight;
       if (W !== size.w || H !== size.h) {
         size = { w: W, h: H };
@@ -128,10 +134,13 @@ export default function Stage() {
       };
       const sr = st.view !== '3d' ? rel(screenRef.current) : null;
       const or = st.view !== 'screen' ? rel(orbitRef.current) : null;
-      world.pose(st.time, eye, sel, true);
+      world.pose(st.time, eye, sel, true, idleT);
       if (sr && sr.w > 0) {
-        world.aimScreen(eye, sr, boardFor(st, sr));
+        const board = boardFor(st, sr);
+        world.aimScreen(eye, sr, board);
         world.render('screen', sr, H, { showHelpers: false, eye, gizmoOn: false });
+        const turn = st.fly ? null : pageAt(st.project, st.time);
+        if (turn) world.renderPageTurn(turn, sr, H, board, st.time, eye, sel, idleT);
       }
       if (or && or.w > 0 && orbitRef.current) {
         // A remounted 3D pane gets fresh controls; a drag the old ones were in the middle of is over
@@ -260,7 +269,7 @@ export async function addUpload(file: File, at?: { x: number; y: number }) {
     st.edit((p) => ({ ...p, assets: [...p.assets, asset] }));
     const eye = eyeOf();
     st.addLayer(placeAsset(useStudio.getState().project, asset, eye, st.restingScreen()?.id ?? null, at));
-    toast.success(`Added ${asset.name}`, { description: 'It’s in Library → Yours too, ready to cut.' });
+    toast.success(`Added ${asset.name}`);
   } catch (err) {
     toast.error(`Couldn't add ${file.name}`, { description: err instanceof Error ? err.message : undefined });
   }
@@ -275,7 +284,64 @@ type Drag =
   | { kind: 'rotate'; id: string; cx: number; cy: number; a0: number; rot: number }
   | { kind: 'fly'; x: number; y: number; cam: CameraPose }
   | { kind: 'portal'; id: string; x: number; y: number; cam: CameraPose; d: number }
-  | { kind: 'portal-zoom'; id: string; cx: number; cy: number; r0: number; cam: CameraPose; d: number };
+  | { kind: 'portal-zoom'; id: string; cx: number; cy: number; r0: number; cam: CameraPose; d: number }
+  /**
+   * Moving a hole across its card, or (with `corner`, the signs of the grabbed corner) resizing it about its centre.
+   * eu, ev: screen px per card fraction along u and v, at the start
+   */
+  | {
+      kind: 'hole';
+      layer: string;
+      hole: string;
+      x: number;
+      y: number;
+      start: { x: number; y: number; w: number; h: number };
+      eu: { x: number; y: number };
+      ev: { x: number; y: number };
+      corner?: { x: number; y: number };
+      tag: string;
+    }
+  /** Dragging a box across the screen to pick every layer it touches. `base` is what ⇧ keeps. Pane px. */
+  | { kind: 'marquee'; x0: number; y0: number; x1: number; y1: number; base: string[]; moved: boolean; hit: string | null; cur: string[] }
+  /** Scaling or turning several layers at once about the centre of their box. Each start is its pose and where its origin sat on the pane. */
+  | {
+      kind: 'group';
+      mode: 'scale' | 'rotate';
+      cx: number;
+      cy: number;
+      r0: number;
+      a0: number;
+      starts: { id: string; x: number; y: number; scale: number; rotation: number; d: number; px: number; py: number }[];
+      tag: string;
+    };
+
+/** Whether a convex-ish quad (pane px) and an axis-aligned box overlap: any corner inside the other, or any edges crossing. */
+function quadTouchesBox(q: { x: number; y: number }[], b: { x0: number; y0: number; x1: number; y1: number }) {
+  const inBox = (p: { x: number; y: number }) => p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1;
+  if (q.some(inBox)) return true;
+  const box = [
+    { x: b.x0, y: b.y0 },
+    { x: b.x1, y: b.y0 },
+    { x: b.x1, y: b.y1 },
+    { x: b.x0, y: b.y1 },
+  ];
+  if (box.some((p) => inQuad(q, p))) return true;
+  const cross = (a: { x: number; y: number }, b2: { x: number; y: number }, c: { x: number; y: number }, d: { x: number; y: number }) => {
+    const o = (p: { x: number; y: number }, r: { x: number; y: number }, t: { x: number; y: number }) => Math.sign((r.x - p.x) * (t.y - p.y) - (r.y - p.y) * (t.x - p.x));
+    return o(a, b2, c) !== o(a, b2, d) && o(c, d, a) !== o(c, d, b2);
+  };
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if (cross(q[i], q[(i + 1) % 4], box[j], box[(j + 1) % 4])) return true;
+  return false;
+}
+/** Point in polygon, by crossings */
+function inQuad(q: { x: number; y: number }[], p: { x: number; y: number }) {
+  let inside = false;
+  for (let i = 0, j = q.length - 1; i < q.length; j = i++) {
+    const a = q[i], b = q[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
 
 function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | null> }) {
   useFrame();
@@ -296,7 +362,7 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
   };
   const world = stage.world;
   const pane: Rect = { x: 0, y: 0, w: rect.w, h: rect.h };
-  const sel = selectedLayerIds(st.selection).filter((id) => project.layers.some((l) => l.id === id && !l.hidden));
+  const sel = selectedLayerIds(st.selection).filter((id) => project.layers.some((l) => l.id === id && !l.hidden) && (world?.shown(id) ?? true));
   const resting = st.restingScreen();
   const restIndex = resting ? project.screens.findIndex((x) => x.id === resting.id) : -1;
   const next = restIndex >= 0 ? project.screens[restIndex + 1] : null;
@@ -378,10 +444,17 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
     const hit = world?.pickLayer('screen', ndcOf(e), locked) ?? null;
     const cur = selectedLayerIds(st.selection);
     let ids: string[];
-    if (!hit) {
-      // Empty space only deselects; double-click refits the frame. Moving the board takes Space-drag
-      st.select({ kind: 'none' });
-      if (e.detail >= 2) useStudio.setState({ board: { zoom: 0, x: 0, y: 0 } });
+    if (!hit || e.metaKey || e.ctrlKey) {
+      // Empty space (or ⌘ anywhere, for a screen covered in plates) drags a box to pick what it touches.
+      // A click without a drag deselects; double-click refits the frame. Moving the board takes Space-drag
+      if (!hit && e.detail >= 2) {
+        st.select({ kind: 'none' });
+        useStudio.setState({ board: { zoom: 0, x: 0, y: 0 } });
+        return;
+      }
+      const r = paneRef.current!.getBoundingClientRect();
+      const x = e.clientX - r.left, y = e.clientY - r.top;
+      drag.current = { kind: 'marquee', x0: x, y0: y, x1: x, y1: y, base: e.shiftKey ? cur : [], moved: false, hit, cur };
       return;
     }
     if (e.shiftKey) ids = cur.includes(hit) ? cur.filter((x) => x !== hit) : [...cur, hit];
@@ -389,6 +462,11 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
     st.select({ kind: 'layers', ids });
     if (e.detail >= 2) {
       const l = st.project.layers.find((x) => x.id === hit);
+      if (l?.source.kind === 'text') {
+        st.select({ kind: 'layers', ids: [l.id] });
+        requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('diorama:edit-text', { detail: l.id })));
+        return;
+      }
       if (l?.source.kind === 'cutout') {
         const c = st.project.cutouts.find((x) => x.id === (l.source as { id: string }).id);
         if (c) st.set('cut', { assetId: c.assetId, cutoutId: c.id, layerId: l.id });
@@ -456,6 +534,78 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
     } else if (d.kind === 'portal') {
       const v = rot(((e.clientX - d.x) / board.zoom) * (d.d / F), ((e.clientY - d.y) / board.zoom) * (d.d / F));
       st.updateScreen(d.id, { camera: { ...d.cam, x: d.cam.x + v.x, y: d.cam.y - v.y } }, 'portal');
+    } else if (d.kind === 'hole') {
+      // Solve the screen move for a move across the card, along its two edges
+      const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      const det = d.eu.x * d.ev.y - d.eu.y * d.ev.x;
+      if (Math.abs(det) < 1e-6) return;
+      const du = (dx * d.ev.y - dy * d.ev.x) / det, dv = (d.eu.x * dy - d.eu.y * dx) / det;
+      const l = st.project.layers.find((x) => x.id === d.layer);
+      if (!l || l.source.kind !== 'paper') return;
+      const src = l.source;
+      const r3 = (v: number) => Math.round(v * 1000) / 1000;
+      let patch: { x: number; y: number } | { w: number; h: number };
+      if (d.corner) {
+        // About its centre: the grabbed corner follows the pointer, the opposite one mirrors it. ⇧ keeps its proportions
+        let w = Math.max(0.01, d.start.w + 2 * d.corner.x * du), h = Math.max(0.01, d.start.h + 2 * d.corner.y * dv);
+        if (e.shiftKey) {
+          const k = Math.max(w / d.start.w, h / d.start.h);
+          w = d.start.w * k;
+          h = d.start.h * k;
+        }
+        patch = { w: r3(w), h: r3(h) };
+      } else patch = { x: r3(d.start.x + du), y: r3(d.start.y + dv) };
+      const holes = (src.holes ?? []).map((h) => (h.id === d.hole ? { ...h, ...patch } : h));
+      st.updateLayer(l.id, { source: { ...src, holes } }, d.tag);
+    } else if (d.kind === 'marquee') {
+      const r = paneRef.current!.getBoundingClientRect();
+      d.x1 = e.clientX - r.left;
+      d.y1 = e.clientY - r.top;
+      if (!d.moved && Math.hypot(d.x1 - d.x0, d.y1 - d.y0) < 3) return;
+      d.moved = true;
+      const box = { x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1) };
+      const picked = new Set(d.base);
+      // Like ⌘A: resting on a screen, only that screen's layers, not the ones from other screens seen far off in depth
+      const here = st.restingScreen();
+      if (world) {
+        for (const l of st.project.layers) {
+          if (l.hidden || l.locked || !world.shown(l.id) || (here && l.screen !== here.id)) continue;
+          const q = world.corners(l.id, pane);
+          if (!q) continue;
+          // A backdrop the whole box sits inside isn't picked: you were dragging across it, not around it
+          const inside = [
+            { x: box.x0, y: box.y0 },
+            { x: box.x1, y: box.y0 },
+            { x: box.x1, y: box.y1 },
+            { x: box.x0, y: box.y1 },
+          ].every((p) => inQuad(q, p));
+          if (!inside && quadTouchesBox(q, box)) picked.add(l.id);
+        }
+      }
+      const ids = [...picked];
+      const now = selectedLayerIds(st.selection);
+      if (ids.length !== now.length || ids.some((x) => !now.includes(x))) st.select(ids.length ? { kind: 'layers', ids } : { kind: 'none' });
+    } else if (d.kind === 'group') {
+      const r = paneRef.current!.getBoundingClientRect();
+      const px = e.clientX - r.left - d.cx, py = e.clientY - r.top - d.cy;
+      let k = 1, th = 0;
+      if (d.mode === 'scale') k = Math.max(0.01, Math.hypot(px, py) / d.r0);
+      else {
+        th = Math.atan2(py, px) - d.a0;
+        if (e.shiftKey) th = Math.round(th / (Math.PI / 12)) * (Math.PI / 12);
+      }
+      const c = Math.cos(th), sn = Math.sin(th);
+      for (const s0 of d.starts) {
+        // Where its origin should be on the pane, then that move at its own depth
+        const ox = s0.px - d.cx, oy = s0.py - d.cy;
+        const tx = d.cx + k * (ox * c - oy * sn), ty = d.cy + k * (ox * sn + oy * c);
+        const v = rot(((tx - s0.px) / board.zoom) * (s0.d / F), ((ty - s0.py) / board.zoom) * (s0.d / F));
+        st.setLayerProps(
+          s0.id,
+          d.mode === 'scale' ? { x: s0.x + v.x, y: s0.y - v.y, scale: Math.max(0.01, s0.scale * k) } : { x: s0.x + v.x, y: s0.y - v.y, rotation: s0.rotation - (th * 180) / Math.PI },
+          d.tag,
+        );
+      }
     } else if (d.kind === 'portal-zoom') {
       const r = paneRef.current!.getBoundingClientRect();
       const k = Math.max(0.02, Math.hypot(e.clientX - r.left - d.cx, e.clientY - r.top - d.cy) / d.r0);
@@ -471,7 +621,44 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
   };
 
   const onUp = () => {
+    const d = drag.current;
     drag.current = null;
+    if (d?.kind === 'marquee' && !d.moved) {
+      const st = useStudio.getState();
+      // ⌘-click on a layer, with no box dragged, adds it to the selection or takes it out
+      if (d.hit) {
+        const ids = d.cur.includes(d.hit) ? d.cur.filter((x) => x !== d.hit) : [...d.cur, d.hit];
+        st.select(ids.length ? { kind: 'layers', ids } : { kind: 'none' });
+      }
+      // A click on empty space clears the selection (⇧ keeps it)
+      else if (!d.base.length) st.select({ kind: 'none' });
+    }
+  };
+
+  /** Scale (corner) or turn (knob) every selected, unlocked layer about the centre of their box. */
+  const startGroup = (e: React.PointerEvent, mode: 'scale' | 'rotate', c: { x: number; y: number }) => {
+    e.stopPropagation();
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    const st = useStudio.getState();
+    const r = paneRef.current!.getBoundingClientRect();
+    const px = e.clientX - r.left - c.x, py = e.clientY - r.top - c.y;
+    drag.current = {
+      kind: 'group',
+      mode,
+      cx: c.x,
+      cy: c.y,
+      r0: Math.max(4, Math.hypot(px, py)),
+      a0: Math.atan2(py, px),
+      tag: `group-${uid()}`,
+      starts: sel.flatMap((id) => {
+        const l = st.project.layers.find((x) => x.id === id);
+        if (!l || l.locked || !world) return [];
+        const p = poseAt(l, st.project.screens, st.time, false);
+        const o = world.project3({ x: p.x, y: p.y, z: p.z }, pane);
+        if (o.behind) return [];
+        return [{ id, x: p.x, y: p.y, scale: p.scale, rotation: p.rotation, d: Math.max(1, eye.z - p.z), px: o.x, py: o.y }];
+      }),
+    };
   };
 
   const startScale = (e: React.PointerEvent, id: string, c: { x: number; y: number }) => {
@@ -555,7 +742,7 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
                 if (aiming) drag.current = { kind: 'portal', id: next!.id, x: e.clientX, y: e.clientY, cam: next!.camera, d: portal!.d };
               }}
             >
-              Next · {next!.name} — {aiming ? 'drag this label to aim, corner to set depth, double-click to go' : 'double-click to go'}
+              Next · {next!.name}
             </text>
           </g>
         )}
@@ -584,17 +771,30 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
               </g>
             );
           })}
+        {!st.playing && world && sel.length > 1 && <GroupBox sel={sel} pane={pane} onScale={(e, c) => startGroup(e, 'scale', c)} onRotate={(e, c) => startGroup(e, 'rotate', c)} />}
+        {!st.playing && world && sel.length === 1 && <HoleOutlines id={sel[0]} pane={pane} onGrab={(g) => (drag.current = g)} />}
+        {drag.current?.kind === 'marquee' && drag.current.moved && (
+          <rect
+            x={Math.min(drag.current.x0, drag.current.x1)}
+            y={Math.min(drag.current.y0, drag.current.y1)}
+            width={Math.abs(drag.current.x1 - drag.current.x0)}
+            height={Math.abs(drag.current.y1 - drag.current.y0)}
+            fill="rgba(91, 157, 255, 0.08)"
+            stroke="var(--ui-select)"
+            strokeWidth={1}
+            pointerEvents="none"
+          />
+        )}
       </svg>
       {empty && (
         <div className={s.emptyCard} style={{ transform: `translate(${frameRect.x}px, ${frameRect.y}px)`, width: frameRect.w, height: frameRect.h }}>
           <p className={s.emptyTitle}>Every story starts on a page.</p>
-          <p>Drag a plate in from the Library to set the scene, or double-click one to cut a piece out of it.</p>
-          <p className={s.faint}>Then add a screen and dive through.</p>
+          <p className={s.faint}>Drag in a plate, or add text and shapes from the top bar.</p>
         </div>
       )}
       {st.fly && (
         <div className={s.flyBanner}>
-          Exploring freely: drag to drift, scroll to fly in and out. <kbd>M</kbd> {reframing ? `reframes ${reframing.name}` : 'makes this a new screen'} · <kbd>Esc</kbd> back to the timeline
+          <kbd>M</kbd> {reframing ? `reframe ${reframing.name}` : 'new screen here'} <kbd>Esc</kbd> done
         </div>
       )}
       <StageBar />
@@ -638,9 +838,121 @@ function OrbitHud() {
   return (
     <div className={s.orbitHud}>
       <span>3D</span>
-      <span className={s.faint}>
-        {'rest' in where && where.rest ? `on ${where.rest.name}` : 'in flight'} · drag to orbit · right-drag to pan · scroll to zoom · click a layer, then drag its arrows · a screen’s camera only moves after Reframe in the inspector
-      </span>
+      <span className={s.faint}>{'rest' in where && where.rest ? where.rest.name : 'In flight'}</span>
     </div>
+  );
+}
+
+/* ========================================================== group box === */
+
+/** One box round everything selected: its corners scale them all, its knob turns them all, about its centre. */
+function GroupBox({ sel, pane, onScale, onRotate }: { sel: string[]; pane: Rect; onScale: (e: React.PointerEvent, c: { x: number; y: number }) => void; onRotate: (e: React.PointerEvent, c: { x: number; y: number }) => void }) {
+  const world = stage.world;
+  const st = useStudio.getState();
+  if (!world) return null;
+  const pts = sel.flatMap((id) => world.corners(id, pane) ?? []);
+  if (!pts.length) return null;
+  // Nothing to move if every one is locked
+  if (sel.every((id) => st.project.layers.find((l) => l.id === id)?.locked)) return null;
+  const x0 = Math.min(...pts.map((p) => p.x)) - 6, x1 = Math.max(...pts.map((p) => p.x)) + 6;
+  const y0 = Math.min(...pts.map((p) => p.y)) - 6, y1 = Math.max(...pts.map((p) => p.y)) + 6;
+  const c = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+  const knob = { x: c.x, y: y0 - 22 };
+  return (
+    <g className={s.handles}>
+      <polygon points={`${x0},${y0} ${x1},${y0} ${x1},${y1} ${x0},${y1}`} strokeDasharray="5 3" />
+      <line x1={c.x} y1={y0} x2={knob.x} y2={knob.y} />
+      <circle cx={knob.x} cy={knob.y} r={5} className={s.knob} onPointerDown={(e) => onRotate(e, c)} />
+      {[
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1],
+      ].map(([x, y], i) => (
+        <rect key={i} x={x - 4.5} y={y - 4.5} width={9} height={9} className={s.corner} style={{ cursor: i % 2 ? 'nesw-resize' : 'nwse-resize' }} onPointerDown={(e) => onScale(e, c)} />
+      ))}
+    </g>
+  );
+}
+
+/* ================================================================ holes === */
+
+/**
+ * The holes of a selected card, outlined on the screen so they can be dragged
+ * into place. The card is a flat plane, so its corners map each hole across it.
+ */
+function HoleOutlines({ id, pane, onGrab }: { id: string; pane: Rect; onGrab: (d: Drag) => void }) {
+  const st = useStudio.getState();
+  const layer = st.project.layers.find((l) => l.id === id);
+  const world = stage.world;
+  if (!layer || layer.source.kind !== 'paper' || !layer.source.holes?.length || layer.locked || !world) return null;
+  const pts = world.corners(id, pane);
+  if (!pts) return null;
+  const src: PaperSource = layer.source;
+  const thread = layer.thread ?? 0;
+  const H = src.h + thread;
+  // Card (u, v) in 0–1, v down, to the pane: bilinear across the projected corners (TL, TR, BR, BL)
+  const at = (u: number, v: number) => {
+    const vv = (thread + v * src.h) / H;
+    const [a, b, c, d] = pts;
+    return {
+      x: a.x * (1 - u) * (1 - vv) + b.x * u * (1 - vv) + c.x * u * vv + d.x * (1 - u) * vv,
+      y: a.y * (1 - u) * (1 - vv) + b.y * u * (1 - vv) + c.y * u * vv + d.y * (1 - u) * vv,
+    };
+  };
+  const grab = (e: React.PointerEvent, h: Hole, corner?: { x: number; y: number }) => {
+    e.stopPropagation();
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    const o = at(h.x, h.y), u1 = at(h.x + 0.01, h.y), v1 = at(h.x, h.y + 0.01);
+    onGrab({
+      kind: 'hole',
+      layer: id,
+      hole: h.id,
+      x: e.clientX,
+      y: e.clientY,
+      start: { x: h.x, y: h.y, w: h.w, h: h.h },
+      eu: { x: (u1.x - o.x) * 100, y: (u1.y - o.y) * 100 },
+      ev: { x: (v1.x - o.x) * 100, y: (v1.y - o.y) * 100 },
+      corner,
+      tag: `hole-${uid()}`,
+    });
+  };
+  return (
+    <g className={s.holes}>
+      {(src.holes ?? []).map((h) => {
+        const ring = holeOutline(h, src.w, src.h);
+        const step = Math.max(1, Math.floor(ring.length / 96));
+        const poly = ring
+          .filter((_, i) => i % step === 0)
+          .map(([x, y]) => at(x / src.w, y / src.h))
+          .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+          .join(' ');
+        const b = holeBox(h, src.w, src.h);
+        // Its corners resize it about its centre
+        const corners = [
+          [-1, -1],
+          [1, -1],
+          [1, 1],
+          [-1, 1],
+        ].map(([sx, sy]) => ({ sx, sy, p: at((b.x + ((sx + 1) / 2) * b.w) / src.w, (b.y + ((sy + 1) / 2) * b.h) / src.h) }));
+        return (
+          <g key={h.id}>
+            <polygon points={poly} onPointerDown={(e) => grab(e, h)} />
+            {corners.map(({ sx, sy, p }) => (
+              <rect
+                key={`${sx}${sy}`}
+                x={p.x - 3.5}
+                y={p.y - 3.5}
+                width={7}
+                height={7}
+                className={s.corner}
+                style={{ cursor: sx === sy ? 'nwse-resize' : 'nesw-resize' }}
+                onPointerDown={(e) => grab(e, h, { x: sx, y: sy })}
+              />
+            ))}
+          </g>
+        );
+      })}
+    </g>
   );
 }

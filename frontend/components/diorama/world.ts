@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { cameraAt, lookAt, poseAt, samplePath, turnPose } from './anim';
+import { cameraAt, cuePose, lookAt, pageSheetHidden, poseAt, samplePath, turnPose, wipedAt, type PageTurn } from './anim';
 import { buildPiece, pieceKey, sourceSize, type Piece } from './assets';
+import { coverBook, fillOf, passes, sampleOf } from './data';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
 
 /**
@@ -36,7 +37,22 @@ uniform vec3 gradeC;
 uniform vec2 padUv;
 uniform vec2 blurUv;
 uniform float blurBias;
+// How much shows (0–1) and from where: 0 left, 1 right, 2 bottom, 3 top, 4 out from the middle
+uniform float reveal;
+uniform float revealFrom;
 varying vec2 vUv;
+
+// 1 where a point of the piece (uv) has been revealed, with a hairline of softening
+float shown(vec2 uv) {
+  if (reveal >= 0.999) return 1.0;
+  float d;
+  if (revealFrom < 0.5) d = uv.x;
+  else if (revealFrom < 1.5) d = 1.0 - uv.x;
+  else if (revealFrom < 2.5) d = uv.y;
+  else if (revealFrom < 3.5) d = 1.0 - uv.y;
+  else d = abs(uv.x - 0.5) * 2.0;
+  return 1.0 - smoothstep(reveal - 0.002, reveal + 0.002, d);
+}
 
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
@@ -61,7 +77,7 @@ vec3 adjust(vec3 c, vec3 a, vec3 b, vec3 d) {
 
 float alphaAt(vec2 uv) {
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0;
-  return texture2D(map, uv, blurBias).a;
+  return texture2D(map, uv, blurBias).a * shown(uv);
 }
 
 void main() {
@@ -85,7 +101,7 @@ void main() {
     vec4 c = ready > 0.5 ? texture2D(map, vUv) : vec4(0.86, 0.82, 0.74, 0.25);
     vec3 rgb = adjust(c.rgb, adjA, adjB, adjC);
     rgb = adjust(rgb, gradeA, gradeB, gradeC);
-    gl_FragColor = vec4(mix(rgb, haze, hazeAmt), c.a * opacity);
+    gl_FragColor = vec4(mix(rgb, haze, hazeAmt), c.a * opacity * shown(vUv));
   }
   if (gl_FragColor.a < 0.004) discard;
 }`;
@@ -98,9 +114,265 @@ function packAdjust(a: Adjust | undefined, out: [THREE.Vector3, THREE.Vector3, T
   out[2].set(v('tint'), ((a?.hue ?? 0) * Math.PI) / 180, v('fade'));
 }
 
+/**
+ * A page turn, drawn over the screen it reveals. The page is the screen being
+ * left, rendered into `page`. It rolls round a cylinder of radius `radius`
+ * whose axis lies along the fold line, `fold` in from the bottom right corner
+ * along `dir`, and lies flat again, face down, once it has rolled half way
+ * round. Everything is in frame px, y up, origin at the frame's centre.
+ */
+const CURL_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}`;
+
+/** Paper, in GLSL: value noise for grain, fibres, cockling and age spots. Coordinates are frame px. */
+const PAPER_GLSL = /* glsl */ `
+float hash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(vec2 p) {
+  float v = 0.0, a = 0.5;
+  for (int i = 0; i < 5; i++) {
+    v += a * vnoise(p);
+    p = mat2(1.6, 1.2, -1.2, 1.6) * p + 17.1;
+    a *= 0.5;
+  }
+  return v;
+}
+// Brightness of the paper's surface at q: cloudy unevenness, long fibres, tooth
+float paperTone(vec2 q) {
+  float mottle = fbm(q * 0.014) - 0.5;
+  float fibre = vnoise(mat2(0.8, -0.6, 0.6, 0.8) * q * vec2(0.09, 1.3)) - 0.5;
+  float tooth = vnoise(q * 1.7) - 0.5;
+  return 1.0 + mottle * 0.13 + fibre * 0.05 + tooth * 0.06;
+}
+// Old paper: browner towards its edges, with a few foxing spots
+vec3 aged(vec3 c, vec2 q, float inside) {
+  float edge = 1.0 - smoothstep(0.0, 70.0, inside + (fbm(q * 0.03) - 0.5) * 40.0);
+  c *= mix(vec3(1.0), vec3(0.86, 0.76, 0.6), edge * 0.55);
+  float fox = smoothstep(0.74, 0.8, fbm(q * 0.05 + 31.7)) * (0.5 + 0.5 * vnoise(q * 0.3));
+  c *= mix(vec3(1.0), vec3(0.8, 0.66, 0.5), fox * 0.4);
+  return c;
+}
+`;
+
+const CURL_FRAG = /* glsl */ `
+uniform sampler2D page;
+uniform vec2 paneSize;
+uniform vec2 center;
+uniform float zoom;
+uniform vec2 halfSize;
+// Mirrors the frame so the lifting corner is always the bottom right
+uniform vec2 flip;
+uniform vec2 dir;
+uniform float fold;
+uniform float radius;
+uniform float cone;
+uniform float seed;
+uniform float appear;
+uniform vec3 paper;
+// Where the light comes from, in the frame's own (unmirrored) space
+uniform vec3 light;
+varying vec2 vUv;
+
+const float PI = 3.14159265;
+${PAPER_GLSL}
+
+float sdBox(vec2 p, vec2 b) {
+  vec2 d = abs(p) - b;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+
+// The sheet's outline: the frame, except where it has lifted, whose edge is torn soft and a little ragged
+float sheetSd(vec2 q, float ragged) {
+  float d = sdBox(q, halfSize);
+  return d + ragged * ((fbm(q * 0.09 + seed) - 0.5) * 2.2 + (vnoise(q * 0.7) - 0.5) * 0.9);
+}
+float cover(float sd, float aa) { return 1.0 - smoothstep(-aa, aa, sd); }
+
+vec3 printed(vec2 q) { return texture2D(page, (center + q * flip * zoom) / paneSize).rgb; }
+
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+// The back of the sheet: textured, aged paper with the print bleeding through, blurred and faint
+vec3 backOf(vec2 q) {
+  vec2 o = vec2(1.8, 1.1) / max(zoom, 0.25);
+  float ink = luma(printed(q + o)) + luma(printed(q - o)) + luma(printed(q + vec2(-o.y, o.x))) + luma(printed(q - vec2(-o.y, o.x)));
+  ink *= 0.25;
+  vec3 c = paper * paperTone(q) * mix(1.0, 0.6 + 0.4 * ink, 0.3);
+  return aged(c, q, -sdBox(q, halfSize));
+}
+
+// Matte paper lit from \`light\`, relative to a sheet lying flat (which is drawn untouched)
+float lit(vec3 n, vec2 q) {
+  // Cockling: the sheet is never quite flat
+  float h0 = fbm(q * 0.011 + seed);
+  vec2 l2 = light.xy * flip;
+  float slope = clamp((fbm(q * 0.011 + seed + normalize(l2) * 0.12) - h0) * 0.9, -0.08, 0.08);
+  vec3 L = normalize(vec3(l2, light.z));
+  float flatLit = 0.42 + 0.58 * L.z;
+  return (0.42 + 0.58 * max(dot(n, L), 0.0) + slope) / flatLit;
+}
+
+vec4 over(vec4 under, vec3 rgb, float a) { return vec4(rgb * a, a) + under * (1.0 - a); }
+
+void main() {
+  // Frame px, mirrored so the turn always starts at the bottom right
+  vec2 p = (vUv * paneSize - center) / zoom * flip;
+  float aa = 0.75 / zoom;
+  vec2 corner = vec2(halfSize.x, -halfSize.y);
+  float s = dot(p - corner, dir);
+  // Across the fold. A real page rolls as a cone: tight at the corner it's lifted by, looser away from it
+  vec2 across = vec2(dir.y, -dir.x);
+  if (across.y < 0.0) across = -across;
+  float along = dot(p - corner, across);
+  float span = length(halfSize) * 2.0;
+  float r = max(radius * clamp(0.65 + cone * along / span, 0.45, 2.2), 0.5);
+  // And the fold is never ruler-straight
+  float L = fold + (fbm(vec2(along * 0.006, seed)) - 0.5) * radius * 0.9;
+  // Shadow on paper isn't black: it's the paper's own colour, dimmed
+  vec3 ink = vec3(0.2, 0.15, 0.1);
+  vec2 l2 = normalize(light.xy * flip);
+  vec4 col = vec4(0.0);
+
+  // 1. The screen underneath, in the curl's shade. The roll is lifted, so its shadow is a soft
+  //    penumbra that starts under the roll and fades out smoothly: no hard line at the rim
+  {
+    float rim = (L - r) - s;
+    vec2 q = p + (L - r * PI * 0.5 - s) * dir;
+    float there = cover(sdBox(q, halfSize), r * 1.5 + 6.0);
+    float facing = 0.5 + 0.5 * max(0.0, dot(dir, l2));
+    float reach = r * 2.2 + 14.0;
+    float k = 1.0 - smoothstep(-r, reach, rim);
+    float a = there * facing * k * k * 0.26;
+    col = over(col, ink, a * appear);
+  }
+
+  // 2. The page still lying flat, shaded where it starts to lift
+  {
+    float a = cover(sdBox(p, halfSize), aa) * smoothstep(L - aa, L + aa, s);
+    float lift = 1.0 - appear * 0.08 * (1.0 - smoothstep(0.0, r * 3.0, s - L));
+    col = over(col, printed(p) * lift, a);
+  }
+
+  // 3. The turned-over part's shadow, thrown away from the light onto both pages
+  {
+    // Wide and faint: the sheet is only a little above the page, lit mostly from overhead
+    float blur = r * 1.4 + 8.0;
+    vec2 pp = p + l2 * (r * 0.6 + 2.0);
+    float sp = dot(pp - corner, dir);
+    vec2 q = pp + ((2.0 * L - PI * r - sp) - sp) * dir;
+    float c = cover(sheetSd(q, 1.0), blur);
+    float a = 0.16 * c * c * smoothstep(L - blur, L + blur, sp);
+    col = over(col, ink, a * appear);
+  }
+
+  // 4. The roll. From above, its far half (the back) hides its near half (the print)
+  if (s > L - r - aa && s < L + aa) {
+    float k = clamp((L - s) / r, 0.0, 1.0);
+    float th = asin(k);
+    float edge = smoothstep(L - r - aa, L - r + aa, s);
+    // Near half: the printed side, turning away from the light and into its own shadow
+    vec2 q1 = p + ((L - r * th) - s) * dir;
+    float a1 = cover(sheetSd(q1, 1.0), aa) * edge;
+    vec3 n1 = vec3(sin(th) * dir, cos(th));
+    vec3 c1 = printed(q1) * paperTone(q1) * lit(n1, q1) * (0.55 + 0.45 * cos(th));
+    col = over(col, mix(c1, vec3(luma(c1)), 0.2), a1);
+    // Far half: the back, rounding over the top of the roll
+    float th2 = PI - th;
+    vec2 q2 = p + ((L - r * th2) - s) * dir;
+    float sd2 = sheetSd(q2, 1.0);
+    float a2 = cover(sd2, aa) * edge;
+    vec3 n2 = vec3(-sin(th2) * dir, -cos(th2));
+    float shade = lit(n2, q2) * 0.86;
+    // Edge-on at the rim, the paper reads darker; and a dull sheen, not a gloss
+    shade *= 0.72 + 0.28 * smoothstep(0.0, 0.5, -cos(th2));
+    shade += 0.05 * exp(-pow((th2 - 0.74 * PI) * 3.0, 2.0));
+    vec3 c2 = backOf(q2) * shade;
+    c2 *= 1.0 - 0.35 * (1.0 - smoothstep(-1.6, 0.0, -sd2 - 1.6)) ;
+    col = over(col, c2, a2);
+  }
+
+  // 5. The turned-over part, face down on top, darker where it bows away from the roll
+  {
+    float u = s - L + PI * r;
+    vec2 q = p + ((L - u) - s) * dir;
+    float sd = sheetSd(q, 1.0);
+    float a = cover(sd, aa) * smoothstep(L - aa, L + aa, s);
+    float bow = smoothstep(0.0, r * 4.0, s - L);
+    float shade = lit(vec3(0.0, 0.0, 1.0), q) * mix(0.9, 0.8, bow);
+    vec3 c = backOf(q) * shade;
+    // The sheet's thickness: a thin dark line along its edge
+    c *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 1.6, -sd));
+    col = over(col, c, a);
+  }
+
+  if (col.a < 0.002) discard;
+  gl_FragColor = col;
+}`;
+
+/** Blank paper, for the page a wipe leaves behind: the same paper as the sheets, drawn behind everything. */
+const BLANK_FRAG = /* glsl */ `
+uniform vec2 paneSize;
+uniform vec2 center;
+uniform float zoom;
+uniform vec2 halfSize;
+uniform vec3 paper;
+varying vec2 vUv;
+${PAPER_GLSL}
+float sdBox(vec2 p, vec2 b) {
+  vec2 d = abs(p) - b;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+void main() {
+  vec2 p = (vUv * paneSize - center) / zoom;
+  vec3 c = aged(paper * paperTone(p), p, max(0.0, -sdBox(p, halfSize)));
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+/** Where a page turn starts its fold, and how the fold turns as it goes */
+const CURL_ANGLE = { start: 34, end: 10 };
+/** The light the paper is lit by: from the top left, mostly overhead */
+const LIGHT = new THREE.Vector3(-0.42, 0.5, 0.76);
+/** Raw sRGB, like the paper layers' textures */
+const rawColor = (hex: string) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace);
+const FLIP = { br: [1, 1], bl: [-1, 1], tr: [1, -1], tl: [-1, -1] } as const;
+
 const SHADOW_PAD = 0.1;
 /** Just behind its piece: layers on one page sit 1.5 apart, so the shadow must land in front of the next one back */
 const SHADOW_Z = -0.25;
+
+const inks = new WeakMap<Piece['alpha'], { x0: number; y0: number; x1: number; y1: number } | null>();
+
+/** The box around everything drawn in a piece's alpha, padded a little so it's easy to land on. Cached per piece. */
+function inkBounds(alpha: Piece['alpha']) {
+  if (inks.has(alpha)) return inks.get(alpha)!;
+  const { data, w, h } = alpha;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (data[y * w + x] > 24) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+  // A single thin line gets a margin of a quarter of its height, so it isn't a sliver to aim at
+  const pad = Math.round(Math.max(Math.max(w, h) * 0.02, (y1 - y0) * 0.25));
+  const b = x1 < 0 ? null : { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad };
+  inks.set(alpha, b);
+  return b;
+}
 
 type LayerNode = {
   id: string;
@@ -113,6 +385,8 @@ type LayerNode = {
   size: { w: number; h: number };
   piece: Piece | null;
   pivot: Layer['pivot'];
+  /** Text is picked anywhere in its block of words, not just on the strokes of its letters */
+  text: boolean;
 };
 
 export type PaneKind = 'screen' | 'orbit';
@@ -142,6 +416,8 @@ function makeMaterial(shadow: number) {
       padUv: { value: new THREE.Vector2() },
       blurUv: { value: new THREE.Vector2() },
       blurBias: { value: 0 },
+      reveal: { value: 1 },
+      revealFrom: { value: 4 },
     },
     transparent: true,
     depthWrite: false,
@@ -190,6 +466,59 @@ export class World {
   /** Held while comparing: draws every layer without its colour adjustments or the book's grade */
   compare = false;
   private orbitDom: HTMLElement | null = null;
+  /** Page turns: the leaving page is drawn here, then curled over the screen below */
+  private pageTarget: THREE.WebGLRenderTarget | null = null;
+  private curlCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private curl = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({
+      vertexShader: CURL_VERT,
+      fragmentShader: CURL_FRAG,
+      uniforms: {
+        page: { value: null },
+        paneSize: { value: new THREE.Vector2() },
+        center: { value: new THREE.Vector2() },
+        zoom: { value: 1 },
+        halfSize: { value: new THREE.Vector2() },
+        flip: { value: new THREE.Vector2(1, 1) },
+        dir: { value: new THREE.Vector2() },
+        fold: { value: 0 },
+        radius: { value: 0 },
+        cone: { value: 0.9 },
+        seed: { value: 0 },
+        appear: { value: 0 },
+        paper: { value: new THREE.Color() },
+        light: { value: LIGHT },
+      },
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      // The shader composites its layers itself, premultiplied
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+    }),
+  );
+  private blank = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({
+      vertexShader: CURL_VERT,
+      fragmentShader: BLANK_FRAG,
+      uniforms: {
+        paneSize: { value: new THREE.Vector2() },
+        center: { value: new THREE.Vector2() },
+        zoom: { value: 1 },
+        halfSize: { value: new THREE.Vector2() },
+        paper: { value: new THREE.Color() },
+      },
+      depthTest: false,
+      depthWrite: false,
+    }),
+  );
+  /** What the page wipes have cleared at the time last posed */
+  private wiped: { layers: Set<string>; paper: string | null } = { layers: new Set(), paper: null };
+  /** The board the screen camera was last aimed with, so the blank page lines up with the frame */
+  private board: Board = { zoom: 1, x: 0, y: 0 };
   private orbitAimed = false;
   onPieceReady: (() => void) | null = null;
 
@@ -256,6 +585,7 @@ export class World {
         node = this.makeNode(layer.id);
         this.layers.set(layer.id, node);
       }
+      node.text = layer.source.kind === 'text';
       if (node.size.w !== size.w || node.size.h !== size.h || node.pivot !== layer.pivot) {
         node.size = size;
         node.pivot = layer.pivot;
@@ -268,6 +598,11 @@ export class World {
           .then((piece) => {
             if (node!.key !== want) return;
             node!.piece = piece;
+            // Text is measured again once its faces have loaded: fit the plane to what was drawn
+            if (Math.abs(piece.size.w - node!.size.w) > 0.5 || Math.abs(piece.size.h - node!.size.h) > 0.5) {
+              node!.size = { ...piece.size };
+              this.resize(node!);
+            }
             const old = node!.mesh.material.uniforms.map.value as THREE.Texture | null;
             const tex = new THREE.CanvasTexture(piece.canvas);
             tex.colorSpace = THREE.NoColorSpace;
@@ -313,7 +648,7 @@ export class World {
     hinge.add(shadow, mesh, outline);
     root.add(hinge);
     this.scene.add(root);
-    return { id, root, hinge, mesh, shadow, outline, key: '', size: { w: 0, h: 0 }, piece: null, pivot: 'center' };
+    return { id, root, hinge, mesh, shadow, outline, key: '', size: { w: 0, h: 0 }, piece: null, pivot: 'center', text: false };
   }
 
   private resize(node: LayerNode) {
@@ -406,18 +741,24 @@ export class World {
 
   /* -------------------------------------------------------------- render -- */
 
-  /** Poses every layer for time t, seen from `eye` (for haze and fly-through fades). */
-  pose(t: number, eye: CameraPose, selected: string[], fadeNear: boolean) {
+  /** Poses every layer for time t, seen from `eye` (for haze and fly-through fades). Idle loops run on `idleT`, t unless told otherwise. */
+  pose(t: number, eye: CameraPose, selected: string[], fadeNear: boolean, idleT = t) {
     const project = this.project;
     if (!project) return;
     const F = project.focal;
-    const bg = new THREE.Color(project.background);
+    this.wiped = wipedAt(project, t);
+    // Far layers fade into the blank page once a wipe has left one
+    const bg = this.wiped.paper ? rawColor(this.wiped.paper) : new THREE.Color(project.background);
     const grade = this.compare ? undefined : lookAt(project.gradeKeys, project.grade, project.screens, t);
+    const sample = sampleOf(project);
     for (const layer of project.layers) {
       const node = this.layers.get(layer.id);
       if (!node) continue;
-      const p = turnPose(project, layer, poseAt(layer, project.screens, t), t);
-      node.root.visible = !layer.hidden;
+      const p = cuePose(project, layer, turnPose(project, layer, poseAt(layer, project.screens, t, true, idleT), t), t);
+      // A page wipe clears what came before it from view, but keeps it in the book
+      // So does the reader's data: a layer that doesn't pass its "show when", or a cover slot with no book
+      const noBook = layer.source.kind === 'cover' && !coverBook(layer.source.slot, sample).title;
+      node.root.visible = !layer.hidden && !this.wiped.layers.has(layer.id) && passes(layer, sample) && !noBook && !pageSheetHidden(project, layer, t);
       node.root.position.set(p.x, p.y, p.z);
       node.root.rotation.set(0, 0, (p.rotation * Math.PI) / 180);
       node.root.scale.set(p.scale, p.scale, 1);
@@ -428,8 +769,12 @@ export class World {
       // Only what's about to touch the lens fades, so close-ups of small pieces stay solid
       if (fadeNear) fade = d <= F * 0.015 ? 0 : d < F * 0.08 ? (d - F * 0.015) / (F * 0.065) : 1;
       const hazeAmt = Math.min(0.85, Math.max(0, (d / F - 1.2) / 5) * project.haze);
+      const reveal = Math.min(1, Math.max(0, p.reveal)) * fillOf(layer, sample);
+      const from = { left: 0, right: 1, bottom: 2, top: 3, center: 4 }[layer.pivot];
       for (const m of [node.mesh.material, node.shadow.material]) {
         m.uniforms.opacity.value = p.opacity * fade;
+        m.uniforms.reveal.value = reveal;
+        m.uniforms.revealFrom.value = from;
         m.uniforms.haze.value = bg;
         m.uniforms.hazeAmt.value = hazeAmt;
       }
@@ -460,6 +805,7 @@ export class World {
     const F = project.focal;
     const k = board.zoom;
     const n = 2;
+    this.board = board;
     const c = this.screenCam;
     c.position.set(cam.x, cam.y, cam.z);
     c.rotation.set(0, 0, (cam.roll * Math.PI) / 180);
@@ -482,6 +828,7 @@ export class World {
     const bg = this.project?.background ?? '#1b1915';
     r.setClearColor(kind === 'screen' ? new THREE.Color(bg) : new THREE.Color('#121110'));
     r.clear();
+    if (kind === 'screen') this.drawBlank(pane);
     this.helpers.visible = kind === 'orbit' && opts.showHelpers;
     this.live.visible = kind === 'orbit';
     if (this.gizmo) this.gizmo.getHelper().visible = kind === 'orbit' && opts.gizmoOn;
@@ -496,6 +843,91 @@ export class World {
     } else {
       r.render(this.scene, this.screenCam);
     }
+  }
+
+  /** After a page wipe, lays the blank page down behind everything in the screen view. Needs the viewport set to the pane. */
+  private drawBlank(pane: { w: number; h: number }) {
+    const project = this.project;
+    if (!project || !this.wiped.paper) return;
+    const u = this.blank.material.uniforms;
+    u.paneSize.value.set(pane.w, pane.h);
+    u.center.value.set(pane.w / 2 + this.board.x, pane.h / 2 - this.board.y);
+    u.zoom.value = this.board.zoom;
+    u.halfSize.value.set(project.frame.w / 2, project.frame.h / 2);
+    u.paper.value.copy(rawColor(this.wiped.paper));
+    this.renderer.render(this.blank, this.curlCam);
+  }
+
+  /**
+   * Draws a page turn over the screen pane, which must already show the
+   * screen it turns to. The screen it leaves is drawn as it was when the turn
+   * began, into a texture, then curled off from the turn's corner.
+   * Leaves the layers posed (and the camera aimed) for `t` and `eye` again.
+   */
+  renderPageTurn(turn: PageTurn, pane: Rect, canvasH: number, board: Board, t: number, eye: CameraPose, selected: string[], idleT = t) {
+    const project = this.project;
+    if (!project || turn.e >= 1) return;
+    const r = this.renderer;
+    const dpr = r.getPixelRatio();
+    const pw = Math.max(1, Math.round(pane.w * dpr)), ph = Math.max(1, Math.round(pane.h * dpr));
+    if (!this.pageTarget) this.pageTarget = new THREE.WebGLRenderTarget(pw, ph, { samples: 4 });
+    else if (this.pageTarget.width !== pw || this.pageTarget.height !== ph) this.pageTarget.setSize(pw, ph);
+
+    // The leaving page: its keys hold where they were when it started to turn, but its idle loops (sway, float…) keep going
+    this.pose(turn.start, turn.from.camera, [], true, idleT);
+    this.aimScreen(turn.from.camera, pane, board);
+    this.helpers.visible = false;
+    this.live.visible = false;
+    const gizmo = this.gizmo?.getHelper();
+    const gizmoWas = gizmo?.visible ?? false;
+    if (gizmo) gizmo.visible = false;
+    r.setRenderTarget(this.pageTarget);
+    r.setClearColor(this.wiped.paper ? rawColor(this.wiped.paper) : new THREE.Color(project.background));
+    r.clear();
+    this.drawBlank(pane);
+    r.render(this.scene, this.screenCam);
+    r.setRenderTarget(null);
+    if (gizmo) gizmo.visible = gizmoWas;
+
+    // The curl, over the pane
+    const { w, h } = project.frame;
+    const e = turn.e;
+    const curl = turn.curl;
+    // Each turn wavers a little in its own way, like a hand turning it
+    let seed = 0;
+    for (const ch of turn.to.id) seed = (seed * 31 + ch.charCodeAt(0)) % 997;
+    const waver = 3.5 * Math.sin(e * 7.3 + seed) * Math.sin(Math.PI * e);
+    const a = ((CURL_ANGLE.start + (CURL_ANGLE.end - CURL_ANGLE.start) * e + waver) * Math.PI) / 180;
+    const dir = { x: -Math.cos(a), y: Math.sin(a) };
+    // The roll is tight as the corner lifts, loosest mid-turn
+    const radius = Math.min(w, h) * (0.035 + 0.075 * Math.sin(Math.PI * Math.min(1, e * 1.15))) * Math.max(0.2, curl.roll);
+    // Far enough that the far corner has rolled over (at the roll's loosest, see the cone) and its shadow has cleared the frame
+    const far = w * Math.cos(a) + h * Math.sin(a);
+    const big = radius * 1.6;
+    const fold = e * (far + (Math.PI * big) / 2 + big * 2 + radius * 0.5 + 30);
+    const u = this.curl.material.uniforms;
+    const flip = FLIP[curl.corner] ?? FLIP.br;
+    u.flip.value.set(flip[0], flip[1]);
+    u.seed.value = seed;
+    // Ease the lift's shading in, so the page doesn't darken the instant the turn starts
+    u.appear.value = Math.min(1, e / 0.04);
+    u.paper.value.copy(rawColor(curl.paper));
+    u.page.value = this.pageTarget.texture;
+    u.paneSize.value.set(pane.w, pane.h);
+    // The frame's centre in pane px from the bottom, as aimScreen places it
+    u.center.value.set(pane.w / 2 + board.x, pane.h / 2 - board.y);
+    u.zoom.value = board.zoom;
+    u.halfSize.value.set(w / 2, h / 2);
+    u.dir.value.set(dir.x, dir.y);
+    u.fold.value = fold;
+    u.radius.value = radius;
+    const y = canvasH - pane.y - pane.h;
+    r.setViewport(pane.x, y, pane.w, pane.h);
+    r.setScissor(pane.x, y, pane.w, pane.h);
+    r.render(this.curl, this.curlCam);
+
+    this.pose(t, eye, selected, true, idleT);
+    this.aimScreen(eye, pane, board);
   }
 
   /** Frames the whole book in the 3D view. */
@@ -523,17 +955,29 @@ export class World {
     this.raycaster.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), cam);
     const meshes = [...this.layers.values()].filter((n) => n.root.visible && !exclude.has(n.id)).map((n) => n.mesh);
     const hits = this.raycaster.intersectObjects(meshes, false);
+    // Text in front whose box (not its letters) is under the pointer: picked unless other text's letters are
+    let near: string | null = null;
     for (const h of hits) {
       const id = h.object.userData.layerId as string;
       const node = this.layers.get(id);
       if (!node || node.mesh.material.uniforms.opacity.value < 0.05) continue;
       const piece = node.piece;
-      if (!piece || !h.uv) return id;
-      const ax = Math.min(piece.alpha.w - 1, Math.max(0, Math.floor(h.uv.x * piece.alpha.w)));
-      const ay = Math.min(piece.alpha.h - 1, Math.max(0, Math.floor((1 - h.uv.y) * piece.alpha.h)));
-      if (piece.alpha.data[ay * piece.alpha.w + ax] > 24) return id;
+      if (!piece || !h.uv) return near ?? id;
+      const { data, w, h: ah } = piece.alpha;
+      const ax = Math.min(w - 1, Math.max(0, Math.floor(h.uv.x * w)));
+      const ay = Math.min(ah - 1, Math.max(0, Math.floor((1 - h.uv.y) * ah)));
+      if (node.text) {
+        // On its letters (give or take a pixel of the small alpha, which thins fine strokes)
+        for (let y = Math.max(0, ay - 1); y <= Math.min(ah - 1, ay + 1); y++)
+          for (let x = Math.max(0, ax - 1); x <= Math.min(w - 1, ax + 1); x++) if (data[y * w + x] > 24) return id;
+        const b = inkBounds(piece.alpha);
+        if (!near && b && ax >= b.x0 && ax <= b.x1 && ay >= b.y0 && ay <= b.y1) near = id;
+        continue;
+      }
+      // Paper behind text: the text in front wins, even between its letters
+      if (data[ay * w + ax] > 24) return near ?? id;
     }
-    return null;
+    return near;
   }
 
   pickScreen(ndc: { x: number; y: number }): string | null {
@@ -545,6 +989,11 @@ export class World {
       if (o) return o.userData.screenId as string;
     }
     return null;
+  }
+
+  /** Whether a layer is drawn right now: not hidden, and not cleared by a page wipe. */
+  shown(layerId: string) {
+    return this.layers.get(layerId)?.root.visible ?? false;
   }
 
   /** Screen-pane px of a layer's four corners (for handles), or null if it's behind the camera. */
@@ -624,6 +1073,7 @@ export class World {
     this.renderer.setScissor(0, 0, width, height);
     this.renderer.setClearColor(new THREE.Color(project.background));
     this.renderer.clear();
+    this.drawBlank({ w: width, h: height });
     this.renderer.render(this.scene, this.screenCam);
     const px = new Uint8Array(width * height * 4);
     this.renderer.readRenderTargetPixels(rt, 0, 0, width, height, px);
@@ -647,6 +1097,11 @@ export class World {
       node.mesh.geometry.dispose();
       node.shadow.geometry.dispose();
     }
+    this.pageTarget?.dispose();
+    this.curl.geometry.dispose();
+    this.curl.material.dispose();
+    this.blank.geometry.dispose();
+    this.blank.material.dispose();
     this.renderer.dispose();
   }
 }

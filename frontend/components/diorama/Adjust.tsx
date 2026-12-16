@@ -11,7 +11,7 @@ import { EaseEditor, NumberField } from './Inspector';
 import s from './diorama.module.css';
 
 /** Starting points. Each replaces the look you're editing; tweak from there. */
-const PRESETS: { id: string; label: string; values: Adjust }[] = [
+export const PRESETS: { id: string; label: string; values: Adjust }[] = [
   { id: 'print', label: 'Old print', values: { fade: 32, saturation: -28, warmth: 22, contrast: -8 } },
   { id: 'lamp', label: 'Lamplight', values: { warmth: 48, brightness: 6, shadows: 18, saturation: 8 } },
   { id: 'moon', label: 'Moonlit', values: { warmth: -50, brightness: -28, saturation: -35, contrast: 12, highlights: -10 } },
@@ -169,7 +169,7 @@ function KeyNavigator({ keys, hit, owner, time }: { keys: LookKey[]; hit: LookKe
   );
 }
 
-function AdjustSliders({ values, onChange }: { values: Adjust; onChange: (k: AdjustId, v: number) => void }) {
+export function AdjustSliders({ values, onChange }: { values: Adjust; onChange: (k: AdjustId, v: number) => void }) {
   return (
     <>
       {(['Light', 'Colour'] as const).map((group) => (

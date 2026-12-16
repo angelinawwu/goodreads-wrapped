@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import type { Asset, Cutout, Layer, Project } from './model';
+import { sampleOf } from './data';
+import { COVER_SIZE, drawCover, drawPaper, drawText, layoutText, loadFaces, TEXT_PAD, withThread, type TextLayout } from './make';
 
 /* ----------------------------------------------------------------- plates -- */
 
@@ -141,8 +143,11 @@ export function maskBounds(mask: Mask, pad = 2): Cutout['bbox'] | null {
 
 /* ------------------------------------------------------------ cut pieces -- */
 
-/** A piece ready to draw: its image, its size in source px, and a small alpha map for hit testing. */
-export type Piece = { canvas: HTMLCanvasElement; w: number; h: number; alpha: { data: Uint8ClampedArray; w: number; h: number }; key: string };
+/** A piece ready to draw: its image, its canvas size, its size in world units, and a small alpha map for hit testing. */
+export type Piece = { canvas: HTMLCanvasElement; w: number; h: number; size: { w: number; h: number }; alpha: { data: Uint8ClampedArray; w: number; h: number }; key: string };
+
+/** What the piece builder needs of a book */
+type Book = Pick<Project, 'cutouts' | 'assets' | 'sample'>;
 
 const pieces = new Map<string, Promise<Piece>>();
 
@@ -211,7 +216,7 @@ function boxBlur(src: Float32Array, dst: Float32Array, len: number, lines: numbe
   }
 }
 
-function finish(canvas: HTMLCanvasElement, key: string): Piece {
+function finish(canvas: HTMLCanvasElement, key: string, size: { w: number; h: number }): Piece {
   const s = Math.min(1, 192 / Math.max(canvas.width, canvas.height));
   const small = makeCanvas(canvas.width * s, canvas.height * s);
   const sctx = small.getContext('2d', { willReadFrequently: true })!;
@@ -219,119 +224,172 @@ function finish(canvas: HTMLCanvasElement, key: string): Piece {
   const px = sctx.getImageData(0, 0, small.width, small.height).data;
   const alpha = new Uint8ClampedArray(small.width * small.height);
   for (let i = 0; i < alpha.length; i++) alpha[i] = px[i * 4 + 3];
-  return { canvas, w: canvas.width, h: canvas.height, alpha: { data: alpha, w: small.width, h: small.height }, key };
+  return { canvas, w: canvas.width, h: canvas.height, size, alpha: { data: alpha, w: small.width, h: small.height }, key };
 }
 
 /** Max texture edge: keeps GPU memory sane with dozens of plates in a scene. */
 const MAX_EDGE = 2048;
 
-export function pieceKey(layer: Layer, project: Pick<Project, 'cutouts'>) {
+export function pieceKey(layer: Layer, project: Pick<Project, 'cutouts' | 'sample'>) {
   const src = layer.source;
   const f = Math.round(Math.max(0, layer.feather ?? 0));
-  const b = `${Math.round(layer.border)}|${layer.borderColor}|f${f}`;
+  const t = Math.round(Math.max(0, layer.thread ?? 0));
+  const b = `${Math.round(layer.border)}|${layer.borderColor}|f${f}|t${t}`;
   if (src.kind === 'cutout') {
     const c = project.cutouts.find((x) => x.id === src.id);
     return `c:${src.id}:${c?.rev ?? 0}|${b}`;
   }
   if (src.kind === 'asset') return `a:${src.id}|${b}`;
-  return `p:${src.w}x${src.h}:${src.color}|f${f}`;
+  if (src.kind === 'text') {
+    const sample = sampleOf(project);
+    // Only the values this text uses, so editing the sample rebuilds just what shows it
+    const used = [...src.text.matchAll(/\{(\w+)\}/g)].map((m) => sample[m[1]] ?? '');
+    return `t:${JSON.stringify(src)}|${used.join('\u0001')}|${b}`;
+  }
+  if (src.kind === 'cover') {
+    const sample = sampleOf(project);
+    return `v:${src.slot}|${sample[`${src.slot}Title`] ?? sample[src.slot] ?? ''}|${sample[`${src.slot}Author`] ?? ''}|${b}`;
+  }
+  return `p:${src.w}x${src.h}:${src.color}:${src.shape ?? 'rect'}:${src.edge ?? 'clean'}:${src.page ? 'page:' : ''}${JSON.stringify(src.holes ?? [])}|f${f}|t${t}`;
 }
 
-export function buildPiece(layer: Layer, project: Pick<Project, 'cutouts' | 'assets'>): Promise<Piece> {
+/** Laid-out text, by piece key, so its size is known before (and after) its faces load */
+const layouts = new Map<string, TextLayout>();
+
+function textLayout(layer: Layer, project: Book): TextLayout | null {
+  if (layer.source.kind !== 'text') return null;
+  const key = pieceKey(layer, project);
+  let L = layouts.get(key);
+  if (!L) {
+    L = layoutText(layer.source, sampleOf(project));
+    layouts.set(key, L);
+  }
+  return L;
+}
+
+/** Margin round a piece, in its own units, for its die-cut border */
+const padOf = (layer: Layer) => {
+  const k = layer.source.kind;
+  if (k === 'paper' || k === 'cover') return 0;
+  return Math.ceil(Math.max(0, layer.border)) + (k === 'text' ? TEXT_PAD : 2);
+};
+
+export function buildPiece(layer: Layer, project: Book): Promise<Piece> {
   const key = pieceKey(layer, project);
   let p = pieces.get(key);
   if (p) return p;
   p = (async () => {
-    const src = layer.source;
-    if (src.kind === 'paper') {
-      const c = makeCanvas(src.w, src.h);
-      const ctx = c.getContext('2d')!;
-      ctx.fillStyle = src.color;
-      ctx.fillRect(0, 0, c.width, c.height);
-      paperGrain(ctx, c.width, c.height);
-      featherEdge(c, layer.feather ?? 0);
-      return finish(c, key);
-    }
-    const border = Math.max(0, layer.border);
-    const pad = Math.ceil(border) + 2;
-    if (src.kind === 'asset') {
-      const asset = await findAssetAsync(project, src.id);
-      if (!asset) throw new Error('Missing asset');
-      const img = await loadImage(asset.src);
-      const s = Math.min(1, MAX_EDGE / Math.max(img.width, img.height));
-      const w = img.width * s, h = img.height * s;
-      const c = makeCanvas(w + pad * 2 * s, h + pad * 2 * s);
-      const ctx = c.getContext('2d')!;
-      if (border > 0) {
-        ctx.fillStyle = layer.borderColor;
-        ctx.fillRect((pad - border) * s, (pad - border) * s, w + border * 2 * s, h + border * 2 * s);
-      }
-      ctx.drawImage(img, pad * s, pad * s, w, h);
-      featherEdge(c, (layer.feather ?? 0) * s);
-      return finish(c, key);
-    }
-    const cutout = project.cutouts.find((x) => x.id === src.id);
-    if (!cutout) throw new Error('Missing cutout');
-    const asset = await findAssetAsync(project, cutout.assetId);
-    if (!asset) throw new Error('Missing asset');
-    const [img, maskImg] = await Promise.all([loadImage(asset.src), loadImage(cutout.mask)]);
-    const { bbox } = cutout;
-    const s = Math.min(1, MAX_EDGE / Math.max(bbox.w + pad * 2, bbox.h + pad * 2));
-    const W = (bbox.w + pad * 2) * s, H = (bbox.h + pad * 2) * s;
-    // Mask as alpha
-    const alpha = makeCanvas(bbox.w * s, bbox.h * s);
-    const actx = alpha.getContext('2d', { willReadFrequently: true })!;
-    actx.drawImage(maskImg, 0, 0, alpha.width, alpha.height);
-    const md = actx.getImageData(0, 0, alpha.width, alpha.height);
-    for (let i = 0; i < md.data.length; i += 4) {
-      md.data[i + 3] = md.data[i];
-      md.data[i] = md.data[i + 1] = md.data[i + 2] = 255;
-    }
-    actx.putImageData(md, 0, 0);
-    // The art, clipped by the mask
-    const art = makeCanvas(alpha.width, alpha.height);
-    const art2 = art.getContext('2d')!;
-    art2.drawImage(img, bbox.x, bbox.y, bbox.w, bbox.h, 0, 0, art.width, art.height);
-    art2.globalCompositeOperation = 'destination-in';
-    art2.drawImage(alpha, 0, 0);
-    const c = makeCanvas(W, H);
-    const ctx = c.getContext('2d')!;
-    drawBorder(ctx, alpha, pad * s, pad * s, border * s, layer.borderColor);
-    ctx.drawImage(art, pad * s, pad * s);
-    featherEdge(c, (layer.feather ?? 0) * s);
-    return finish(c, key);
+    const base = await buildBase(layer, project, key);
+    const len = Math.max(0, layer.thread ?? 0);
+    if (len < 1) return finish(base.canvas, key, base.size);
+    const R = base.canvas.width / base.size.w;
+    return finish(withThread(base.canvas, len, R), key, { w: base.size.w, h: base.size.h + len });
   })();
   pieces.set(key, p);
   p.catch(() => pieces.delete(key));
   return p;
 }
 
-/** Faint fibres so plain paper doesn't read as a flat fill. */
-function paperGrain(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  const img = ctx.getImageData(0, 0, w, h);
-  const d = img.data;
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < d.length; i += 4) {
-    const n = (rnd() - 0.5) * 10;
-    d[i] += n;
-    d[i + 1] += n;
-    d[i + 2] += n;
+/** The piece without its thread: its canvas and its size in world units. */
+async function buildBase(layer: Layer, project: Book, key: string): Promise<{ canvas: HTMLCanvasElement; size: { w: number; h: number } }> {
+  const src = layer.source;
+  const border = Math.max(0, layer.border);
+  if (src.kind === 'paper') {
+    const c = drawPaper(src, layer.id);
+    featherEdge(c, (layer.feather ?? 0) * (c.width / src.w));
+    return { canvas: c, size: { w: src.w, h: src.h } };
   }
-  ctx.putImageData(img, 0, 0);
+  if (src.kind === 'cover') {
+    const c = await drawCover(src, sampleOf(project));
+    featherEdge(c, (layer.feather ?? 0) * (c.width / COVER_SIZE.w));
+    return { canvas: c, size: { ...COVER_SIZE } };
+  }
+  if (src.kind === 'text') {
+    await loadFaces(src);
+    // Measured again now its faces are in, so the size matches what's drawn
+    const L = layoutText(src, sampleOf(project));
+    layouts.set(key, L);
+    const pad = padOf(layer);
+    const art = drawText(src, L, pad);
+    const R = art.width / (L.w + pad * 2);
+    let c = art;
+    if (border > 0) {
+      c = makeCanvas(art.width, art.height);
+      const ctx = c.getContext('2d')!;
+      drawBorder(ctx, art, 0, 0, border * R, layer.borderColor);
+      ctx.drawImage(art, 0, 0);
+    }
+    featherEdge(c, (layer.feather ?? 0) * R);
+    return { canvas: c, size: { w: L.w + pad * 2, h: L.h + pad * 2 } };
+  }
+  const pad = padOf(layer);
+  if (src.kind === 'asset') {
+    const asset = await findAssetAsync(project, src.id);
+    if (!asset) throw new Error('Missing asset');
+    const img = await loadImage(asset.src);
+    const s = Math.min(1, MAX_EDGE / Math.max(img.width, img.height));
+    const w = img.width * s, h = img.height * s;
+    const c = makeCanvas(w + pad * 2 * s, h + pad * 2 * s);
+    const ctx = c.getContext('2d')!;
+    if (border > 0) {
+      ctx.fillStyle = layer.borderColor;
+      ctx.fillRect((pad - border) * s, (pad - border) * s, w + border * 2 * s, h + border * 2 * s);
+    }
+    ctx.drawImage(img, pad * s, pad * s, w, h);
+    featherEdge(c, (layer.feather ?? 0) * s);
+    return { canvas: c, size: { w: asset.w + pad * 2, h: asset.h + pad * 2 } };
+  }
+  const cutout = project.cutouts.find((x) => x.id === src.id);
+  if (!cutout) throw new Error('Missing cutout');
+  const asset = await findAssetAsync(project, cutout.assetId);
+  if (!asset) throw new Error('Missing asset');
+  const [img, maskImg] = await Promise.all([loadImage(asset.src), loadImage(cutout.mask)]);
+  const { bbox } = cutout;
+  const s = Math.min(1, MAX_EDGE / Math.max(bbox.w + pad * 2, bbox.h + pad * 2));
+  const W = (bbox.w + pad * 2) * s, H = (bbox.h + pad * 2) * s;
+  // Mask as alpha
+  const alpha = makeCanvas(bbox.w * s, bbox.h * s);
+  const actx = alpha.getContext('2d', { willReadFrequently: true })!;
+  actx.drawImage(maskImg, 0, 0, alpha.width, alpha.height);
+  const md = actx.getImageData(0, 0, alpha.width, alpha.height);
+  for (let i = 0; i < md.data.length; i += 4) {
+    md.data[i + 3] = md.data[i];
+    md.data[i] = md.data[i + 1] = md.data[i + 2] = 255;
+  }
+  actx.putImageData(md, 0, 0);
+  // The art, clipped by the mask
+  const art = makeCanvas(alpha.width, alpha.height);
+  const art2 = art.getContext('2d')!;
+  art2.drawImage(img, bbox.x, bbox.y, bbox.w, bbox.h, 0, 0, art.width, art.height);
+  art2.globalCompositeOperation = 'destination-in';
+  art2.drawImage(alpha, 0, 0);
+  const c = makeCanvas(W, H);
+  const ctx = c.getContext('2d')!;
+  drawBorder(ctx, alpha, pad * s, pad * s, border * s, layer.borderColor);
+  ctx.drawImage(art, pad * s, pad * s);
+  featherEdge(c, (layer.feather ?? 0) * s);
+  return { canvas: c, size: { w: bbox.w + pad * 2, h: bbox.h + pad * 2 } };
 }
 
 /** Size of a layer's piece in world units at scale 1, before it's built (from source data alone). */
-export function sourceSize(layer: Layer, project: Pick<Project, 'cutouts' | 'assets'>): { w: number; h: number } {
+export function sourceSize(layer: Layer, project: Book): { w: number; h: number } {
   const src = layer.source;
-  const pad = (Math.ceil(Math.max(0, layer.border)) + 2) * 2;
-  if (src.kind === 'paper') return { w: src.w, h: src.h };
-  if (src.kind === 'asset') {
+  const thread = Math.max(0, layer.thread ?? 0);
+  const pad = padOf(layer) * 2;
+  let w: number, h: number;
+  if (src.kind === 'paper') [w, h] = [src.w, src.h];
+  else if (src.kind === 'cover') [w, h] = [COVER_SIZE.w, COVER_SIZE.h];
+  else if (src.kind === 'text') {
+    const L = textLayout(layer, project)!;
+    [w, h] = [L.w + pad, L.h + pad];
+  } else if (src.kind === 'asset') {
     const a = findAsset(project, src.id);
-    return a ? { w: a.w + pad, h: a.h + pad } : { w: 400, h: 400 };
+    [w, h] = a ? [a.w + pad, a.h + pad] : [400, 400];
+  } else {
+    const c = project.cutouts.find((x) => x.id === src.id);
+    [w, h] = c ? [c.bbox.w + pad, c.bbox.h + pad] : [200, 200];
   }
-  const c = project.cutouts.find((x) => x.id === src.id);
-  return c ? { w: c.bbox.w + pad, h: c.bbox.h + pad } : { w: 200, h: 200 };
+  return { w, h: h + thread };
 }
 
 /* ---------------------------------------------------------------- uploads -- */
