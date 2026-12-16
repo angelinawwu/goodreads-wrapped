@@ -5,7 +5,7 @@ import { ChevronRight, Copy, Eye, EyeOff, Lock, LockOpen, Scissors, Trash2, Cros
 import { bezierOf, EASES, ease, keyAt, keyEase, keyedAcross, keyedLook, locate, poseAt } from './anim';
 import { clampAdjust, EASE_MATCH, EASE_TRAVEL, FRAMES, newPage, newTurn, PAPER_SWATCHES, type PageCurl, SOFTNESS, tidyAdjust, uid, type Adjust, type Advance, type Easing, type Idle, type Key, type Layer, type LookKey, type Pivot, type Prop, type Screen } from './model';
 import { Choice, CoverFields, DataFields, SampleReader, ShapeFields, TextFields } from './MakeFields';
-import { atDistance } from './place';
+import { atDistance, placePageSheet, TEAR_SPOTS, tornHole } from './place';
 import { eyeOf } from './Stage';
 import { looksOf, selectedLayerIds, useStudio, type KeyRef } from './store';
 import { Slider, Toggle } from './cut/CutTable';
@@ -661,6 +661,29 @@ function PageFields({ to }: { to: Screen }) {
   const st = useStudio.getState();
   const page = to.travel.page ?? newPage();
   const setPage = (patch: Partial<PageCurl>, tag?: string) => st.updateScreen(to.id, { travel: { ...to.travel, page: { ...page, ...patch } } }, tag);
+  // The sheet this screen's page is drawn on, once a hole has been torn in it
+  const sheet = st.project.layers.find((l) => l.screen === to.id && l.source.kind === 'paper' && l.source.page);
+  const tear = () => {
+    if (sheet && sheet.source.kind === 'paper') {
+      const src = sheet.source;
+      const n = src.holes?.length ?? 0;
+      const [x, y] = TEAR_SPOTS[n % TEAR_SPOTS.length];
+      st.updateLayer(sheet.id, { source: { ...src, holes: [...(src.holes ?? []), tornHole(src.w, src.h, x, y, 0.26)] } });
+      st.select({ kind: 'layers', ids: [sheet.id] });
+      return;
+    }
+    st.addLayer(placePageSheet(st.project, to, page.paper));
+  };
+  // The sheet keeps the page's paper when it changes
+  const setPaper = (paper: string) =>
+    st.edit(
+      (p) => ({
+        ...p,
+        screens: p.screens.map((x) => (x.id === to.id ? { ...x, travel: { ...x.travel, page: { ...page, paper } } } : x)),
+        layers: p.layers.map((l) => (l.screen === to.id && l.source.kind === 'paper' && l.source.page ? { ...l, source: { ...l.source, color: paper } } : l)),
+      }),
+      `paper-${to.id}`,
+    );
   return (
     <>
       <div className={s.seg} role="radiogroup" aria-label="Corner that lifts">
@@ -671,8 +694,11 @@ function PageFields({ to }: { to: Screen }) {
         ))}
       </div>
       <Slider label="Roll size" value={Math.round(page.roll * 100)} min={30} max={250} unit="%" onChange={(v) => setPage({ roll: v / 100 }, `roll-${to.id}`)} />
-      <Swatches value={page.paper} onChange={(c) => setPage({ paper: c }, `paper-${to.id}`)} />
+      <Swatches value={page.paper} onChange={setPaper} />
       <Toggle label="Wipe: start on a blank page" value={page.wipe} onChange={(v) => setPage({ wipe: v })} />
+      <button className={s.btn} onClick={tear} title="Tear a ragged hole right through this screen's page. Push things deeper (⌥-scroll) to show them through it">
+        {sheet ? 'Tear another hole in the page' : 'Tear a hole in the page'}
+      </button>
     </>
   );
 }

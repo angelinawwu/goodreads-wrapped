@@ -250,7 +250,7 @@ export function pieceKey(layer: Layer, project: Pick<Project, 'cutouts' | 'sampl
     const sample = sampleOf(project);
     return `v:${src.slot}|${sample[`${src.slot}Title`] ?? sample[src.slot] ?? ''}|${sample[`${src.slot}Author`] ?? ''}|${b}`;
   }
-  return `p:${src.w}x${src.h}:${src.color}:${src.shape ?? 'rect'}:${src.edge ?? 'clean'}:${JSON.stringify(src.holes ?? [])}|f${f}|t${t}`;
+  return `p:${src.w}x${src.h}:${src.color}:${src.shape ?? 'rect'}:${src.edge ?? 'clean'}:${src.page ? 'page:' : ''}${JSON.stringify(src.holes ?? [])}|f${f}|t${t}`;
 }
 
 /** Laid-out text, by piece key, so its size is known before (and after) its faces load */

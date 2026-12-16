@@ -180,7 +180,120 @@ export function paperGrain(ctx: CanvasRenderingContext2D, w: number, h: number, 
 
 export const holeBox = (hole: Hole, w: number, h: number) => ({ x: (hole.x - hole.w / 2) * w, y: (hole.y - hole.h / 2) * h, w: hole.w * w, h: hole.h * h });
 
-/** A card in its shape, roughened at the edge if asked, with its holes cut through and a hint of thickness round each. */
+/** How ragged a hole's tear is: torn noise is drawn for a hole about 120 units across, so bigger holes tear bigger. */
+const tearScale = (w: number, h: number) => Math.min(3, Math.max(0.5, Math.min(w, h) / 120));
+
+/** A hole's outline in card units, roughened like its edge, as drawn and as outlined on the screen. */
+export function holeOutline(hole: Hole, w: number, h: number): Pt[] {
+  const b = holeBox(hole, w, h);
+  const pts = outline(hole.shape, b.w, b.h).map(([x, y]): Pt => [b.x + x, b.y + y]);
+  const edge = hole.edge ?? 'clean';
+  if (edge === 'clean') return pts;
+  return roughen(pts, edge, hashStr(hole.id) % 1000, edge === 'torn' ? tearScale(b.w, b.h) : 1);
+}
+
+/** Pushes each point of an outline out along its normal by d(arc length). Clockwise outlines grow. */
+function pushOut(pts: Pt[], d: (along: number) => number): Pt[] {
+  const n = pts.length;
+  let along = 0;
+  return pts.map((p, i) => {
+    const a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n];
+    const tx = b[0] - a[0], ty = b[1] - a[1];
+    const len = Math.hypot(tx, ty) || 1;
+    if (i > 0) along += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
+    const k = d(along);
+    return [p[0] + (ty / len) * k, p[1] - (tx / len) * k];
+  });
+}
+
+/** #rrggbb mixed toward another colour by t */
+function mixHex(a: string, b: string, t: number) {
+  const ch = (hex: string, i: number) => parseInt(hex.replace('#', '').padEnd(6, '0').slice(i, i + 2), 16) || 0;
+  const c = [0, 2, 4].map((i) => Math.round(ch(a, i) * (1 - t) + ch(b, i) * t));
+  return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+}
+
+/**
+ * Tears a hole: the top skin of the paper rips further back than the rest, so
+ * a band of paler core shows round the gap, wider in places, with loose
+ * fibres reaching across it. Then the gap itself goes.
+ */
+function tearHole(ctx: CanvasRenderingContext2D, hole: Hole, src: PaperSource, R: number) {
+  const b = holeBox(hole, src.w, src.h);
+  const k = tearScale(b.w, b.h);
+  const seed = hashStr(hole.id) % 1000;
+  const gap = holeOutline(hole, src.w, src.h);
+  // The skin tore back between 1 and 6 units (scaled), wandering along the edge
+  const band = (along: number) => k * (1 + 2.6 * (0.5 + 0.5 * noise1(along / 26, seed + 41)) + 2.2 * Math.max(0, noise1(along / 9, seed + 17)));
+  const rim = pushOut(gap, band);
+  ctx.globalCompositeOperation = 'source-atop';
+  // A faint shadow where the skin lifts off the core
+  ctx.save();
+  ctx.strokeStyle = 'rgba(30, 20, 10, 0.22)';
+  ctx.lineWidth = 0.9 * k;
+  ctx.filter = `blur(${(0.6 * k * R).toFixed(2)}px)`;
+  trace(ctx, pushOut(rim, () => 0.5 * k));
+  ctx.stroke();
+  ctx.restore();
+  // The pale core
+  ctx.fillStyle = mixHex(src.color, '#fffdf6', 0.55);
+  trace(ctx, rim);
+  ctx.fill();
+  // Fibres: short pale hairs from the core out over the skin and in over the gap
+  let s = seed + 1;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  ctx.strokeStyle = mixHex(src.color, '#ffffff', 0.7);
+  ctx.lineCap = 'round';
+  const every = Math.max(1, Math.round(gap.length / (40 + 30 * k)));
+  for (let i = 0; i < gap.length; i += every) {
+    const [x0, y0] = rim[i];
+    const [gx, gy] = gap[i];
+    const nx = x0 - gx, ny = y0 - gy;
+    const len = Math.hypot(nx, ny) || 1;
+    const out = (0.6 + rnd() * 2.4) * k;
+    const bend = (rnd() - 0.5) * 1.4;
+    ctx.globalAlpha = 0.35 + rnd() * 0.4;
+    ctx.lineWidth = (0.25 + rnd() * 0.35) * Math.max(1, k * 0.7);
+    ctx.beginPath();
+    ctx.moveTo(gx - (nx / len) * k * 0.8, gy - (ny / len) * k * 0.8);
+    ctx.lineTo(x0 + (nx / len) * out + (-ny / len) * bend * out, y0 + (ny / len) * out + (nx / len) * bend * out);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  // The gap, with a few fibres left hanging into it
+  ctx.globalCompositeOperation = 'destination-out';
+  trace(ctx, gap);
+  ctx.fill();
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.save();
+  ctx.strokeStyle = 'rgba(30, 20, 10, 0.18)';
+  ctx.lineWidth = 0.6;
+  trace(ctx, gap);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** The page's own edges browned like the blank page's, so a torn sheet laid over it doesn't show. */
+function agePage(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.globalCompositeOperation = 'source-atop';
+  const reach = 70;
+  const sides: [number, number, number, number, number, number, number, number][] = [
+    [0, 0, 0, reach, 0, 0, w, reach],
+    [0, h, 0, h - reach, 0, h - reach, w, reach],
+    [0, 0, reach, 0, 0, 0, reach, h],
+    [w, 0, w - reach, 0, w - reach, 0, reach, h],
+  ];
+  for (const [x0, y0, x1, y1, rx, ry, rw, rh] of sides) {
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, 'rgba(120, 82, 34, 0.22)');
+    g.addColorStop(1, 'rgba(120, 82, 34, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(rx, ry, rw, rh);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+/** A card in its shape, roughened at the edge if asked, with its holes cut (or torn) through and a hint of thickness round each. */
 export function drawPaper(src: PaperSource, seedKey: string): HTMLCanvasElement {
   const R = resFor(src.w, src.h, src.shape && src.shape !== 'rect' ? 2 : 1.5);
   const c = document.createElement('canvas');
@@ -208,12 +321,17 @@ export function drawPaper(src: PaperSource, seedKey: string): HTMLCanvasElement 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   paperGrain(ctx, c.width, c.height, seed + 7);
   ctx.scale(R, R);
+  if (src.page) agePage(ctx, src.w, src.h);
   for (const hole of src.holes ?? []) {
     const b = holeBox(hole, src.w, src.h);
     if (b.w < 1 || b.h < 1) continue;
-    const hp = outline(hole.shape, b.w, b.h);
+    if (hole.edge === 'torn') {
+      tearHole(ctx, hole, src, R);
+      continue;
+    }
+    const hp = holeOutline(hole, src.w, src.h);
     ctx.globalCompositeOperation = 'destination-out';
-    trace(ctx, hp, b.x, b.y);
+    trace(ctx, hp);
     ctx.fill();
     // The cut's thickness: a soft dark rim on the paper side, heavier under the top edge where light can't reach
     ctx.globalCompositeOperation = 'source-atop';
@@ -223,7 +341,7 @@ export function drawPaper(src: PaperSource, seedKey: string): HTMLCanvasElement 
     ctx.shadowOffsetY = 1.2 * R;
     ctx.strokeStyle = 'rgba(20, 14, 8, 0.35)';
     ctx.lineWidth = 1.4;
-    trace(ctx, hp, b.x, b.y);
+    trace(ctx, hp);
     ctx.stroke();
     ctx.restore();
   }

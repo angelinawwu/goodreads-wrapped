@@ -5,8 +5,8 @@ import { AlignCenter, AlignLeft, AlignRight, DoorOpen, Plus, X } from 'lucide-re
 import { FONTS } from '../cutout/fonts';
 import { COVER_SLOTS, SAMPLE_READERS, sampleOf, TOKENS } from './data';
 import { outline } from './make';
-import { INK_SWATCHES, uid, type CoverSource, type Hole, type HoleShape, type Layer, type PaperSource, type ShapeId, type TextSource } from './model';
-import { doorRow, SHAPES } from './place';
+import { INK_SWATCHES, uid, type CoverSource, type Hole, type HoleShape, type Layer, type PaperEdge, type PaperSource, type ShapeId, type TextSource } from './model';
+import { doorRow, SHAPES, TEAR_SPOTS, tornHole } from './place';
 import { useStudio } from './store';
 import { NumberField, Section, Swatches } from './Inspector';
 import s from './diorama.module.css';
@@ -167,6 +167,11 @@ export function ShapeGlyph({ shape, size = 18 }: { shape: ShapeId | HoleShape; s
 }
 
 const HOLE_SHAPES: HoleShape[] = ['arch', 'rect', 'rounded', 'circle', 'star'];
+const HOLE_EDGES: [PaperEdge, string][] = [
+  ['clean', 'Cut'],
+  ['deckle', 'Deckle'],
+  ['torn', 'Torn'],
+];
 
 export function ShapeFields({ layer }: { layer: Layer }) {
   const st = useStudio.getState();
@@ -177,6 +182,11 @@ export function ShapeFields({ layer }: { layer: Layer }) {
   const addHole = (shape: HoleShape) => {
     const w = 0.3, h = shape === 'arch' ? Math.min(0.6, (0.3 * p.w * 1.5) / p.h) : (0.3 * p.w) / p.h;
     set({ holes: [...holes, { id: uid('h_'), shape, x: 0.5, y: 0.5, w, h }] });
+  };
+  // A tear lands a little off from the last one, so pressing it twice doesn't stack them
+  const addTear = () => {
+    const [x, y] = TEAR_SPOTS[holes.length % TEAR_SPOTS.length];
+    set({ holes: [...holes, tornHole(p.w, p.h, x, y, holes.length ? 0.26 : 0.34)] });
   };
   return (
     <>
@@ -214,6 +224,13 @@ export function ShapeFields({ layer }: { layer: Layer }) {
                 <X size={14} />
               </button>
             </div>
+            <div className={s.seg} role="radiogroup" aria-label={`Hole ${i + 1} edge`}>
+              {HOLE_EDGES.map(([v, text]) => (
+                <button key={v} className={s.segItem} data-on={(h.edge ?? 'clean') === v} aria-pressed={(h.edge ?? 'clean') === v} onClick={() => setHole(h.id, { edge: v === 'clean' ? undefined : v })}>
+                  {text}
+                </button>
+              ))}
+            </div>
             <div className={s.grid4}>
               <NumberField label="X" value={h.x * 100} suffix="%" onChange={(v, tag) => setHole(h.id, { x: v / 100 }, tag)} />
               <NumberField label="Y" value={h.y * 100} suffix="%" onChange={(v, tag) => setHole(h.id, { y: v / 100 }, tag)} />
@@ -222,12 +239,15 @@ export function ShapeFields({ layer }: { layer: Layer }) {
             </div>
           </div>
         ))}
-        <div className={s.grid3}>
+        <div className={s.grid2}>
           <button className={s.btn} onClick={() => addHole('arch')}>
             <Plus size={13} /> Door
           </button>
           <button className={s.btn} onClick={() => addHole('rect')}>
             <Plus size={13} /> Window
+          </button>
+          <button className={s.btn} onClick={addTear} title="Tear a ragged hole through it">
+            <Plus size={13} /> Tear
           </button>
           <button className={s.btn} onClick={() => set({ holes: doorRow(Math.max(2, holes.length || 4), p.w, p.h) })} title="Lay the doors out in even rows">
             Row

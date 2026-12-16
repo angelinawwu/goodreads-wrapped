@@ -85,8 +85,15 @@ export type Idle = 'none' | 'sway' | 'float' | 'breathe' | 'flutter' | 'drift' |
 export type ShapeId = 'rect' | 'rounded' | 'arch' | 'circle' | 'star' | 'wave' | 'hill' | 'cloud';
 export type HoleShape = 'rect' | 'rounded' | 'arch' | 'circle' | 'star';
 
-/** A hole cut right through a card. Centre and size are fractions of the card, so it keeps its place when the card is resized. */
-export type Hole = { id: string; shape: HoleShape; x: number; y: number; w: number; h: number };
+export type PaperEdge = 'clean' | 'deckle' | 'torn';
+
+/**
+ * A hole cut right through a card. Centre and size are fractions of the card,
+ * so it keeps its place when the card is resized. `edge` is how it was made:
+ * cut clean (the default), deckled, or torn, which leaves a ragged rim of
+ * paler, fibrous paper round it.
+ */
+export type Hole = { id: string; shape: HoleShape; x: number; y: number; w: number; h: number; edge?: PaperEdge };
 
 export type PaperSource = {
   kind: 'paper';
@@ -95,8 +102,13 @@ export type PaperSource = {
   color: string;
   /** Unset is a plain rectangle */
   shape?: ShapeId;
-  edge?: 'clean' | 'deckle' | 'torn';
+  edge?: PaperEdge;
   holes?: Hole[];
+  /**
+   * The page itself: a sheet filling the frame, browned towards its edges
+   * like the blank page a page turn leaves, so holes can be torn in it.
+   */
+  page?: true;
 };
 
 /**

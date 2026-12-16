@@ -1,5 +1,5 @@
 import { findAsset } from './assets';
-import { newLayer, uid, type Asset, type CameraPose, type Cutout, type Hole, type Layer, type Project, type ShapeId, type TextSource } from './model';
+import { newLayer, uid, type Asset, type CameraPose, type Cutout, type Hole, type HoleShape, type Layer, type Project, type Screen, type ShapeId, type TextSource } from './model';
 import { poseAt } from './anim';
 
 /**
@@ -164,6 +164,52 @@ export function placeDoorWall(project: Project, cam: CameraPose, screenId: strin
     shadow: 0.3,
     softness: 0.25,
     ...onPage(project, cam, screenId),
+  });
+}
+
+/** Where the nth tear in a card lands, so tearing again doesn't stack them: the middle, then round it */
+export const TEAR_SPOTS = [
+  [0.5, 0.46],
+  [0.3, 0.26],
+  [0.7, 0.68],
+  [0.7, 0.26],
+  [0.3, 0.68],
+  [0.5, 0.82],
+  [0.5, 0.14],
+] as const;
+
+/**
+ * A torn hole for a w × h card: a roughly round gap, a little lopsided, about
+ * `size` of the card's shorter side across, centred at (x, y).
+ */
+export function tornHole(w: number, h: number, x = 0.5, y = 0.5, size = 0.34, shape: HoleShape = 'circle'): Hole {
+  const side = Math.min(w, h) * size;
+  const squash = 0.82 + Math.random() * 0.3;
+  return { id: uid('h_'), shape, edge: 'torn', x, y, w: (side * squash) / w, h: side / squash / h };
+}
+
+/**
+ * The page a screen sits on, as a sheet you can tear holes in. It fills the
+ * frame exactly, in the page turn's paper, a hair behind everything already
+ * on the screen's page plane, so at rest it looks just like the blank page. Anything
+ * pushed deeper (⌥-scroll) shows through its holes, and a hole's door button
+ * dives through it.
+ */
+export function placePageSheet(project: Project, screen: Screen, paper: string): Layer {
+  const { w, h } = project.frame;
+  const k = 1.002;
+  const cam = screen.camera;
+  return newLayer({
+    name: 'Page',
+    source: { kind: 'paper', w, h, color: paper, shape: 'rect', page: true, holes: [tornHole(w, h, ...TEAR_SPOTS[0])] },
+    screen: screen.id,
+    x: cam.x,
+    y: cam.y,
+    z: cam.z - project.focal * k,
+    scale: k,
+    rotation: cam.roll,
+    shadow: 0.45,
+    softness: 0.2,
   });
 }
 
