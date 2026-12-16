@@ -149,7 +149,8 @@ function sidekick(stats: WrappedStats): Candidate {
   const top = stats.topAuthor;
   const loyal = top && top.books.length >= 3 ? ramp(top.books.length / n, 0.15, 0.4) : 0;
   const rereads = ramp(stats.rereads.length, 1, 4);
-  const because = loyal >= rereads ? `${plural(top!.books.length, 'book')} by ${top!.name}` : `${plural(stats.rereads.length, 'reread')}`;
+  // No author read twice leaves `top` null, so fall back to rereads even when both score 0
+  const because = top && loyal >= rereads ? `${plural(top.books.length, 'book')} by ${top.name}` : `${plural(stats.rereads.length, 'reread')}`;
   return { id: 'sidekick', score: Math.max(loyal, rereads), because };
 }
 
