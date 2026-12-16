@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { AppWindow, Copy, Eye, EyeOff, Pause, Play, Plus, Redo2, RotateCcw, ScanEye, Scissors, Trash2, Undo2, X } from 'lucide-react';
 import { AdjustSliders, PRESETS } from './Adjust';
 import { EASES } from './anim';
@@ -9,6 +10,7 @@ import { DialSlider, Folder } from './controls';
 import { sampleOf } from './data';
 import { INK_SWATCHES, newLayer, PAPER_SWATCHES, tidyAdjust, uid, type Adjust, type AdjustId, type Asset, type Idle, type InsideProp, type Layer, type Project, type ShapeId, type WindowKit, type WindowLayer, type WindowShape, type WindowTemplate } from './model';
 import { SHAPES, TEXT_DEFAULT } from './place';
+import { pastedImages, uploadAsset } from './Stage';
 import { useStudio } from './store';
 import {
   bookFor,
@@ -68,20 +70,34 @@ function setValue(l: WindowLayer, prop: InsideProp, v: number, inside: boolean):
 /**
  * Adds a layer to a template `depth` behind the page, sized to `width` frame
  * px as seen through the window, or (cover) to fill the whole screen once
- * inside. Type reads at its own size. Returns the new layer's id.
+ * inside. Type reads at its own size. `assets`, new plates the layer shows,
+ * join the book in the same edit, so one undo takes both away. Returns the
+ * new layer's id.
  */
-function addLayer(project: Project, template: WindowTemplate, slot: number, name: string, source: Layer['source'], depth: number, size: { width?: number; cover?: boolean }, extra: Partial<Layer> = {}): string {
+function addLayer(project: Project, template: WindowTemplate, slot: number, name: string, source: Layer['source'], depth: number, size: { width?: number; cover?: boolean }, extra: Partial<Layer> = {}, assets: Asset[] = []): string {
   const l = newLayer({ name, source, x: 0, y: 0, z: -depth, shadow: 0.5, ...extra }) as WindowLayer;
   const genre = template.genres[0] ?? template.name;
+  if (assets.length) project = { ...project, assets: [...project.assets, ...assets] };
   const box = sourceSize(l, bookFor(project, genre, '34'));
   if (source.kind === 'text') l.scale = round(1 / depthScale(1, depth), 3);
   else if (size.cover) {
     const kIn = depthScale(viewInto(kitOf(project), slot, template, 1, project.frame.w, project.frame.h).kp, depth);
     l.scale = round(Math.max(project.frame.w / (box.w * kIn), project.frame.h / (box.h * kIn)) * 1.04, 3);
   } else l.scale = round((size.width ?? 160) / (box.w * depthScale(1, depth)), 3);
-  editTemplate(template.id, (t) => ({ ...t, layers: [...t.layers, l] }));
+  st().edit((p) => {
+    const k = p.windows ?? newKit();
+    return {
+      ...p,
+      assets: assets.length ? [...p.assets, ...assets] : p.assets,
+      windows: { ...k, templates: k.templates.map((t) => (t.id === template.id ? { ...t, layers: [...t.layers, l] } : t)) },
+    };
+  });
   return l.id;
 }
+
+/** A plate added whole: far back, filling the screen once you're inside */
+const addPlate = (project: Project, template: WindowTemplate, slot: number, a: Asset, isNew = false) =>
+  addLayer(project, template, slot, a.name, { kind: 'asset', id: a.id }, 1000, { cover: true }, { shadow: 0 }, isNew ? [a] : []);
 
 /** Opens the cutting table over the tool: on a plate, a piece to re-cut, or a layer to turn into its piece */
 const openCut = (assetId: string, cutoutId: string | null = null, layerId?: string) => st().set('cut', { assetId, cutoutId, layerId });
@@ -262,6 +278,53 @@ export default function GenreWindows() {
     return () => window.removeEventListener('diorama:place-cutout', on);
   }, []);
 
+  /* ------------------------------------------ dropped or pasted images */
+  // They join the book's own plates (so they're in the Add menu to cut from) and go into the template whole, like a plate clicked there
+  const imagesRef = useRef<(files: File[]) => Promise<void>>(async () => {});
+  useEffect(() => {
+    imagesRef.current = async (files) => {
+      let last: string | null = null;
+      for (const f of files) {
+        let a: Asset;
+        try {
+          a = await uploadAsset(f);
+        } catch (err) {
+          toast.error(`Couldn't add ${f.name}`, { description: err instanceof Error ? err.message : undefined });
+          continue;
+        }
+        // Read fresh: an upload takes a moment, and the book may have moved on
+        const book = st().project;
+        const t = book.windows?.templates.find((x) => x.id === template?.id);
+        if (!t) {
+          st().edit((p) => ({ ...p, assets: [...p.assets, a] }));
+          toast.success(`Added ${a.name} to your plates`, { description: 'Make a template to put it in a window.' });
+          continue;
+        }
+        last = addPlate(book, t, slot, a, true);
+        toast.success(`Added ${a.name}`);
+      }
+      if (!last) return;
+      if (tab !== 'templates') setTab('templates');
+      tween.set(0);
+      setLid(last);
+    };
+  });
+  useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const typing = t instanceof HTMLInputElement ? !['range', 'checkbox', 'color', 'button'].includes(t.type) : t?.tagName === 'TEXTAREA' || t?.tagName === 'SELECT' || !!t?.isContentEditable;
+      if (st().cut || typing || !e.clipboardData) return;
+      const images = pastedImages(e.clipboardData);
+      if (!images) return;
+      e.preventDefault();
+      images.then((files) => imagesRef.current(files));
+    };
+    window.addEventListener('paste', paste);
+    return () => window.removeEventListener('paste', paste);
+  }, []);
+  const [dropping, setDropping] = useState(false);
+  const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes('Files');
+
   /* -------------------------------------------------------- keys */
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
@@ -313,7 +376,29 @@ export default function GenreWindows() {
   }, []);
 
   return (
-    <div className={w.root} role="dialog" aria-label="Genre windows">
+    <div
+      className={w.root}
+      role="dialog"
+      aria-label="Genre windows"
+      // Anywhere in the tool takes a dropped image, rather than the browser opening it
+      onDragOver={(e) => {
+        if (!hasFiles(e) || st().cut) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        setDropping(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+      }}
+      onDrop={(e) => {
+        setDropping(false);
+        if (!hasFiles(e) || st().cut) return;
+        e.preventDefault();
+        const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith('image/'));
+        if (files.length) imagesRef.current(files);
+        else toast.error('Only images can go in a window', { description: 'Drop a PNG, JPEG, WebP or GIF.' });
+      }}
+    >
       <header className={w.bar}>
         <AppWindow size={15} />
         <span className={w.title}>Genre windows</span>
@@ -349,7 +434,7 @@ export default function GenreWindows() {
       </aside>
 
       <main className={w.center}>
-        <WindowStage scene={scene} onDown={onDown} />
+        <WindowStage scene={scene} onDown={onDown} dropping={dropping} />
         <div className={w.transport}>
           <button className={`${s.btn} ${w.playBtn}`} onClick={toggle} disabled={tab === 'genres' && !matched[enterSlot]} title="Step in / out (Space)">
             {tween.moving ? <Pause size={13} /> : <Play size={13} />}
@@ -425,7 +510,7 @@ export default function GenreWindows() {
 
 /* ================================================================= stage */
 
-function WindowStage({ scene, onDown }: { scene: Omit<Scene, 'px' | 'time' | 'onReady'>; onDown: (pt: Pt, placements: Placement[], e: React.PointerEvent) => ((pt: Pt) => void) | null }) {
+function WindowStage({ scene, onDown, dropping }: { scene: Omit<Scene, 'px' | 'time' | 'onReady'>; onDown: (pt: Pt, placements: Placement[], e: React.PointerEvent) => ((pt: Pt) => void) | null; dropping: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const placements = useRef<Placement[]>([]);
@@ -493,7 +578,7 @@ function WindowStage({ scene, onDown }: { scene: Omit<Scene, 'px' | 'time' | 'on
 
   return (
     <div className={w.stage} ref={wrap}>
-      <canvas ref={canvas} className={w.canvas} style={{ width: W * fit, height: H * fit }} onPointerDown={down} />
+      <canvas ref={canvas} className={w.canvas} data-drop={dropping} style={{ width: W * fit, height: H * fit }} onPointerDown={down} />
     </div>
   );
 }
@@ -670,11 +755,11 @@ function AddMenu({ at, template, project, slot, onClose, onAdded }: { at: { x: n
           </div>
         </>
       )}
-      <div className={w.menuGroup}>Plates · ✂ cuts a piece out, a click adds it whole to fill the screen once inside</div>
+      <div className={w.menuGroup}>Plates · ✂ cuts a piece out, a click adds it whole to fill the screen once inside. Drop or paste (⌘V) your own images to add them</div>
       <div className={w.thumbs}>
         {[...own, ...plates].map((a: Asset) => (
           <div key={a.id} className={w.tile}>
-            <button className={w.thumb} title={`${a.name}: click to add it whole · ✂ to cut a piece from it`} onClick={() => add(a.name, { kind: 'asset', id: a.id }, 1000, { cover: true }, { shadow: 0 })} onDoubleClick={() => cut(a.id)}>
+            <button className={w.thumb} title={`${a.name}: click to add it whole · ✂ to cut a piece from it`} onClick={() => (onAdded(addPlate(project, template, slot, a)), onClose())} onDoubleClick={() => cut(a.id)}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={thumbOf(a)} alt="" loading="lazy" />
             </button>

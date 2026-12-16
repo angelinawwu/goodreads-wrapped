@@ -8,7 +8,7 @@ import { InsertBar, insertCover, insertShape, insertText, ShortcutsButton } from
 import { newProject, uid, type CameraPose, type Layer, type Project } from './model';
 import { disk, loadBooks, local } from './persist';
 import { atDistance, framePoint, placeCutout, slotDistance, stackAround } from './place';
-import { addUpload, boardFor, eyeOf, markHere, stage } from './Stage';
+import { addUpload, boardFor, eyeOf, markHere, pastedImages, stage } from './Stage';
 import { selectedKeyRefs, selectedLayerIds, useStudio, type LayerClip, type View } from './store';
 import { sam } from './cut/segment';
 import { setCompare } from './Adjust';
@@ -812,22 +812,6 @@ function useShortcuts() {
 
 /* ================================================================= paste */
 
-const IMAGE_URL = /^(https?:\/\/\S+|data:image\/[a-z+]+;base64,\S+)$/i;
-
-/** A pasted URL as an image file: straight from the site if it allows it, else through the dev server. */
-async function fileFromUrl(url: string): Promise<File | null> {
-  const tryFetch = async (u: string) => {
-    const r = await fetch(u).catch(() => null);
-    if (!r?.ok) return null;
-    const blob = await r.blob();
-    return blob.type.startsWith('image/') ? blob : null;
-  };
-  const blob = (await tryFetch(url)) ?? (url.startsWith('http') ? await tryFetch(`/api/diorama/upload?url=${encodeURIComponent(url)}`) : null);
-  if (!blob) return null;
-  const name = url.startsWith('data:') ? 'Pasted image' : decodeURIComponent(new URL(url).pathname.split('/').pop() || 'Pasted image');
-  return new File([blob], name, { type: blob.type });
-}
-
 /** Copied layers travel through the system clipboard as text with this mark, so they paste into another tab's book too */
 const CLIP_MARK = 'diorama-layers:';
 type Clip = LayerClip & { eye: CameraPose };
@@ -898,31 +882,13 @@ function usePaste() {
         if (!pasteLayers(plain)) toast.error('Couldn’t paste those layers');
         return;
       }
-      let files = [...data.files].filter((f) => f.type.startsWith('image/'));
-      let link: string | null = null;
-      if (!files.length) {
-        // Copying an image on many sites gives HTML with an <img>, or just its address
-        const html = data.getData('text/html');
-        const src = html ? new DOMParser().parseFromString(html, 'text/html').querySelector('img')?.getAttribute('src') : null;
-        const text = data.getData('text/plain').trim();
-        link = src ?? (IMAGE_URL.test(text) ? text : null);
-        if (!link) return;
-      }
+      const images = pastedImages(data);
+      if (!images) return;
       e.preventDefault();
       const rect = stage.screenRect();
       const over = rect && pointer.x >= rect.left && pointer.x <= rect.right && pointer.y >= rect.top && pointer.y <= rect.bottom;
       const at = over && rect ? framePoint(pointer.x, pointer.y, rect, boardFor(st, { w: rect.width, h: rect.height })) : undefined;
-      if (link) {
-        const id = toast.loading('Fetching the image…');
-        const file = await fileFromUrl(link);
-        toast.dismiss(id);
-        if (!file) {
-          toast.error('Couldn’t paste that image', { description: disk.writable ? 'The link didn’t lead to a PNG, JPEG, WebP or GIF.' : 'That site won’t share it. Copy the image itself instead of its link.' });
-          return;
-        }
-        files = [file];
-      }
-      for (const f of files) await addUpload(f.name === 'image.png' ? new File([f], 'Pasted image', { type: f.type }) : f, at);
+      for (const f of await images) await addUpload(f, at);
     };
     window.addEventListener('pointermove', move, { passive: true });
     const copy = (e: ClipboardEvent) => copyLayers(e, false);
