@@ -4,6 +4,13 @@ A check of every beat in `storyboard.md` against what the profile path
 (PirateReads → Open Library → `computeStats` → `factsFor`) actually produces,
 run on 18 edge-case accounts. Tested 2026-12-16.
 
+> **Status, 2026-12-17:** most of §2–§4 is now built: see
+> [`story-backend.md`](story-backend.md). Every branch in §3 is in
+> `frontend/lib/wrapped/story/lines.ts`, and the edge cases in §2 are
+> handled. PirateReads is still down, and the alternatives can't read shelves,
+> so the export is the main source. Still open: the upstream PirateReads PR,
+> and moving the Cutout story onto the new backend.
+
 ## 0. The API is down right now
 
 Every PirateReads shelf call returns `500 failed to fetch books` in about
