@@ -626,7 +626,7 @@ function WindowStage({
         {hint && look.mode === 'drag' && (
           <div className={w.lookHint} data-gone={!look.hinting} aria-hidden={!look.hinting}>
             <Hand size={13} className={w.lookHand} />
-            Drag to look around
+            Drag to tilt
           </div>
         )}
       </div>

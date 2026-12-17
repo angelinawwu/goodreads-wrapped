@@ -3,22 +3,24 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 /**
- * Looking around the genre windows. The eye's offset, in frame px, slides
- * each layer behind the page by that much times how deep it stands (see
- * `look` in renderWindows), so the scenes shift against the page like a
- * real diorama seen from a little to one side.
+ * Tilting the genre windows in 3D. The eye swings round each scene's middle
+ * depth (see `look` in renderWindows): that depth holds still while nearer
+ * layers move one way and further ones the other, like a diorama turned in
+ * your hands.
  *
- * On a phone that reports its tilt without asking, tilting it moves the eye.
- * Where reading it would put up a permission popup (iOS Safari), where there
- * is no sensor, or with reduced motion on, you drag the scene instead, and
- * it springs back when you let go.
+ * On a phone that reports its tilt without asking, tilting it turns the
+ * scenes. Where reading it would put up a permission popup (iOS Safari),
+ * where there is no sensor, or with reduced motion on, dragging tilts them
+ * instead, and they settle back level when you let go.
  */
 
 type V = { x: number; y: number };
 export type LookMode = 'tilt' | 'drag';
 
-/** The furthest the eye moves each way, as a share of the frame's width */
-const REACH = 0.055;
+/** The furthest the eye swings each way, as a share of the frame's width */
+const REACH = 0.14;
+/** How far a drag (frame px) swings the eye: a drag turns the scene, it doesn't slide it */
+const DRAG_GAIN = 0.6;
 /** Degrees of tilt from where you hold it that reach the furthest look */
 const TILT_DEG = 22;
 /** How quickly where you hold the phone becomes the new rest, per reading */
@@ -108,9 +110,9 @@ export function useLook(W: number) {
     const L = REACH * s.W;
     let tx = s.tilt.x, ty = s.tilt.y;
     if (s.dragging) {
-      // Gives less the further you pull, so it never runs off
-      tx += L * 1.5 * Math.tanh(s.drag.x / (L * 1.5));
-      ty += L * 1.5 * Math.tanh(s.drag.y / (L * 1.5));
+      // Like turning it by the near edge: what's nearest follows the finger. Tips less the further you pull
+      tx -= L * Math.tanh((s.drag.x * DRAG_GAIN) / L);
+      ty -= L * Math.tanh((s.drag.y * DRAG_GAIN) / L);
     } else if (s.hint) {
       const t = (now / 1000) % SWAY_EVERY_S;
       if (t < SWAY_S) {

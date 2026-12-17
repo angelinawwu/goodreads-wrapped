@@ -383,9 +383,9 @@ export type Scene = {
   /** Leave every colour adjustment off, to compare */
   plain?: boolean;
   /**
-   * Where the eye has moved to, in frame px: each layer behind the page
-   * slides that way by as much more as it stands further back, so the
-   * scenes shift against their windows as if looked into from one side
+   * Where the eye has swung to, in frame px: each scene turns about its
+   * middle depth, nearer layers shifting against it and further ones with
+   * it, as if the diorama were tilted in your hands
    */
   look?: { x: number; y: number };
   onReady: () => void;
@@ -523,11 +523,9 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
       ex = lerp(ex, (end.cx - hx) * end.kp, u);
       ey = lerp(ey, (end.cy - hy) * end.kp, u);
     }
-    // Looking from one side moves the vanishing point with the eye: the page stays put, the far things move most
-    const lx = scene.look?.x ?? 0, ly = scene.look?.y ?? 0;
     const toLayer = (x: number, y: number, k: number): Pt => {
       const pull = 1 - k / view.kp;
-      return [hsx + (ex + lx) * pull + (x - hx) * k, hsy + (ey + ly) * pull + (y - hy) * k];
+      return [hsx + ex * pull + (x - hx) * k, hsy + ey * pull + (y - hy) * k];
     };
 
     ctx.save();
@@ -559,6 +557,15 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
     // Far to near
     const layers = t.layers.filter((l) => !l.hidden).sort((a, b) => a.z - b.z);
     const zBack = layers.length ? layers[0].z : 0, zFront = layers.length ? layers[layers.length - 1].z : 0;
+    /*
+     * Looking around turns the scene about its middle: the eye orbits a
+     * pivot halfway (in how far each moves) between the nearest and
+     * furthest layers, so that depth holds still, nearer layers swing one
+     * way and further ones the other. The page is the frame and stays put.
+     */
+    const lx = scene.look?.x ?? 0, ly = scene.look?.y ?? 0;
+    const pullOf = (z: number) => 1 - depthScale(view.kp, -z) / view.kp;
+    const pivot = (pullOf(zBack) + pullOf(zFront)) / 2;
     for (const [j, l] of layers.entries()) {
       const piece = pieceNow(l, sv.book, scene.onReady);
       if (!piece) continue;
@@ -569,7 +576,9 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
       );
       if (pose.opacity <= 0.001) continue;
       const k = depthScale(view.kp, -l.z);
-      const [x, y] = toLayer(hx + pose.x, hy - pose.y, k);
+      const [x0, y0] = toLayer(hx + pose.x, hy - pose.y, k);
+      const swing = 1 - k / view.kp - pivot;
+      const x = x0 + lx * swing, y = y0 + ly * swing;
       const rot = (-pose.rotation * Math.PI) / 180;
       const s = k * pose.scale;
       const { w, h } = piece.size;
