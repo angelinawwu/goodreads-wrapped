@@ -75,7 +75,7 @@ function setValue(l: WindowLayer, prop: InsideProp, v: number, inside: boolean):
  * new layer's id.
  */
 function addLayer(project: Project, template: WindowTemplate, slot: number, name: string, source: Layer['source'], depth: number, size: { width?: number; cover?: boolean }, extra: Partial<Layer> = {}, assets: Asset[] = []): string {
-  const l = newLayer({ name, source, x: 0, y: 0, z: -depth, shadow: 0.5, ...extra }) as WindowLayer;
+  const l = newLayer({ name, source, x: 0, y: 0, z: -depth, shadow: 1, ...extra }) as WindowLayer;
   const genre = template.genres[0] ?? template.name;
   if (assets.length) project = { ...project, assets: [...project.assets, ...assets] };
   const box = sourceSize(l, bookFor(project, genre, '34'));
@@ -97,7 +97,7 @@ function addLayer(project: Project, template: WindowTemplate, slot: number, name
 
 /** A plate added whole: far back, filling the screen once you're inside */
 const addPlate = (project: Project, template: WindowTemplate, slot: number, a: Asset, isNew = false) =>
-  addLayer(project, template, slot, a.name, { kind: 'asset', id: a.id }, 1000, { cover: true }, { shadow: 0 }, isNew ? [a] : []);
+  addLayer(project, template, slot, a.name, { kind: 'asset', id: a.id }, 1000, { cover: true }, {}, isNew ? [a] : []);
 
 /** Opens the cutting table over the tool: on a plate, a piece to re-cut, or a layer to turn into its piece */
 const openCut = (assetId: string, cutoutId: string | null = null, layerId?: string) => st().set('cut', { assetId, cutoutId, layerId });
@@ -179,6 +179,13 @@ export default function GenreWindows() {
     setTab(t);
     tween.set(0);
   };
+
+  // Shadows used to start at 0 or ½; windows are lit as a diorama now, so bring every layer up to a full one, once
+  useEffect(() => {
+    const k = st().project.windows;
+    if (!k || k.fullShadow) return;
+    editKit((kit) => ({ ...kit, fullShadow: true, templates: kit.templates.map((t) => ({ ...t, layers: t.layers.map((l) => ({ ...l, shadow: 1 })) })) }));
+  }, []);
 
   // Colour used to have a separate inside look; now there's one. Fold any left in the book into it, once
   useEffect(() => {
@@ -728,13 +735,13 @@ function AddMenu({ at, template, project, slot, onClose, onAdded }: { at: { x: n
       </div>
       <div className={w.menuGroup}>Type</div>
       <div className={w.chips}>
-        <button className={w.chip} onClick={() => add('Genre', { ...TEXT_DEFAULT, text: '{genre}', size: 34, italic: true, width: 0 }, 120, { width: 200 }, { shadow: 0 })}>
+        <button className={w.chip} onClick={() => add('Genre', { ...TEXT_DEFAULT, text: '{genre}', size: 34, italic: true, width: 0 }, 120, { width: 200 })}>
           Genre name
         </button>
-        <button className={w.chip} onClick={() => add('Share', { ...TEXT_DEFAULT, text: '{genrePct}% of your year', size: 22, width: 0 }, 120, { width: 160 }, { shadow: 0 })}>
+        <button className={w.chip} onClick={() => add('Share', { ...TEXT_DEFAULT, text: '{genrePct}% of your year', size: 22, width: 0 }, 120, { width: 160 })}>
           Share of the year
         </button>
-        <button className={w.chip} onClick={() => add('Text', { ...TEXT_DEFAULT, text: 'Words', width: 0 }, 120, { width: 120 }, { shadow: 0 })}>
+        <button className={w.chip} onClick={() => add('Text', { ...TEXT_DEFAULT, text: 'Words', width: 0 }, 120, { width: 120 })}>
           Text
         </button>
       </div>

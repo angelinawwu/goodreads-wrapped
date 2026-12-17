@@ -370,6 +370,8 @@ export type WindowKit = {
   templates: WindowTemplate[];
   /** The template for a genre nothing else stands for */
   fallback?: string;
+  /** Layers were brought up to a full shadow, the default since windows were lit as a diorama */
+  fullShadow?: boolean;
 };
 
 /** Colour adjustments. Values are slider units: −100…100, hue in degrees, fade 0…100. 0 is untouched. */

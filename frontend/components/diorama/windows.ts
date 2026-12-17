@@ -56,7 +56,7 @@ export const ENTER_DEFAULT: WindowEnter = { duration: 1.2, ease: { id: 'in-out-c
 
 export const PAGE_PAPER = '#cdbf9f';
 
-export const newKit = (): WindowKit => ({ paper: PAGE_PAPER, slots: DEFAULT_SLOTS.map((s) => ({ ...s })), templates: [] });
+export const newKit = (): WindowKit => ({ paper: PAGE_PAPER, slots: DEFAULT_SLOTS.map((s) => ({ ...s })), templates: [], fullShadow: true });
 export const kitOf = (p: Pick<Project, 'windows'>): WindowKit => p.windows ?? newKit();
 
 /** The camera's focal length: one focal length back, the page is 1:1 with the frame */
@@ -64,7 +64,7 @@ export const FOCAL = 1000;
 
 /** A paper piece of scenery */
 export function sceneryLayer(name: string, shape: ShapeId, w: number, h: number, color: string, at: { x: number; y: number; z: number }): WindowLayer {
-  return newLayer({ name, source: { kind: 'paper', w, h, color, shape, edge: 'deckle' }, ...at, shadow: 0.5, softness: 0.2 });
+  return newLayer({ name, source: { kind: 'paper', w, h, color, shape, edge: 'deckle' }, ...at, shadow: 1, softness: 0.2 });
 }
 
 /** Starter colours: sky, far hills, near hills, cloud */
@@ -450,9 +450,10 @@ function lightLayer(ctx: CanvasRenderingContext2D, img: CanvasImageSource, o: Li
   const on = Math.min(1, o.shadow * 2);
   if (o.shadow > 0) {
     // Frame px: further off the layer behind throws it further
-    const off = Math.min(20, 6 + Math.max(0, o.gap) * 0.03) * k * (0.6 + o.shadow * 0.7);
-    tint(`rgba(10, 6, 16, ${0.5 * on})`, off * 0.4, off * 0.7, off * 1.6);
-    tint(`rgba(6, 4, 12, ${Math.min(0.95, 0.6 + o.shadow * 0.5)})`, off * 0.6, off, Math.max(0.5, off * 0.06));
+    const off = Math.min(40, 14 + Math.max(0, o.gap) * 0.06) * k * (0.3 + o.shadow * 0.7);
+    // A wide, dark falloff under a long, near-black, nearly hard cast
+    tint(`rgba(6, 3, 12, ${0.65 * on})`, off * 0.45, off * 0.8, off * 1.2);
+    tint(`rgba(3, 2, 8, ${Math.min(0.97, 0.5 + o.shadow * 0.47)})`, off * 0.55, off, Math.max(0.6, off * 0.07));
     const rim = Math.min(2, 0.9 * k);
     tint(`rgba(255, 250, 238, ${0.5 * on})`, -rim * 0.7, -rim, 0);
   }
@@ -542,8 +543,8 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
       const gap = l.z - (j > 0 ? layers[j - 1].z : zBack - 160);
       // Light falls off toward the back of the box
       const dim = zFront > zBack ? (0.2 * (zFront - l.z)) / (zFront - zBack) : 0;
-      // Cut paper always throws some shadow; type only when asked. Scaled as the scene grows when stepping in
-      const shadow = l.source.kind === 'text' ? l.shadow : 0.35 + 0.65 * l.shadow;
+      // Scaled as the scene grows when stepping in
+      const shadow = l.shadow;
       const grow = k / depthScale(1, -l.z);
       lightLayer(ctx, img, { x, y, rot, s, w, h, k: grow, px, W, alpha: Math.min(1, pose.opacity), shadow, gap, dim });
       placements.push({ layer: l.id, slot: i, x, y, k, scale: pose.scale, rot, w, h, piece, solid: l.source.kind === 'text' });
