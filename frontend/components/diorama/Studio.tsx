@@ -8,7 +8,7 @@ import { InsertBar, insertCover, insertShape, insertText, ShortcutsButton } from
 import { newProject, uid, type CameraPose, type Layer, type Project } from './model';
 import { disk, loadBooks, local } from './persist';
 import { atDistance, framePoint, placeCutout, slotDistance, stackAround } from './place';
-import { addUpload, boardFor, eyeOf, markHere, stage } from './Stage';
+import { addUpload, boardFor, eyeOf, markHere, pastedImages, stage } from './Stage';
 import { selectedKeyRefs, selectedLayerIds, useStudio, type LayerClip, type View } from './store';
 import { sam } from './cut/segment';
 import { setCompare } from './Adjust';
@@ -64,6 +64,7 @@ export default function Studio() {
 
   /* ------------------------------------------------------ autosave */
   useAutosave(setBooks);
+  useMoveEmbeddedImages();
 
   /* ------------------------------------------- pieces from the table */
   useEffect(() => {
@@ -478,6 +479,50 @@ function step(dir: 1 | -1) {
 
 /* ============================================================== autosave */
 
+/**
+ * An image that couldn't be uploaded when it was added is kept inside the
+ * book as a data URL, which can grow the book past 100MB. In dev, this moves
+ * any such image out to public/diorama/uploads and points the book (and its
+ * undo history, so undo can't bring the data back) at the file instead.
+ */
+function useMoveEmbeddedImages() {
+  useEffect(() => {
+    if (!disk.writable) return;
+    const moving = new Set<string>();
+    const failed = new Set<string>();
+    const move = async (src: string) => {
+      moving.add(src);
+      try {
+        const blob = await (await fetch(src)).blob();
+        const ext = blob.type.split('/')[1] ?? 'png';
+        const url = await disk.upload(new File([blob], `embedded.${ext}`, { type: blob.type }));
+        if (!url) throw new Error('upload refused');
+        const swap = (p: Project): Project =>
+          p.assets.some((a) => a.src === src) ? { ...p, assets: p.assets.map((a) => (a.src === src ? { ...a, src: url } : a)) } : p;
+        const st = useStudio.getState();
+        useStudio.setState({
+          project: { ...swap(st.project), updatedAt: Date.now() },
+          past: st.past.map((h) => ({ ...h, project: swap(h.project) })),
+          future: st.future.map((h) => ({ ...h, project: swap(h.project) })),
+        });
+      } catch {
+        failed.add(src);
+        toast.error('Couldn’t move an image out of the book', { description: 'It stays inside designs/diorama, which makes the file much bigger.' });
+      } finally {
+        moving.delete(src);
+      }
+    };
+    const check = (p: Project) => {
+      for (const a of p.assets) if (a.src.startsWith('data:') && !moving.has(a.src) && !failed.has(a.src)) move(a.src);
+    };
+    const unsub = useStudio.subscribe((st, prev) => {
+      if (st.hydrated && st.project.assets !== prev.project.assets) check(st.project);
+    });
+    if (useStudio.getState().hydrated) check(useStudio.getState().project);
+    return unsub;
+  }, []);
+}
+
 function useAutosave(setBooks: (fn: (b: Project[]) => Project[]) => void) {
   useEffect(() => {
     let idbTimer = 0, diskTimer = 0;
@@ -498,13 +543,15 @@ function useAutosave(setBooks: (fn: (b: Project[]) => Project[]) => void) {
         diskTimer = window.setTimeout(async () => {
           const cur = useStudio.getState().project;
           if (cur.updatedAt === lastDisk) return;
-          const ok = await disk.put(cur).catch(() => false);
-          if (ok) {
+          const ok = await disk.put(cur).catch((e) => String(e));
+          if (ok === true) {
             lastDisk = cur.updatedAt;
+            warnedConflict = false;
             window.dispatchEvent(new CustomEvent('diorama:saved', { detail: cur.updatedAt }));
           } else if (!warnedConflict) {
+            // Once per run of failures, so a broken save can't go unnoticed for hours
             warnedConflict = true;
-            toast.error('Couldn’t write to designs/diorama', { description: 'It’s still saved in this browser. A newer copy on disk may exist; reload to pick it up.' });
+            toast.error('Couldn’t write to designs/diorama', { description: `${ok}. It’s still saved in this browser.` });
           }
         }, 1500);
       }
@@ -812,22 +859,6 @@ function useShortcuts() {
 
 /* ================================================================= paste */
 
-const IMAGE_URL = /^(https?:\/\/\S+|data:image\/[a-z+]+;base64,\S+)$/i;
-
-/** A pasted URL as an image file: straight from the site if it allows it, else through the dev server. */
-async function fileFromUrl(url: string): Promise<File | null> {
-  const tryFetch = async (u: string) => {
-    const r = await fetch(u).catch(() => null);
-    if (!r?.ok) return null;
-    const blob = await r.blob();
-    return blob.type.startsWith('image/') ? blob : null;
-  };
-  const blob = (await tryFetch(url)) ?? (url.startsWith('http') ? await tryFetch(`/api/diorama/upload?url=${encodeURIComponent(url)}`) : null);
-  if (!blob) return null;
-  const name = url.startsWith('data:') ? 'Pasted image' : decodeURIComponent(new URL(url).pathname.split('/').pop() || 'Pasted image');
-  return new File([blob], name, { type: blob.type });
-}
-
 /** Copied layers travel through the system clipboard as text with this mark, so they paste into another tab's book too */
 const CLIP_MARK = 'diorama-layers:';
 type Clip = LayerClip & { eye: CameraPose };
@@ -898,31 +929,13 @@ function usePaste() {
         if (!pasteLayers(plain)) toast.error('Couldn’t paste those layers');
         return;
       }
-      let files = [...data.files].filter((f) => f.type.startsWith('image/'));
-      let link: string | null = null;
-      if (!files.length) {
-        // Copying an image on many sites gives HTML with an <img>, or just its address
-        const html = data.getData('text/html');
-        const src = html ? new DOMParser().parseFromString(html, 'text/html').querySelector('img')?.getAttribute('src') : null;
-        const text = data.getData('text/plain').trim();
-        link = src ?? (IMAGE_URL.test(text) ? text : null);
-        if (!link) return;
-      }
+      const images = pastedImages(data);
+      if (!images) return;
       e.preventDefault();
       const rect = stage.screenRect();
       const over = rect && pointer.x >= rect.left && pointer.x <= rect.right && pointer.y >= rect.top && pointer.y <= rect.bottom;
       const at = over && rect ? framePoint(pointer.x, pointer.y, rect, boardFor(st, { w: rect.width, h: rect.height })) : undefined;
-      if (link) {
-        const id = toast.loading('Fetching the image…');
-        const file = await fileFromUrl(link);
-        toast.dismiss(id);
-        if (!file) {
-          toast.error('Couldn’t paste that image', { description: disk.writable ? 'The link didn’t lead to a PNG, JPEG, WebP or GIF.' : 'That site won’t share it. Copy the image itself instead of its link.' });
-          return;
-        }
-        files = [file];
-      }
-      for (const f of files) await addUpload(f.name === 'image.png' ? new File([f], 'Pasted image', { type: f.type }) : f, at);
+      for (const f of await images) await addUpload(f, at);
     };
     window.addEventListener('pointermove', move, { passive: true });
     const copy = (e: ClipboardEvent) => copyLayers(e, false);

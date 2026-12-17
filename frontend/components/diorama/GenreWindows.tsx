@@ -1,14 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppWindow, Copy, Eye, EyeOff, Pause, Play, Plus, Redo2, RotateCcw, ScanEye, Scissors, Trash2, Undo2, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { AppWindow, Copy, Eye, EyeOff, Hand, Pause, Play, Plus, Redo2, RotateCcw, ScanEye, Scissors, Trash2, Undo2, X } from 'lucide-react';
 import { AdjustSliders, PRESETS } from './Adjust';
 import { EASES } from './anim';
 import { buildPiece, sourceSize, thumbOf, usePlates } from './assets';
 import { DialSlider, Folder } from './controls';
 import { sampleOf } from './data';
 import { INK_SWATCHES, newLayer, PAPER_SWATCHES, tidyAdjust, uid, type Adjust, type AdjustId, type Asset, type Idle, type InsideProp, type Layer, type Project, type ShapeId, type WindowKit, type WindowLayer, type WindowShape, type WindowTemplate } from './model';
+import { useLook } from './look';
 import { SHAPES, TEXT_DEFAULT } from './place';
+import { pastedImages, uploadAsset } from './Stage';
 import { useStudio } from './store';
 import {
   bookFor,
@@ -68,20 +71,34 @@ function setValue(l: WindowLayer, prop: InsideProp, v: number, inside: boolean):
 /**
  * Adds a layer to a template `depth` behind the page, sized to `width` frame
  * px as seen through the window, or (cover) to fill the whole screen once
- * inside. Type reads at its own size. Returns the new layer's id.
+ * inside. Type reads at its own size. `assets`, new plates the layer shows,
+ * join the book in the same edit, so one undo takes both away. Returns the
+ * new layer's id.
  */
-function addLayer(project: Project, template: WindowTemplate, slot: number, name: string, source: Layer['source'], depth: number, size: { width?: number; cover?: boolean }, extra: Partial<Layer> = {}): string {
-  const l = newLayer({ name, source, x: 0, y: 0, z: -depth, shadow: 0.5, ...extra }) as WindowLayer;
+function addLayer(project: Project, template: WindowTemplate, slot: number, name: string, source: Layer['source'], depth: number, size: { width?: number; cover?: boolean }, extra: Partial<Layer> = {}, assets: Asset[] = []): string {
+  const l = newLayer({ name, source, x: 0, y: 0, z: -depth, shadow: 1, ...extra }) as WindowLayer;
   const genre = template.genres[0] ?? template.name;
+  if (assets.length) project = { ...project, assets: [...project.assets, ...assets] };
   const box = sourceSize(l, bookFor(project, genre, '34'));
   if (source.kind === 'text') l.scale = round(1 / depthScale(1, depth), 3);
   else if (size.cover) {
     const kIn = depthScale(viewInto(kitOf(project), slot, template, 1, project.frame.w, project.frame.h).kp, depth);
     l.scale = round(Math.max(project.frame.w / (box.w * kIn), project.frame.h / (box.h * kIn)) * 1.04, 3);
   } else l.scale = round((size.width ?? 160) / (box.w * depthScale(1, depth)), 3);
-  editTemplate(template.id, (t) => ({ ...t, layers: [...t.layers, l] }));
+  st().edit((p) => {
+    const k = p.windows ?? newKit();
+    return {
+      ...p,
+      assets: assets.length ? [...p.assets, ...assets] : p.assets,
+      windows: { ...k, templates: k.templates.map((t) => (t.id === template.id ? { ...t, layers: [...t.layers, l] } : t)) },
+    };
+  });
   return l.id;
 }
+
+/** A plate added whole: far back, filling the screen once you're inside */
+const addPlate = (project: Project, template: WindowTemplate, slot: number, a: Asset, isNew = false) =>
+  addLayer(project, template, slot, a.name, { kind: 'asset', id: a.id }, 1000, { cover: true }, {}, isNew ? [a] : []);
 
 /** Opens the cutting table over the tool: on a plate, a piece to re-cut, or a layer to turn into its piece */
 const openCut = (assetId: string, cutoutId: string | null = null, layerId?: string) => st().set('cut', { assetId, cutoutId, layerId });
@@ -164,6 +181,13 @@ export default function GenreWindows() {
     tween.set(0);
   };
 
+  // Shadows used to start at 0 or ½; windows are lit as a diorama now, so bring every layer up to a full one, once
+  useEffect(() => {
+    const k = st().project.windows;
+    if (!k || k.fullShadow) return;
+    editKit((kit) => ({ ...kit, fullShadow: true, templates: kit.templates.map((t) => ({ ...t, layers: t.layers.map((l) => ({ ...l, shadow: 1 })) })) }));
+  }, []);
+
   // Colour used to have a separate inside look; now there's one. Fold any left in the book into it, once
   useEffect(() => {
     type Old = { insideLook?: Adjust; insideGrade?: Adjust };
@@ -209,7 +233,8 @@ export default function GenreWindows() {
   const toggle = () => tween.play(raw >= 0.999 ? 0 : 1, duration);
 
   /* ----------------------------------------------- pointer on stage */
-  const onDown = (pt: Pt, placements: Placement[], e: React.PointerEvent): ((pt: Pt) => void) | null => {
+  // A press on the page that barely moves; one that moves looks around instead
+  const onTap = (pt: Pt) => {
     if (tab === 'genres') {
       if (raw > 0) {
         tween.play(0, duration);
@@ -220,9 +245,10 @@ export default function GenreWindows() {
         setEnterSlot(i);
         tween.play(1, matched[i]!.enter.duration);
       }
-      return null;
     }
-    if (!template) return null;
+  };
+  const onDown = (pt: Pt, placements: Placement[], e: React.PointerEvent): ((pt: Pt) => void) | null => {
+    if (tab === 'genres' || !template) return null;
     const hit = hitTest(placements, pt.x, pt.y);
     if (!hit) {
       setLid(null);
@@ -261,6 +287,53 @@ export default function GenreWindows() {
     window.addEventListener('diorama:place-cutout', on);
     return () => window.removeEventListener('diorama:place-cutout', on);
   }, []);
+
+  /* ------------------------------------------ dropped or pasted images */
+  // They join the book's own plates (so they're in the Add menu to cut from) and go into the template whole, like a plate clicked there
+  const imagesRef = useRef<(files: File[]) => Promise<void>>(async () => {});
+  useEffect(() => {
+    imagesRef.current = async (files) => {
+      let last: string | null = null;
+      for (const f of files) {
+        let a: Asset;
+        try {
+          a = await uploadAsset(f);
+        } catch (err) {
+          toast.error(`Couldn't add ${f.name}`, { description: err instanceof Error ? err.message : undefined });
+          continue;
+        }
+        // Read fresh: an upload takes a moment, and the book may have moved on
+        const book = st().project;
+        const t = book.windows?.templates.find((x) => x.id === template?.id);
+        if (!t) {
+          st().edit((p) => ({ ...p, assets: [...p.assets, a] }));
+          toast.success(`Added ${a.name} to your plates`, { description: 'Make a template to put it in a window.' });
+          continue;
+        }
+        last = addPlate(book, t, slot, a, true);
+        toast.success(`Added ${a.name}`);
+      }
+      if (!last) return;
+      if (tab !== 'templates') setTab('templates');
+      // Stay on whichever view you pasted in: the window or inside
+      setLid(last);
+    };
+  });
+  useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const typing = t instanceof HTMLInputElement ? !['range', 'checkbox', 'color', 'button'].includes(t.type) : t?.tagName === 'TEXTAREA' || t?.tagName === 'SELECT' || !!t?.isContentEditable;
+      if (st().cut || typing || !e.clipboardData) return;
+      const images = pastedImages(e.clipboardData);
+      if (!images) return;
+      e.preventDefault();
+      images.then((files) => imagesRef.current(files));
+    };
+    window.addEventListener('paste', paste);
+    return () => window.removeEventListener('paste', paste);
+  }, []);
+  const [dropping, setDropping] = useState(false);
+  const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes('Files');
 
   /* -------------------------------------------------------- keys */
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -313,7 +386,29 @@ export default function GenreWindows() {
   }, []);
 
   return (
-    <div className={w.root} role="dialog" aria-label="Genre windows">
+    <div
+      className={w.root}
+      role="dialog"
+      aria-label="Genre windows"
+      // Anywhere in the tool takes a dropped image, rather than the browser opening it
+      onDragOver={(e) => {
+        if (!hasFiles(e) || st().cut) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        setDropping(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+      }}
+      onDrop={(e) => {
+        setDropping(false);
+        if (!hasFiles(e) || st().cut) return;
+        e.preventDefault();
+        const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith('image/'));
+        if (files.length) imagesRef.current(files);
+        else toast.error('Only images can go in a window', { description: 'Drop a PNG, JPEG, WebP or GIF.' });
+      }}
+    >
       <header className={w.bar}>
         <AppWindow size={15} />
         <span className={w.title}>Genre windows</span>
@@ -349,7 +444,7 @@ export default function GenreWindows() {
       </aside>
 
       <main className={w.center}>
-        <WindowStage scene={scene} onDown={onDown} />
+        <WindowStage scene={scene} onDown={onDown} onTap={onTap} dropping={dropping} hint={tab === 'genres'} />
         <div className={w.transport}>
           <button className={`${s.btn} ${w.playBtn}`} onClick={toggle} disabled={tab === 'genres' && !matched[enterSlot]} title="Step in / out (Space)">
             {tween.moving ? <Pause size={13} /> : <Play size={13} />}
@@ -425,13 +520,30 @@ export default function GenreWindows() {
 
 /* ================================================================= stage */
 
-function WindowStage({ scene, onDown }: { scene: Omit<Scene, 'px' | 'time' | 'onReady'>; onDown: (pt: Pt, placements: Placement[], e: React.PointerEvent) => ((pt: Pt) => void) | null }) {
+function WindowStage({
+  scene,
+  onDown,
+  onTap,
+  dropping,
+  hint,
+}: {
+  scene: Omit<Scene, 'px' | 'time' | 'onReady'>;
+  /** A press on a layer to drag it; null leaves the press to look around, or to tap */
+  onDown: (pt: Pt, placements: Placement[], e: React.PointerEvent) => ((pt: Pt) => void) | null;
+  onTap: (pt: Pt) => void;
+  dropping: boolean;
+  /** Show the viewer how to look around, where tilting the phone can't */
+  hint: boolean;
+}) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const placements = useRef<Placement[]>([]);
   const latest = useRef(scene);
   const [fit, setFit] = useState(0);
   const { W, H } = scene;
+  const look = useLook(W);
+  const [looking, setLooking] = useState(false);
+  const sample = look.sample;
 
   useEffect(() => {
     latest.current = scene;
@@ -462,12 +574,12 @@ function WindowStage({ scene, onDown }: { scene: Omit<Scene, 'px' | 'time' | 'on
         c.width = bw;
         c.height = bh;
       }
-      placements.current = renderWindows(ctx, { ...latest.current, px, time: now / 1000, onReady: () => {} });
+      placements.current = renderWindows(ctx, { ...latest.current, px, time: now / 1000, onReady: () => {}, look: sample(now) });
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [fit, W, H]);
+  }, [fit, W, H, sample]);
 
   const toFrame = (e: { clientX: number; clientY: number }): Pt => {
     const r = canvas.current!.getBoundingClientRect();
@@ -476,12 +588,28 @@ function WindowStage({ scene, onDown }: { scene: Omit<Scene, 'px' | 'time' | 'on
 
   const down = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
-    const move = onDown(toFrame(e), placements.current, e);
-    if (!move) return;
+    const at = toFrame(e);
+    const layerMove = onDown(at, placements.current, e);
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
+    // Off any layer, a drag looks around the scene and a press that stays put is a tap
+    let far = false;
+    const move =
+      layerMove ??
+      ((p: Pt) => {
+        const dx = p.x - at.x, dy = p.y - at.y;
+        if (!far && Math.hypot(dx, dy) * fit < 6) return;
+        if (!far) setLooking(true);
+        far = true;
+        look.drag({ x: dx, y: dy });
+      });
     const onMove = (ev: PointerEvent) => move(toFrame(ev));
-    const onUp = () => {
+    const onUp = (ev: PointerEvent) => {
+      if (!layerMove) {
+        look.release();
+        setLooking(false);
+        if (!far && ev.type === 'pointerup') onTap(at);
+      }
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', onUp);
       el.removeEventListener('pointercancel', onUp);
@@ -493,7 +621,15 @@ function WindowStage({ scene, onDown }: { scene: Omit<Scene, 'px' | 'time' | 'on
 
   return (
     <div className={w.stage} ref={wrap}>
-      <canvas ref={canvas} className={w.canvas} style={{ width: W * fit, height: H * fit }} onPointerDown={down} />
+      <div className={w.frame} style={{ width: W * fit, height: H * fit }}>
+        <canvas ref={canvas} className={w.canvas} data-drop={dropping} data-look={hint} data-looking={looking} style={{ width: W * fit, height: H * fit }} onPointerDown={down} />
+        {hint && look.mode === 'drag' && (
+          <div className={w.lookHint} data-gone={!look.hinting} aria-hidden={!look.hinting}>
+            <Hand size={13} className={w.lookHand} />
+            Drag to tilt
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -643,13 +779,13 @@ function AddMenu({ at, template, project, slot, onClose, onAdded }: { at: { x: n
       </div>
       <div className={w.menuGroup}>Type</div>
       <div className={w.chips}>
-        <button className={w.chip} onClick={() => add('Genre', { ...TEXT_DEFAULT, text: '{genre}', size: 34, italic: true, width: 0 }, 120, { width: 200 }, { shadow: 0 })}>
+        <button className={w.chip} onClick={() => add('Genre', { ...TEXT_DEFAULT, text: '{genre}', size: 34, italic: true, width: 0 }, 120, { width: 200 })}>
           Genre name
         </button>
-        <button className={w.chip} onClick={() => add('Share', { ...TEXT_DEFAULT, text: '{genrePct}% of your year', size: 22, width: 0 }, 120, { width: 160 }, { shadow: 0 })}>
+        <button className={w.chip} onClick={() => add('Share', { ...TEXT_DEFAULT, text: '{genrePct}% of your year', size: 22, width: 0 }, 120, { width: 160 })}>
           Share of the year
         </button>
-        <button className={w.chip} onClick={() => add('Text', { ...TEXT_DEFAULT, text: 'Words', width: 0 }, 120, { width: 120 }, { shadow: 0 })}>
+        <button className={w.chip} onClick={() => add('Text', { ...TEXT_DEFAULT, text: 'Words', width: 0 }, 120, { width: 120 })}>
           Text
         </button>
       </div>
@@ -670,11 +806,11 @@ function AddMenu({ at, template, project, slot, onClose, onAdded }: { at: { x: n
           </div>
         </>
       )}
-      <div className={w.menuGroup}>Plates · ✂ cuts a piece out, a click adds it whole to fill the screen once inside</div>
+      <div className={w.menuGroup}>Plates · ✂ cuts a piece out, a click adds it whole to fill the screen once inside. Drop or paste (⌘V) your own images to add them</div>
       <div className={w.thumbs}>
         {[...own, ...plates].map((a: Asset) => (
           <div key={a.id} className={w.tile}>
-            <button className={w.thumb} title={`${a.name}: click to add it whole · ✂ to cut a piece from it`} onClick={() => add(a.name, { kind: 'asset', id: a.id }, 1000, { cover: true }, { shadow: 0 })} onDoubleClick={() => cut(a.id)}>
+            <button className={w.thumb} title={`${a.name}: click to add it whole · ✂ to cut a piece from it`} onClick={() => (onAdded(addPlate(project, template, slot, a)), onClose())} onDoubleClick={() => cut(a.id)}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={thumbOf(a)} alt="" loading="lazy" />
             </button>
@@ -803,7 +939,7 @@ function LayerInspector({ template, layer, inside, onGone, onDuplicate, onCompar
       </div>
       <DialSlider label="X" value={v('x')} min={-600} max={600} step={1} reset={inside ? layer.x : 0} onChange={(x) => set('x', x)} />
       <DialSlider label="Y" value={v('y')} min={-600} max={600} step={1} reset={inside ? layer.y : 0} onChange={(x) => set('y', x)} />
-      <DialSlider label="Scale" value={v('scale')} min={0.05} max={6} step={0.01} unit="×" origin={0.05} reset={inside ? layer.scale : undefined} onChange={(x) => set('scale', x)} />
+      <DialSlider label="Scale" value={v('scale')} min={0.05} max={4} step={0.001} curve={3} unit="×" origin={0.05} reset={inside ? layer.scale : undefined} onChange={(x) => set('scale', x)} />
       <DialSlider label="Rotation" value={v('rotation')} min={-180} max={180} step={1} unit="°" reset={inside ? layer.rotation : 0} onChange={(x) => set('rotation', x)} />
       <DialSlider label="Opacity" value={v('opacity')} min={0} max={1} step={0.01} reset={inside ? layer.opacity : 1} onChange={(x) => set('opacity', x)} />
       {inside && layer.inside && (

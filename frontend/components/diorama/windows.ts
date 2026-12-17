@@ -56,7 +56,7 @@ export const ENTER_DEFAULT: WindowEnter = { duration: 1.2, ease: { id: 'in-out-c
 
 export const PAGE_PAPER = '#cdbf9f';
 
-export const newKit = (): WindowKit => ({ paper: PAGE_PAPER, slots: DEFAULT_SLOTS.map((s) => ({ ...s })), templates: [] });
+export const newKit = (): WindowKit => ({ paper: PAGE_PAPER, slots: DEFAULT_SLOTS.map((s) => ({ ...s })), templates: [], fullShadow: true });
 export const kitOf = (p: Pick<Project, 'windows'>): WindowKit => p.windows ?? newKit();
 
 /** The camera's focal length: one focal length back, the page is 1:1 with the frame */
@@ -64,7 +64,7 @@ export const FOCAL = 1000;
 
 /** A paper piece of scenery */
 export function sceneryLayer(name: string, shape: ShapeId, w: number, h: number, color: string, at: { x: number; y: number; z: number }): WindowLayer {
-  return newLayer({ name, source: { kind: 'paper', w, h, color, shape, edge: 'deckle' }, ...at, shadow: 0.5, softness: 0.2 });
+  return newLayer({ name, source: { kind: 'paper', w, h, color, shape, edge: 'deckle' }, ...at, shadow: 1, softness: 0.2 });
 }
 
 /** Starter colours: sky, far hills, near hills, cloud */
@@ -382,8 +382,20 @@ export type Scene = {
   page?: boolean;
   /** Leave every colour adjustment off, to compare */
   plain?: boolean;
+  /**
+   * Where the eye has swung to, in frame px: each scene turns about its
+   * middle depth, nearer layers shifting against it and further ones with
+   * it, as if the diorama were tilted in your hands
+   */
+  look?: { x: number; y: number };
   onReady: () => void;
 };
+
+/** How far the nearest and furthest layers swing, as shares of the eye's own swing (opposite ways) */
+const LOOK_FRONT = 1;
+const LOOK_BACK = 0.45;
+/** How much of the tilt shows through a window, before stepping in */
+const LOOK_WINDOW = 0.35;
 
 const pages = new Map<string, { page: HTMLCanvasElement; shadow: HTMLCanvasElement }>();
 
@@ -401,15 +413,73 @@ function pageCanvas(kit: WindowKit, holes: Hole[], W: number, H: number) {
     const sx = shadow.getContext('2d')!;
     // Drawn off the canvas, so only its shadow lands on it
     const off = page.width + 64;
-    sx.shadowColor = 'rgba(28, 18, 8, 0.55)';
-    sx.shadowBlur = 8 * R;
-    sx.shadowOffsetX = 3 * R + off;
-    sx.shadowOffsetY = 5 * R;
+    // A wide, soft falloff, then the page's own hard, dark edge over it
+    sx.shadowColor = 'rgba(10, 6, 14, 0.5)';
+    sx.shadowBlur = 18 * R;
+    sx.shadowOffsetX = 6 * R + off;
+    sx.shadowOffsetY = 10 * R;
+    sx.drawImage(page, -off, 0);
+    sx.shadowColor = 'rgba(8, 5, 12, 0.85)';
+    sx.shadowBlur = 2.5 * R;
+    sx.shadowOffsetX = 5 * R + off;
+    sx.shadowOffsetY = 8 * R;
     sx.drawImage(page, -off, 0);
     c = { page, shadow };
     pages.set(key, c);
   }
   return c;
+}
+
+type Lit = { x: number; y: number; rot: number; s: number; w: number; h: number; /** How much the scene has grown as the camera stepped in */ k: number; px: number; W: number; alpha: number; shadow: number; gap: number; dim: number };
+
+/**
+ * Draws a layer as cut paper standing in a lit box: light from the top left
+ * throws a hard, dark shadow down and right onto what's behind, as far as the
+ * layer stands off it, over a soft contact shadow; catches the layer's top
+ * left edges in a thin bright rim; and dims it the further back it stands.
+ *
+ * Each tint is the image drawn off the canvas so only its shadow lands
+ * (shadow offsets and blur ignore the transform, so they stay in screen
+ * space however the piece is turned).
+ */
+function lightLayer(ctx: CanvasRenderingContext2D, img: CanvasImageSource, o: Lit) {
+  const { x, y, rot, s, w, h, k, px } = o;
+  const far = o.W + Math.hypot(w, h) * s + 200;
+  const tint = (color: string, dx: number, dy: number, blur: number) => {
+    ctx.save();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = blur * px;
+    ctx.shadowOffsetX = (far + dx) * px;
+    ctx.shadowOffsetY = dy * px;
+    ctx.translate(x - far, y);
+    ctx.rotate(rot);
+    ctx.scale(s, s);
+    ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  };
+  ctx.save();
+  ctx.globalAlpha = o.alpha;
+  const on = Math.min(1, o.shadow * 2);
+  if (o.shadow > 0) {
+    // Frame px: further off the layer behind throws it further
+    const off = Math.min(40, 14 + Math.max(0, o.gap) * 0.06) * k * (0.3 + o.shadow * 0.7);
+    // A wide, dark falloff under a long, near-black, nearly hard cast
+    tint(`rgba(6, 3, 12, ${0.65 * on})`, off * 0.45, off * 0.8, off * 1.2);
+    tint(`rgba(3, 2, 8, ${Math.min(0.97, 0.5 + o.shadow * 0.47)})`, off * 0.55, off, Math.max(0.6, off * 0.07));
+    const rim = Math.min(2, 0.9 * k);
+    tint(`rgba(255, 250, 238, ${0.5 * on})`, -rim * 0.7, -rim, 0);
+  }
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.scale(s, s);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.restore();
+  if (o.dim > 0.005) {
+    ctx.save();
+    ctx.globalAlpha = o.alpha;
+    tint(`rgba(12, 8, 22, ${o.dim})`, 0, 0, 0);
+    ctx.restore();
+  }
 }
 
 /** Grows an outline about a point, so a scene's clip reaches under the torn rim */
@@ -436,6 +506,33 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
     holes.push(hole);
     const hx = slot.x * W, hy = slot.y * H;
     const u = scene.active === i ? scene.u : 0;
+    /*
+     * Where this window's scene vanishes to. One camera for the whole page
+     * would pull each scene toward the frame's middle by its depth: down in
+     * the top window, up in the bottom one, so a template would sit
+     * differently in each. Instead every window sees its scene as the top
+     * one does: its vanishing point sits the same distance from the hole.
+     *
+     * Entering, that distance is eased to the true camera's in screen px,
+     * in step with the hole's own straight slide, so each layer travels one
+     * way into place. (Easing it in page units let the zoom blow it up
+     * mid-way, and every layer dipped before rising to fill the frame.)
+     * A layer `d` behind the page sits off the hole by its own offset times
+     * k, plus that distance times (1 − k / kp), which is how far perspective
+     * pulls it toward the vanishing point; at u = 1 this is the real camera.
+     */
+    const ref = kit.slots[0] ?? slot;
+    const [hsx, hsy] = toFrame(hx, hy, view.kp);
+    let ex = W / 2 - ref.x * W, ey = H / 2 - ref.y * H;
+    if (u > 0 && sv.template) {
+      const end = viewInto(kit, i, sv.template, 1, W, H);
+      ex = lerp(ex, (end.cx - hx) * end.kp, u);
+      ey = lerp(ey, (end.cy - hy) * end.kp, u);
+    }
+    const toLayer = (x: number, y: number, k: number): Pt => {
+      const pull = 1 - k / view.kp;
+      return [hsx + ex * pull + (x - hx) * k, hsy + ey * pull + (y - hy) * k];
+    };
 
     ctx.save();
     const clip = grow(holeOutline(hole, W, H), hx, hy, 1 + 10 / Math.min(slot.w * W, slot.h * H));
@@ -465,7 +562,24 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
     }
     // Far to near
     const layers = t.layers.filter((l) => !l.hidden).sort((a, b) => a.z - b.z);
-    for (const l of layers) {
+    const zBack = layers.length ? layers[0].z : 0, zFront = layers.length ? layers[layers.length - 1].z : 0;
+    /*
+     * Looking around turns the scene about a pivot between its nearest and
+     * furthest layers: that depth holds still, nearer layers swing one way
+     * and further ones the other. The page is the frame and stays put.
+     *
+     * The swing is measured across the scene's own depth, so a scene whose
+     * layers stand close together tilts as much as a deep one, the front
+     * always moving LOOK_FRONT of the eye's swing and the back LOOK_BACK the
+     * other way (the pivot sits toward the back, so a full-bleed backdrop
+     * barely shifts). Through a window it's a hint; inside, the full effect.
+     */
+    const strength = lerp(LOOK_WINDOW, 1, u);
+    const lx = (scene.look?.x ?? 0) * strength, ly = (scene.look?.y ?? 0) * strength;
+    const pullOf = (z: number) => 1 - depthScale(view.kp, -z) / view.kp;
+    const pFront = pullOf(zFront), span = pullOf(zBack) - pFront;
+    const swingOf = (z: number) => (span > 1e-6 ? -LOOK_FRONT + ((pullOf(z) - pFront) / span) * (LOOK_FRONT + LOOK_BACK) : 0);
+    for (const [j, l] of layers.entries()) {
       const piece = pieceNow(l, sv.book, scene.onReady);
       if (!piece) continue;
       const pose = poseAt(
@@ -475,26 +589,38 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
       );
       if (pose.opacity <= 0.001) continue;
       const k = depthScale(view.kp, -l.z);
-      const [x, y] = toFrame(hx + pose.x, hy - pose.y, k);
+      const [x0, y0] = toLayer(hx + pose.x, hy - pose.y, k);
+      const swing = swingOf(l.z);
+      const x = x0 + lx * swing, y = y0 + ly * swing;
       const rot = (-pose.rotation * Math.PI) / 180;
       const s = k * pose.scale;
       const { w, h } = piece.size;
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, pose.opacity);
-      if (l.shadow > 0) {
-        // Cut paper standing a little off what's behind: a short, fairly hard shadow
-        ctx.shadowColor = `rgba(24, 16, 8, ${0.6 * l.shadow})`;
-        ctx.shadowBlur = Math.min(24, 3 * k * px);
-        ctx.shadowOffsetX = 2 * k * px;
-        ctx.shadowOffsetY = 3 * k * px;
-      }
-      ctx.translate(x, y);
-      ctx.rotate(rot);
-      ctx.scale(s, s);
-      ctx.drawImage(scene.plain ? piece.canvas : inLook(piece, l.id, l.adjust, grade), -w / 2, -h / 2, w, h);
-      ctx.restore();
+      const img = scene.plain ? piece.canvas : inLook(piece, l.id, l.adjust, grade);
+      // How far this layer stands off the one behind it (or the backdrop)
+      const gap = l.z - (j > 0 ? layers[j - 1].z : zBack - 160);
+      // Light falls off toward the back of the box
+      const dim = zFront > zBack ? (0.2 * (zFront - l.z)) / (zFront - zBack) : 0;
+      // Scaled as the scene grows when stepping in
+      const shadow = l.shadow;
+      const grow = k / depthScale(1, -l.z);
+      lightLayer(ctx, img, { x, y, rot, s, w, h, k: grow, px, W, alpha: Math.min(1, pose.opacity), shadow, gap, dim });
       placements.push({ layer: l.id, slot: i, x, y, k, scale: pose.scale, rot, w, h, piece, solid: l.source.kind === 'text' });
     }
+    // Light comes in through the hole from the top left and fades toward the far corner
+    // Over what of the hole is on the frame, so it still reads once stepped inside
+    const [hcx, hcy] = toFrame(hx, hy, view.kp);
+    const hl = Math.max(0, hcx - (slot.w * W * view.kp) / 2), hr = Math.min(W, hcx + (slot.w * W * view.kp) / 2);
+    const ht = Math.max(0, hcy - (slot.h * H * view.kp) / 2), hb = Math.min(H, hcy + (slot.h * H * view.kp) / 2);
+    const cx = (hl + hr) / 2, cy = (ht + hb) / 2, hw = hr - hl, hh = hb - ht;
+    const r = Math.hypot(hw, hh);
+    const fall = ctx.createRadialGradient(cx - hw * 0.3, cy - hh * 0.5, 0, cx - hw * 0.3, cy - hh * 0.5, r);
+    fall.addColorStop(0, '#ffffff');
+    fall.addColorStop(0.45, 'rgb(236, 232, 236)');
+    fall.addColorStop(1, 'rgb(128, 120, 134)');
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = fall;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    ctx.globalCompositeOperation = 'source-over';
     ctx.restore();
   });
 

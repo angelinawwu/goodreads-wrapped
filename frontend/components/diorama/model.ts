@@ -141,6 +141,19 @@ export type TextSource = {
 /** One of the reader's books, filled in by the story. The studio draws a sample cover from the sample reader. */
 export type CoverSource = { kind: 'cover'; slot: string };
 
+/**
+ * The genre windows page: a w × h sheet with the project's window kit torn
+ * through it, one window per top genre, drawn live from the reader's data.
+ * Like a page sheet, it fills the frame of the screen it's on.
+ */
+export type WindowsSource = {
+  kind: 'windows';
+  w: number;
+  h: number;
+  /** The page's paper, to match the blank page its screen turns to. Unset is the window kit's. */
+  paper?: string;
+};
+
 /** Only drawn while the reader's value passes, e.g. the fourth star when avgRating ≥ 3.5 */
 export type ShowWhen = { token: string; op: '>=' | '<'; value: number };
 
@@ -151,8 +164,8 @@ export type Pivot = 'center' | 'bottom' | 'top' | 'left' | 'right';
 export type Layer = {
   id: string;
   name: string;
-  /** What it shows: a cut piece, a whole plate, a sheet of paper (any shape, with holes), set type, or one of the reader's books */
-  source: { kind: 'cutout'; id: string } | { kind: 'asset'; id: string } | PaperSource | TextSource | CoverSource;
+  /** What it shows: a cut piece, a whole plate, a sheet of paper (any shape, with holes), set type, one of the reader's books, or the genre windows */
+  source: { kind: 'cutout'; id: string } | { kind: 'asset'; id: string } | PaperSource | TextSource | CoverSource | WindowsSource;
   /** The screen it was made on, for grouping in the layers list. Every layer lives in the one shared world. */
   screen: string | null;
   x: number;
@@ -254,8 +267,11 @@ export type Travel = {
    * page: the screen before is a printed page that curls up from its bottom
    * right corner and turns over, showing this screen underneath. The camera
    * cuts straight to this screen's framing.
+   * window: the camera holds the framing of the screen before, whose genre
+   * windows page steps through its top genre's window until that scene
+   * fills the frame.
    */
-  mode: 'zoom' | 'glide' | 'turn' | 'page';
+  mode: 'zoom' | 'glide' | 'turn' | 'page' | 'window';
   /** Extra roll added along the way, degrees */
   twist: number;
   /** What swings, when mode is turn */
@@ -370,6 +386,8 @@ export type WindowKit = {
   templates: WindowTemplate[];
   /** The template for a genre nothing else stands for */
   fallback?: string;
+  /** Layers were brought up to a full shadow, the default since windows were lit as a diorama */
+  fullShadow?: boolean;
 };
 
 /** Colour adjustments. Values are slider units: −100…100, hue in degrees, fade 0…100. 0 is untouched. */

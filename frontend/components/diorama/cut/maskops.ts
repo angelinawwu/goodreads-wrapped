@@ -190,6 +190,32 @@ export function paperColor(px: Pixels): [number, number, number] {
 
 export type Mode = 'add' | 'subtract' | 'intersect' | 'replace';
 
+/** The smallest rectangle holding every pixel where two masks differ, or null when they're the same. */
+export function diffRect(a: Uint8Array, b: Uint8Array, w: number) {
+  const h = a.length / w;
+  let x0 = w, y0 = -1, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    let first = -1, last = -1;
+    for (let x = 0; x < w; x++)
+      if (a[row + x] !== b[row + x]) {
+        first = x;
+        break;
+      }
+    if (first < 0) continue;
+    for (let x = w - 1; x >= first; x--)
+      if (a[row + x] !== b[row + x]) {
+        last = x;
+        break;
+      }
+    if (y0 < 0) y0 = y;
+    y1 = y;
+    if (first < x0) x0 = first;
+    if (last > x1) x1 = last;
+  }
+  return y0 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
 export function combine(base: Uint8Array, op: Uint8Array, mode: Mode): Uint8Array {
   const out = new Uint8Array(base.length);
   for (let i = 0; i < base.length; i++) {

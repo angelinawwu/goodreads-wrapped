@@ -1,6 +1,14 @@
 @import "tailwindcss";
 
 /*
+ * Tailwind reads the whole project for class names. Leave out the saved
+ * designs and uploaded images: a Diorama book can run to 100MB+ and is
+ * rewritten on every edit, which made each save a minutes-long rescan.
+ */
+@source not "../designs";
+@source not "../public";
+
+/*
  * Goodreads Wrapped 2026: a risograph zine.
  * Flat ink on paper, overprinted with multiply. No shadows, no gradients.
  */

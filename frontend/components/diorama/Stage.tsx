@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { Compass, CornerDownRight, Pause, Play, Plus } from 'lucide-react';
 import { cameraAt, locate, pageAt, poseAt } from './anim';
 import { findAsset, readImageFile } from './assets';
-import { uid, type CameraPose, type Hole, type Layer, type PaperSource, type Project } from './model';
+import { uid, type Asset, type CameraPose, type Hole, type Layer, type PaperSource, type Project } from './model';
 import { holeBox, holeOutline } from './make';
 import { atDistance, framePoint, placeAsset, placeCutout } from './place';
 import { disk } from './persist';
@@ -260,12 +260,58 @@ export default function Stage() {
   );
 }
 
+/** An image file as one of the book's own plates (saved to designs/diorama when it can be), not yet added to the book. */
+export async function uploadAsset(file: File): Promise<Asset> {
+  const { dataUrl, w, h } = await readImageFile(file);
+  const src = (await disk.upload(file)) ?? dataUrl;
+  return { id: uid('u_'), kind: 'upload', name: file.name.replace(/\.[^.]+$/, ''), src, w, h };
+}
+
+const IMAGE_URL = /^(https?:\/\/\S+|data:image\/[a-z+]+;base64,\S+)$/i;
+
+/** A pasted URL as an image file: straight from the site if it allows it, else through the dev server. */
+async function fileFromUrl(url: string): Promise<File | null> {
+  const tryFetch = async (u: string) => {
+    const r = await fetch(u).catch(() => null);
+    if (!r?.ok) return null;
+    const blob = await r.blob();
+    return blob.type.startsWith('image/') ? blob : null;
+  };
+  const blob = (await tryFetch(url)) ?? (url.startsWith('http') ? await tryFetch(`/api/diorama/upload?url=${encodeURIComponent(url)}`) : null);
+  if (!blob) return null;
+  const name = url.startsWith('data:') ? 'Pasted image' : decodeURIComponent(new URL(url).pathname.split('/').pop() || 'Pasted image');
+  return new File([blob], name, { type: blob.type });
+}
+
+/**
+ * The images on a paste: copied images, screenshots and image files, or a
+ * copied image link (many sites copy an <img> as HTML, or just its address),
+ * fetched. Null when there's no image on it at all, so the paste is left
+ * alone (otherwise call preventDefault before awaiting); an empty list
+ * when there was a link that couldn't be fetched.
+ */
+export function pastedImages(data: DataTransfer): Promise<File[]> | null {
+  const files = [...data.files].filter((f) => f.type.startsWith('image/'));
+  if (files.length) return Promise.resolve(files.map((f) => (f.name === 'image.png' ? new File([f], 'Pasted image', { type: f.type }) : f)));
+  const html = data.getData('text/html');
+  const src = html ? new DOMParser().parseFromString(html, 'text/html').querySelector('img')?.getAttribute('src') : null;
+  const text = data.getData('text/plain').trim();
+  const link = src ?? (IMAGE_URL.test(text) ? text : null);
+  if (!link) return null;
+  return (async () => {
+    const id = toast.loading('Fetching the image…');
+    const file = await fileFromUrl(link);
+    toast.dismiss(id);
+    if (file) return [file];
+    toast.error('Couldn’t paste that image', { description: disk.writable ? 'The link didn’t lead to a PNG, JPEG, WebP or GIF.' : 'That site won’t share it. Copy the image itself instead of its link.' });
+    return [];
+  })();
+}
+
 export async function addUpload(file: File, at?: { x: number; y: number }) {
   const st = useStudio.getState();
   try {
-    const { dataUrl, w, h } = await readImageFile(file);
-    const src = (await disk.upload(file)) ?? dataUrl;
-    const asset = { id: uid('u_'), kind: 'upload' as const, name: file.name.replace(/\.[^.]+$/, ''), src, w, h };
+    const asset = await uploadAsset(file);
     st.edit((p) => ({ ...p, assets: [...p.assets, asset] }));
     const eye = eyeOf();
     st.addLayer(placeAsset(useStudio.getState().project, asset, eye, st.restingScreen()?.id ?? null, at));

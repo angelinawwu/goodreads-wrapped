@@ -65,6 +65,70 @@
   border-radius: 3px;
   box-shadow: 0 0 0 1px var(--ui-line-strong), 0 18px 40px rgba(0, 0, 0, 0.45);
   touch-action: none;
+  transition: box-shadow 200ms ease;
+}
+.canvas[data-drop='true'] {
+  box-shadow: 0 0 0 2px var(--ui-accent, #6aa0ff), 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+
+/* Looking around the scenes */
+.frame {
+  position: relative;
+}
+.canvas[data-look='true'] {
+  cursor: grab;
+}
+.canvas[data-looking='true'] {
+  cursor: grabbing;
+}
+.lookHint {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px 6px 9px;
+  border-radius: 999px;
+  background: rgba(20, 16, 14, 0.72);
+  color: #f4ecdc;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+  transform: translateX(-50%);
+  transition:
+    opacity 200ms cubic-bezier(0.215, 0.61, 0.355, 1),
+    transform 200ms cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+.lookHint[data-gone='true'] {
+  opacity: 0;
+  transform: translateX(-50%) translateY(4px);
+}
+/* The hand sways with the scene's own hint sway (2.6s of every 6s) */
+.lookHand {
+  animation: lookHand 6s cubic-bezier(0.455, 0.03, 0.515, 0.955) infinite;
+}
+@keyframes lookHand {
+  0%,
+  43.3%,
+  100% {
+    transform: translateX(0);
+  }
+  10.8% {
+    transform: translateX(4px);
+  }
+  32.5% {
+    transform: translateX(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lookHand {
+    animation: none;
+  }
+  .lookHint[data-gone='true'] {
+    transform: translateX(-50%);
+  }
 }
 
 .transport {

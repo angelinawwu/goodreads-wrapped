@@ -77,6 +77,8 @@ export default function CutTable() {
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
   const pieceRef = useRef<HTMLCanvasElement | null>(null);
   const previewRef = useRef<HTMLCanvasElement | null>(null);
+  /** A small hover preview is painted here first, then stretched over the plate */
+  const previewTintRef = useRef<HTMLCanvasElement | null>(null);
   const historyRef = useRef<{ past: Uint8Array[]; future: Uint8Array[] }>({ past: [], future: [] });
   const xfRef = useRef<ViewXf>({ scale: 1, x: 0, y: 0 });
   const dirtyRef = useRef(false);
@@ -118,7 +120,17 @@ export default function CutTable() {
       const ctx = c.getContext('2d', { willReadFrequently: true })!;
       ctx.drawImage(img, 0, 0);
       const rgba = ctx.getImageData(0, 0, c.width, c.height).data;
-      pxRef.current = { rgba, w: c.width, h: c.height, lab: M.toLab(rgba, c.width, c.height) };
+      // Lab is only for the wand and the edge-aware eraser, and on a big plate it's
+      // hundreds of MB and a second or two: work it out the first time one asks
+      let lab: Float32Array | null = null;
+      pxRef.current = {
+        rgba,
+        w: c.width,
+        h: c.height,
+        get lab() {
+          return (lab ??= M.toLab(rgba, c.width, c.height));
+        },
+      };
       const existing = target.cutoutId ? project.cutouts.find((x) => x.id === target.cutoutId) : null;
       maskRef.current = existing ? await decodeMask(existing, c.width, c.height) : M.emptyMask(c.width, c.height);
       setName(existing?.name ?? `${a.name} · piece ${project.cutouts.filter((x) => x.assetId === a.id).length + 1}`);
@@ -185,16 +197,24 @@ export default function CutTable() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const setPreview = (alpha: Uint8Array | null, color = [255, 196, 120], strength = 0.42) => {
+  /** Tints the plate with an alpha map. It may be smaller than the plate (a hover preview): it's stretched over it. */
+  const setPreview = (alpha: Uint8Array | null, color = [255, 196, 120], strength = 0.42, w = maskRef.current?.w ?? 0, h = maskRef.current?.h ?? 0) => {
     const pv = previewRef.current, mask = maskRef.current;
     if (!pv || !mask) return;
     const ctx = pv.getContext('2d')!;
+    ctx.clearRect(0, 0, pv.width, pv.height);
     if (!alpha) {
-      ctx.clearRect(0, 0, pv.width, pv.height);
       draw();
       return;
     }
-    const img = ctx.createImageData(mask.w, mask.h);
+    const small = w !== pv.width || h !== pv.height;
+    const tint = small ? (previewTintRef.current ??= document.createElement('canvas')) : pv;
+    if (small && (tint.width !== w || tint.height !== h)) {
+      tint.width = w;
+      tint.height = h;
+    }
+    const tctx = tint.getContext('2d')!;
+    const img = tctx.createImageData(w, h);
     for (let i = 0; i < alpha.length; i++) {
       const j = i * 4;
       img.data[j] = color[0];
@@ -202,7 +222,11 @@ export default function CutTable() {
       img.data[j + 2] = color[2];
       img.data[j + 3] = Math.round(alpha[i] * strength);
     }
-    ctx.putImageData(img, 0, 0);
+    tctx.putImageData(img, 0, 0);
+    if (small) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(tint, 0, 0, pv.width, pv.height);
+    }
     draw();
   };
 
@@ -401,7 +425,7 @@ export default function CutTable() {
     const m = maskRef.current;
     if (!m) return;
     const h = historyRef.current;
-    h.past.push(Uint8Array.from(m.data));
+    h.past.push(m.data.slice());
     if (h.past.length > 40) h.past.shift();
     h.future = [];
     rerender();
@@ -452,8 +476,15 @@ export default function CutTable() {
     if (!sess || !m || !key) return;
     const res = await sam.decode(key, sess.points, sess.labels, sess.box);
     if (!res || sessionRef.current !== sess) return;
+    const prev = m.data;
     m.data = M.combine(sess.base, res.alpha, sess.mode);
-    refreshMask();
+    refreshChanged(prev, m.data);
+  };
+
+  /** Redraws only the part of the mask that changed: on a big plate a full redraw is ~100 MB of pixels. */
+  const refreshChanged = (prev: Uint8Array, next: Uint8Array) => {
+    const r = M.diffRect(prev, next, maskRef.current!.w);
+    if (r) refreshMask(r);
   };
 
   const hover = async (ix: number, iy: number) => {
@@ -466,7 +497,7 @@ export default function CutTable() {
     const res = await sam.hover(key, ix, iy);
     // Stale by the time it came back: the pointer left, a drag began, or the tool changed
     if (!res || toolRef.current !== 'smart' || downRef.current || !pointerRef.current.inside || busyRef.current) return;
-    setPreview(res.alpha, altRef.current ? [240, 122, 106] : [255, 196, 120], 0.38);
+    setPreview(res.alpha, altRef.current ? [240, 122, 106] : [255, 196, 120], 0.38, res.w, res.h);
   };
 
   /** Takes every object inside a dragged box or freeform region. */
@@ -477,7 +508,7 @@ export default function CutTable() {
     busyRef.current = true;
     setBusy('Finding the objects in your drag…');
     setPreview(null);
-    const base = Uint8Array.from(m.data);
+    const base = m.data.slice();
     const res = await sam.region(key, polygon);
     busyRef.current = false;
     setBusy(null);
@@ -486,8 +517,9 @@ export default function CutTable() {
       return;
     }
     snapshot();
+    const prev = m.data;
     m.data = M.combine(base, res.alpha, md);
-    refreshMask();
+    refreshChanged(prev, m.data);
     if (res.found === 0) toast('No separate objects found', { description: 'Took the closest thing to your drag instead. Click objects one at a time for more control.' });
     else toast(`${res.found} ${res.found === 1 ? 'object' : 'objects'} ${md === 'subtract' ? 'cut away' : 'selected'}`);
   };
@@ -645,7 +677,7 @@ export default function CutTable() {
       if (r) refreshMask(r);
     } else if (tool === 'wand') {
       const md = effectiveMode(e);
-      wandRef.current = { x: ix, y: iy, cx: e.clientX, base: Uint8Array.from(m.data), mode: md, tol: wandOpts.tol };
+      wandRef.current = { x: ix, y: iy, cx: e.clientX, base: m.data.slice(), mode: md, tol: wandOpts.tol };
       snapshot();
       m.data = M.combine(wandRef.current.base, M.wand(px, ix, iy, wandOpts.tol, wandOpts.contiguous), md);
       refreshMask();
@@ -787,7 +819,7 @@ export default function CutTable() {
       } else {
         setPreview(null);
         snapshot();
-        sessionRef.current = { base: Uint8Array.from(m.data), points: [[ix, iy]], labels: [1], box: null, mode: md };
+        sessionRef.current = { base: m.data.slice(), points: [[ix, iy]], labels: [1], box: null, mode: md };
         await runSession();
       }
       draw();

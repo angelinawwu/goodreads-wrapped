@@ -129,7 +129,7 @@ function segmentPose(screens: Screen[], seg: Segment, u: number, focal: number):
     // The camera is already waiting on the page underneath; the curl hides the cut
     return { ...b };
   }
-  if (travel.mode === 'turn') {
+  if (travel.mode === 'turn' || travel.mode === 'window') {
     // The scenery moves, not the camera: a straight ease, so equal framings stay perfectly still
     pos = { x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), z: lerp(a.z, b.z, e) };
   } else if (travel.mode === 'zoom' && d0 > 1 && Math.abs(d0 - d1) > 1) {
@@ -198,19 +198,37 @@ export function wipedAt(project: Pick<Project, 'screens' | 'layers'>, t: number)
 }
 
 /**
- * Whether a page sheet (a paper layer with `page`) is still waiting for its
+ * Whether a page sheet (a paper layer with `page`, or the genre windows) is still waiting for its
  * page turn at time t. It is drawn under the turning page, so it appears only
  * once the turn to its screen has started: before that it would hang in view
  * wherever the next screen's camera is. Strictly after, like wipedAt, so the
  * leaving page is drawn without it.
  */
 export function pageSheetHidden(project: Pick<Project, 'screens'>, layer: Layer, t: number) {
-  if (layer.source.kind !== 'paper' || !layer.source.page || !layer.screen) return false;
+  const sheet = layer.source.kind === 'windows' || (layer.source.kind === 'paper' && layer.source.page);
+  if (!sheet || !layer.screen) return false;
   const screens = project.screens;
   const i = screens.findIndex((x) => x.id === layer.screen);
   if (i <= 0) return false;
   const from = screens[i - 1];
   return t <= from.t + from.hold;
+}
+
+/**
+ * How far a genre windows page has stepped through its top genre's window
+ * at time t, eased, 0–1: across the travel to the screen after its own, when
+ * that travel is a window, and all the way in from then on.
+ */
+export function windowEnterAt(project: Pick<Project, 'screens'>, layer: Layer, t: number) {
+  if (layer.source.kind !== 'windows' || !layer.screen) return 0;
+  const screens = project.screens;
+  const i = screens.findIndex((x) => x.id === layer.screen);
+  const from = screens[i], to = screens[i + 1];
+  if (!from || to?.travel.mode !== 'window') return 0;
+  const start = from.t + from.hold;
+  if (t <= start) return 0;
+  if (t >= to.t) return 1;
+  return clamp(ease(to.travel.ease, (t - start) / Math.max(1e-4, to.t - start)), 0, 1);
 }
 
 /** Samples of the whole camera path, for drawing it. */

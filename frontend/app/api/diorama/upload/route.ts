@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   if (!(file instanceof File)) return Response.json({ error: 'No file' }, { status: 400 });
   const ext = TYPES[file.type];
   if (!ext) return Response.json({ error: 'Only PNG, JPEG, WebP or GIF' }, { status: 415 });
-  if (file.size > 40 * 1024 * 1024) return Response.json({ error: 'Too large' }, { status: 413 });
+  if (file.size > 200 * 1024 * 1024) return Response.json({ error: 'Too large' }, { status: 413 });
   const bytes = Buffer.from(await file.arrayBuffer());
   const name = `${createHash('sha1').update(bytes).digest('hex').slice(0, 16)}.${ext}`;
   await mkdir(DIR, { recursive: true });
