@@ -64,6 +64,7 @@ export default function Studio() {
 
   /* ------------------------------------------------------ autosave */
   useAutosave(setBooks);
+  useMoveEmbeddedImages();
 
   /* ------------------------------------------- pieces from the table */
   useEffect(() => {
@@ -478,6 +479,50 @@ function step(dir: 1 | -1) {
 
 /* ============================================================== autosave */
 
+/**
+ * An image that couldn't be uploaded when it was added is kept inside the
+ * book as a data URL, which can grow the book past 100MB. In dev, this moves
+ * any such image out to public/diorama/uploads and points the book (and its
+ * undo history, so undo can't bring the data back) at the file instead.
+ */
+function useMoveEmbeddedImages() {
+  useEffect(() => {
+    if (!disk.writable) return;
+    const moving = new Set<string>();
+    const failed = new Set<string>();
+    const move = async (src: string) => {
+      moving.add(src);
+      try {
+        const blob = await (await fetch(src)).blob();
+        const ext = blob.type.split('/')[1] ?? 'png';
+        const url = await disk.upload(new File([blob], `embedded.${ext}`, { type: blob.type }));
+        if (!url) throw new Error('upload refused');
+        const swap = (p: Project): Project =>
+          p.assets.some((a) => a.src === src) ? { ...p, assets: p.assets.map((a) => (a.src === src ? { ...a, src: url } : a)) } : p;
+        const st = useStudio.getState();
+        useStudio.setState({
+          project: { ...swap(st.project), updatedAt: Date.now() },
+          past: st.past.map((h) => ({ ...h, project: swap(h.project) })),
+          future: st.future.map((h) => ({ ...h, project: swap(h.project) })),
+        });
+      } catch {
+        failed.add(src);
+        toast.error('Couldn’t move an image out of the book', { description: 'It stays inside designs/diorama, which makes the file much bigger.' });
+      } finally {
+        moving.delete(src);
+      }
+    };
+    const check = (p: Project) => {
+      for (const a of p.assets) if (a.src.startsWith('data:') && !moving.has(a.src) && !failed.has(a.src)) move(a.src);
+    };
+    const unsub = useStudio.subscribe((st, prev) => {
+      if (st.hydrated && st.project.assets !== prev.project.assets) check(st.project);
+    });
+    if (useStudio.getState().hydrated) check(useStudio.getState().project);
+    return unsub;
+  }, []);
+}
+
 function useAutosave(setBooks: (fn: (b: Project[]) => Project[]) => void) {
   useEffect(() => {
     let idbTimer = 0, diskTimer = 0;
@@ -498,13 +543,15 @@ function useAutosave(setBooks: (fn: (b: Project[]) => Project[]) => void) {
         diskTimer = window.setTimeout(async () => {
           const cur = useStudio.getState().project;
           if (cur.updatedAt === lastDisk) return;
-          const ok = await disk.put(cur).catch(() => false);
-          if (ok) {
+          const ok = await disk.put(cur).catch((e) => String(e));
+          if (ok === true) {
             lastDisk = cur.updatedAt;
+            warnedConflict = false;
             window.dispatchEvent(new CustomEvent('diorama:saved', { detail: cur.updatedAt }));
           } else if (!warnedConflict) {
+            // Once per run of failures, so a broken save can't go unnoticed for hours
             warnedConflict = true;
-            toast.error('Couldn’t write to designs/diorama', { description: 'It’s still saved in this browser. A newer copy on disk may exist; reload to pick it up.' });
+            toast.error('Couldn’t write to designs/diorama', { description: `${ok}. It’s still saved in this browser.` });
           }
         }, 1500);
       }

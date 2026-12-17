@@ -58,10 +58,14 @@ export const disk = {
       return [];
     }
   },
-  async put(p: Project) {
-    if (!disk.writable) return false;
-    const r = await fetch('/api/diorama', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) });
-    return r.ok;
+  /** True once it's on disk, or why it isn't */
+  async put(p: Project): Promise<true | string> {
+    if (!disk.writable) return 'Saving to disk only works in dev';
+    const r = await fetch('/api/diorama', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) }).catch(() => null);
+    if (!r) return 'The dev server didn’t answer';
+    if (r.ok) return true;
+    const body = await r.json().catch(() => null);
+    return body?.error ?? `The server said ${r.status}`;
   },
   async remove(id: string) {
     if (!disk.writable) return;
