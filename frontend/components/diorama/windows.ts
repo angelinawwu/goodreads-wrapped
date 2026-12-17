@@ -401,15 +401,72 @@ function pageCanvas(kit: WindowKit, holes: Hole[], W: number, H: number) {
     const sx = shadow.getContext('2d')!;
     // Drawn off the canvas, so only its shadow lands on it
     const off = page.width + 64;
-    sx.shadowColor = 'rgba(28, 18, 8, 0.55)';
-    sx.shadowBlur = 8 * R;
-    sx.shadowOffsetX = 3 * R + off;
-    sx.shadowOffsetY = 5 * R;
+    // A wide, soft falloff, then the page's own hard, dark edge over it
+    sx.shadowColor = 'rgba(10, 6, 14, 0.5)';
+    sx.shadowBlur = 18 * R;
+    sx.shadowOffsetX = 6 * R + off;
+    sx.shadowOffsetY = 10 * R;
+    sx.drawImage(page, -off, 0);
+    sx.shadowColor = 'rgba(8, 5, 12, 0.85)';
+    sx.shadowBlur = 2.5 * R;
+    sx.shadowOffsetX = 5 * R + off;
+    sx.shadowOffsetY = 8 * R;
     sx.drawImage(page, -off, 0);
     c = { page, shadow };
     pages.set(key, c);
   }
   return c;
+}
+
+type Lit = { x: number; y: number; rot: number; s: number; w: number; h: number; /** How much the scene has grown as the camera stepped in */ k: number; px: number; W: number; alpha: number; shadow: number; gap: number; dim: number };
+
+/**
+ * Draws a layer as cut paper standing in a lit box: light from the top left
+ * throws a hard, dark shadow down and right onto what's behind, as far as the
+ * layer stands off it, over a soft contact shadow; catches the layer's top
+ * left edges in a thin bright rim; and dims it the further back it stands.
+ *
+ * Each tint is the image drawn off the canvas so only its shadow lands
+ * (shadow offsets and blur ignore the transform, so they stay in screen
+ * space however the piece is turned).
+ */
+function lightLayer(ctx: CanvasRenderingContext2D, img: CanvasImageSource, o: Lit) {
+  const { x, y, rot, s, w, h, k, px } = o;
+  const far = o.W + Math.hypot(w, h) * s + 200;
+  const tint = (color: string, dx: number, dy: number, blur: number) => {
+    ctx.save();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = blur * px;
+    ctx.shadowOffsetX = (far + dx) * px;
+    ctx.shadowOffsetY = dy * px;
+    ctx.translate(x - far, y);
+    ctx.rotate(rot);
+    ctx.scale(s, s);
+    ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  };
+  ctx.save();
+  ctx.globalAlpha = o.alpha;
+  const on = Math.min(1, o.shadow * 2);
+  if (o.shadow > 0) {
+    // Frame px: further off the layer behind throws it further
+    const off = Math.min(20, 6 + Math.max(0, o.gap) * 0.03) * k * (0.6 + o.shadow * 0.7);
+    tint(`rgba(10, 6, 16, ${0.5 * on})`, off * 0.4, off * 0.7, off * 1.6);
+    tint(`rgba(6, 4, 12, ${Math.min(0.95, 0.6 + o.shadow * 0.5)})`, off * 0.6, off, Math.max(0.5, off * 0.06));
+    const rim = Math.min(2, 0.9 * k);
+    tint(`rgba(255, 250, 238, ${0.5 * on})`, -rim * 0.7, -rim, 0);
+  }
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.scale(s, s);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.restore();
+  if (o.dim > 0.005) {
+    ctx.save();
+    ctx.globalAlpha = o.alpha;
+    tint(`rgba(12, 8, 22, ${o.dim})`, 0, 0, 0);
+    ctx.restore();
+  }
 }
 
 /** Grows an outline about a point, so a scene's clip reaches under the torn rim */
@@ -465,7 +522,8 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
     }
     // Far to near
     const layers = t.layers.filter((l) => !l.hidden).sort((a, b) => a.z - b.z);
-    for (const l of layers) {
+    const zBack = layers.length ? layers[0].z : 0, zFront = layers.length ? layers[layers.length - 1].z : 0;
+    for (const [j, l] of layers.entries()) {
       const piece = pieceNow(l, sv.book, scene.onReady);
       if (!piece) continue;
       const pose = poseAt(
@@ -479,22 +537,32 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
       const rot = (-pose.rotation * Math.PI) / 180;
       const s = k * pose.scale;
       const { w, h } = piece.size;
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, pose.opacity);
-      if (l.shadow > 0) {
-        // Cut paper standing a little off what's behind: a short, fairly hard shadow
-        ctx.shadowColor = `rgba(24, 16, 8, ${0.6 * l.shadow})`;
-        ctx.shadowBlur = Math.min(24, 3 * k * px);
-        ctx.shadowOffsetX = 2 * k * px;
-        ctx.shadowOffsetY = 3 * k * px;
-      }
-      ctx.translate(x, y);
-      ctx.rotate(rot);
-      ctx.scale(s, s);
-      ctx.drawImage(scene.plain ? piece.canvas : inLook(piece, l.id, l.adjust, grade), -w / 2, -h / 2, w, h);
-      ctx.restore();
+      const img = scene.plain ? piece.canvas : inLook(piece, l.id, l.adjust, grade);
+      // How far this layer stands off the one behind it (or the backdrop)
+      const gap = l.z - (j > 0 ? layers[j - 1].z : zBack - 160);
+      // Light falls off toward the back of the box
+      const dim = zFront > zBack ? (0.2 * (zFront - l.z)) / (zFront - zBack) : 0;
+      // Cut paper always throws some shadow; type only when asked. Scaled as the scene grows when stepping in
+      const shadow = l.source.kind === 'text' ? l.shadow : 0.35 + 0.65 * l.shadow;
+      const grow = k / depthScale(1, -l.z);
+      lightLayer(ctx, img, { x, y, rot, s, w, h, k: grow, px, W, alpha: Math.min(1, pose.opacity), shadow, gap, dim });
       placements.push({ layer: l.id, slot: i, x, y, k, scale: pose.scale, rot, w, h, piece, solid: l.source.kind === 'text' });
     }
+    // Light comes in through the hole from the top left and fades toward the far corner
+    // Over what of the hole is on the frame, so it still reads once stepped inside
+    const [hcx, hcy] = toFrame(hx, hy, view.kp);
+    const hl = Math.max(0, hcx - (slot.w * W * view.kp) / 2), hr = Math.min(W, hcx + (slot.w * W * view.kp) / 2);
+    const ht = Math.max(0, hcy - (slot.h * H * view.kp) / 2), hb = Math.min(H, hcy + (slot.h * H * view.kp) / 2);
+    const cx = (hl + hr) / 2, cy = (ht + hb) / 2, hw = hr - hl, hh = hb - ht;
+    const r = Math.hypot(hw, hh);
+    const fall = ctx.createRadialGradient(cx - hw * 0.3, cy - hh * 0.5, 0, cx - hw * 0.3, cy - hh * 0.5, r);
+    fall.addColorStop(0, '#ffffff');
+    fall.addColorStop(0.45, 'rgb(236, 232, 236)');
+    fall.addColorStop(1, 'rgb(128, 120, 134)');
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = fall;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    ctx.globalCompositeOperation = 'source-over';
     ctx.restore();
   });
 
