@@ -18,6 +18,8 @@ env.allowLocalModels = false;
 
 const MODEL = 'onnx-community/sam2.1-hiera-small-ONNX';
 const LOW = 256; // side of the decoder's low-res masks
+const ENCODE_SIDE = 1024; // the encoder's input side
+const PREVIEW_SIDE = 1024; // longest side of a hover preview: plenty for a tint, cheap to send and draw
 
 type Embeds = Record<string, Tensor>;
 type Sizes = { ow: number; oh: number; rw: number; rh: number; pad: number };
@@ -81,18 +83,27 @@ async function encode(key: string, bitmap: ImageBitmap) {
     return;
   }
   const t0 = performance.now();
-  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+  const ow = bitmap.width, oh = bitmap.height;
+  const canvas = new OffscreenCanvas(ow, oh);
   const ctx = canvas.getContext('2d')!;
   ctx.drawImage(bitmap, 0, 0);
-  const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
-  const image = new RawImage(data.data, bitmap.width, bitmap.height, 4).rgb();
+  const data = ctx.getImageData(0, 0, ow, oh).data;
+  // The model sees 1024² whatever the plate's size: shrink a big plate here, so the
+  // processor doesn't drag a 15-megapixel photo through its own resize
+  const f = Math.min(1, ENCODE_SIDE / Math.max(ow, oh));
+  const sw = Math.max(1, Math.round(ow * f)), sh = Math.max(1, Math.round(oh * f));
+  const small = new OffscreenCanvas(sw, sh);
+  const sctx = small.getContext('2d')!;
+  sctx.imageSmoothingQuality = 'high';
+  sctx.drawImage(bitmap, 0, 0, sw, sh);
+  bitmap.close();
+  const image = new RawImage(sctx.getImageData(0, 0, sw, sh).data, sw, sh, 4).rgb();
   const inputs = (await processor!(image)) as { pixel_values: Tensor; original_sizes: [number, number][]; reshaped_input_sizes: [number, number][] };
   const embeds = (await (model as unknown as { get_image_embeddings(x: unknown): Promise<Embeds> }).get_image_embeddings(inputs)) as Embeds;
-  const [oh, ow] = inputs.original_sizes[0];
   const [rh, rw] = inputs.reshaped_input_sizes[0];
   const pad = (inputs.pixel_values.dims as number[])[3] ?? 1024;
   const guide = new Float32Array(ow * oh);
-  for (let i = 0, j = 0; i < guide.length; i++, j += 4) guide[i] = (0.299 * data.data[j] + 0.587 * data.data[j + 1] + 0.114 * data.data[j + 2]) / 255;
+  for (let i = 0, j = 0; i < guide.length; i++, j += 4) guide[i] = (0.299 * data[j] + 0.587 * data[j + 1] + 0.114 * data[j + 2]) / 255;
   current = { key, embeds, sizes: { ow, oh, rw, rh, pad }, guide };
   post({ type: 'encoded', key, ms: Math.round(performance.now() - t0), device });
 }
@@ -150,23 +161,51 @@ function lowExtent(s: Sizes) {
   return { lw: Math.min(LOW, Math.ceil(s.rw * k)), lh: Math.min(LOW, Math.ceil(s.rh * k)) };
 }
 
-/** Bilinearly upsamples a low-res logit map to the plate. */
-function upsample(logits: Float32Array, off: number, s: Sizes): Float32Array {
-  const { ow, oh, rw, rh, pad } = s;
-  const out = new Float32Array(ow * oh);
-  const kx = (rw / ow) * (LOW / pad), ky = (rh / oh) * (LOW / pad);
-  for (let y = 0; y < oh; y++) {
-    const v = Math.max(0, Math.min(LOW - 1, (y + 0.5) * ky - 0.5));
+/** Low-res cells per plate pixel, across and down. */
+const cellsPerPx = (s: Sizes) => ({ kx: (s.rw / s.ow) * (LOW / s.pad), ky: (s.rh / s.oh) * (LOW / s.pad) });
+
+/**
+ * Bilinearly upsamples a low-res logit map onto a w×h window, starting at
+ * (x0, y0), of a grid in which one pixel spans kx×ky low-res cells.
+ */
+function upsample(logits: Float32Array, off: number, kx: number, ky: number, x0: number, y0: number, w: number, h: number): Float32Array {
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const v = Math.max(0, Math.min(LOW - 1, (y0 + y + 0.5) * ky - 0.5));
     const v0 = Math.floor(v), v1 = Math.min(LOW - 1, v0 + 1), fv = v - v0;
-    for (let x = 0; x < ow; x++) {
-      const u = Math.max(0, Math.min(LOW - 1, (x + 0.5) * kx - 0.5));
+    for (let x = 0; x < w; x++) {
+      const u = Math.max(0, Math.min(LOW - 1, (x0 + x + 0.5) * kx - 0.5));
       const u0 = Math.floor(u), u1 = Math.min(LOW - 1, u0 + 1), fu = u - u0;
       const a = logits[off + v0 * LOW + u0], b = logits[off + v0 * LOW + u1];
       const c = logits[off + v1 * LOW + u0], d = logits[off + v1 * LOW + u1];
-      out[y * ow + x] = (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
+      out[y * w + x] = (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
     }
   }
   return out;
+}
+
+/**
+ * The plate window the mask can reach: the low-res cells that are at all on
+ * (logit above -3, where the soft probability starts), grown a cell for the
+ * interpolation and `margin` plate px for the edge filter. Null when empty.
+ */
+function extentOf(logits: Float32Array, off: number, s: Sizes, margin: number, clip?: Uint8Array) {
+  const { lw, lh } = lowExtent(s);
+  let cx0 = LOW, cy0 = LOW, cx1 = -1, cy1 = -1;
+  for (let cy = 0; cy < lh; cy++)
+    for (let cx = 0; cx < lw; cx++) {
+      const c = cy * LOW + cx;
+      if (logits[off + c] <= -3 || (clip && !clip[c])) continue;
+      if (cx < cx0) cx0 = cx;
+      if (cx > cx1) cx1 = cx;
+      if (cy < cy0) cy0 = cy;
+      if (cy > cy1) cy1 = cy;
+    }
+  if (cx1 < 0) return null;
+  const { kx, ky } = cellsPerPx(s);
+  const x0 = Math.max(0, Math.floor((cx0 - 1) / kx) - margin), y0 = Math.max(0, Math.floor((cy0 - 1) / ky) - margin);
+  const x1 = Math.min(s.ow, Math.ceil((cx1 + 2) / kx) + margin), y1 = Math.min(s.oh, Math.ceil((cy1 + 2) / ky) + margin);
+  return x1 > x0 && y1 > y0 ? { x0, y0, w: x1 - x0, h: y1 - y0 } : null;
 }
 
 /** Mean over a (2r+1)² square, by running sums: O(n) whatever the radius. */
@@ -220,36 +259,58 @@ function guided(I: Float32Array, p: Float32Array, w: number, h: number, r: numbe
   return q;
 }
 
+/** Smoothstep to 0–255. */
+const step =(t: number) => (t <= 0 ? 0 : t >= 1 ? 255 : Math.round(t * t * (3 - 2 * t) * 255));
+
 /**
  * Low-res logits → alpha at the plate's resolution. With `refine`, the edge
  * is snapped to the plate's own lines and then tightened, so a cut follows
  * the drawing rather than SAM's rounded guess.
+ *
+ * Only the window round the object is worked: on a big plate the rest is
+ * millions of pixels that are certainly off.
  */
 function toAlpha(logits: Float32Array, off: number, s: Sizes, refine = false, clip?: Uint8Array): Uint8Array {
   const { ow, oh } = s;
-  const L = upsample(logits, off, s);
+  const alpha = new Uint8Array(ow * oh);
+  const r = Math.max(2, Math.round((ow / LOW) * 1.25));
+  const box = extentOf(logits, off, s, refine ? 3 * r + 2 : 2, clip);
+  if (!box) return alpha;
+  const { x0, y0, w, h } = box;
+  const { kx, ky } = cellsPerPx(s);
+  const L = upsample(logits, off, kx, ky, x0, y0, w, h);
   if (clip) {
     // Only what lies inside the drag (low-res cells, with a little slack)
-    const kx = (s.rw / ow) * (LOW / s.pad), ky = (s.rh / oh) * (LOW / s.pad);
-    for (let y = 0; y < oh; y++) {
-      const row = Math.min(LOW - 1, Math.floor(y * ky)) * LOW;
-      for (let x = 0; x < ow; x++) if (!clip[row + Math.min(LOW - 1, Math.floor(x * kx))]) L[y * ow + x] = -20;
+    for (let y = 0; y < h; y++) {
+      const row = Math.min(LOW - 1, Math.floor((y0 + y) * ky)) * LOW;
+      for (let x = 0; x < w; x++) if (!clip[row + Math.min(LOW - 1, Math.floor((x0 + x) * kx))]) L[y * w + x] = -20;
     }
   }
-  const alpha = new Uint8Array(ow * oh);
-  const step = (t: number) => (t <= 0 ? 0 : t >= 1 ? 255 : Math.round(t * t * (3 - 2 * t) * 255));
   if (!refine || !current) {
-    for (let i = 0; i < L.length; i++) alpha[i] = step((L[i] + 0.75) / 1.5);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) alpha[(y0 + y) * ow + x0 + x] = step((L[y * w + x] + 0.75) / 1.5);
     return alpha;
   }
   // A soft probability, wide enough that the filter has room to move the edge
-  const p = new Float32Array(ow * oh);
-  for (let i = 0; i < p.length; i++) p[i] = Math.min(1, Math.max(0, (L[i] + 3) / 6));
-  const r = Math.max(2, Math.round((ow / LOW) * 1.25));
-  const q = guided(current.guide, p, ow, oh, r, 0.0025);
+  const p = new Float32Array(w * h), g = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    g.set(current.guide.subarray((y0 + y) * ow + x0, (y0 + y) * ow + x0 + w), y * w);
+    for (let x = 0; x < w; x++) p[y * w + x] = Math.min(1, Math.max(0, (L[y * w + x] + 3) / 6));
+  }
+  const q = guided(g, p, w, h, r, 0.0025);
   // Tighten: the filtered edge is a ramp; pull it to a crisp, antialiased step
-  for (let i = 0; i < q.length; i++) alpha[i] = step((q[i] - 0.5) / 0.3 + 0.5);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) alpha[(y0 + y) * ow + x0 + x] = step((q[y * w + x] - 0.5) / 0.3 + 0.5);
   return alpha;
+}
+
+/** A quick, coarse alpha for the hover tint: at most PREVIEW_SIDE on its long side, stretched over the plate when drawn. */
+function previewAlpha(logits: Float32Array, off: number, s: Sizes) {
+  const f = Math.min(1, PREVIEW_SIDE / Math.max(s.ow, s.oh));
+  const w = Math.max(1, Math.round(s.ow * f)), h = Math.max(1, Math.round(s.oh * f));
+  const { kx, ky } = cellsPerPx(s);
+  const L = upsample(logits, off, (kx * s.ow) / w, (ky * s.oh) / h, 0, 0, w, h);
+  const alpha = new Uint8Array(w * h);
+  for (let i = 0; i < L.length; i++) alpha[i] = step((L[i] + 0.75) / 1.5);
+  return { alpha, w, h };
 }
 
 function area(m: Float32Array, off: number) {
@@ -296,8 +357,11 @@ async function decode(req: DecodeReq) {
   const hasPts = req.points.length > 0;
   const o = await run(hasPts ? [req.points] : null, hasPts ? [req.labels] : null, req.box ?? null);
   const idx = pickOne(o, 0, hasPts && req.points.length === 1 && !req.box);
-  const alpha = toAlpha(o.masks, idx * PLANE, current.sizes, !req.preview);
-  post({ type: 'decoded', id: req.id, key: req.key, w: current.sizes.ow, h: current.sizes.oh, alpha, score: o.scores[idx] }, [alpha.buffer]);
+  // A hover preview comes back small (w×h below the plate's); a real decode at full size
+  const { alpha, w, h } = req.preview
+    ? previewAlpha(o.masks, idx * PLANE, current.sizes)
+    : { alpha: toAlpha(o.masks, idx * PLANE, current.sizes, true), w: current.sizes.ow, h: current.sizes.oh };
+  post({ type: 'decoded', id: req.id, key: req.key, w, h, alpha, score: o.scores[idx] }, [alpha.buffer]);
 }
 
 /* ---------------------------------------------------------- region search -- */
