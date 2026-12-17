@@ -1,4 +1,5 @@
-import { mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { access, mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 /**
@@ -10,6 +11,37 @@ export const dynamic = 'force-dynamic';
 const DIR = path.join(process.cwd(), 'designs', 'diorama');
 const writable = process.env.NODE_ENV === 'development';
 const safeId = (id: unknown) => typeof id === 'string' && /^[\w-]{3,64}$/.test(id);
+
+const UPLOADS = path.join(process.cwd(), 'public', 'diorama', 'uploads');
+const DATA_URL = /^data:image\/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/=]+)$/;
+const EXT: Record<string, string> = { png: 'png', jpeg: 'jpg', webp: 'webp', gif: 'gif' };
+
+/**
+ * Moves inline images (cut masks are made as data URLs) into
+ * public/diorama/uploads by content hash, like a dropped image, so a
+ * book's JSON stays small enough to commit and push.
+ */
+async function externalizeImages(value: unknown): Promise<unknown> {
+  if (typeof value === 'string') {
+    const m = DATA_URL.exec(value);
+    if (!m) return value;
+    const bytes = Buffer.from(m[2], 'base64');
+    const name = `${createHash('sha1').update(bytes).digest('hex').slice(0, 16)}.${EXT[m[1]]}`;
+    const file = path.join(UPLOADS, name);
+    await access(file).catch(async () => {
+      await mkdir(UPLOADS, { recursive: true });
+      await writeFile(file, bytes);
+    });
+    return `/diorama/uploads/${name}`;
+  }
+  if (Array.isArray(value)) return Promise.all(value.map(externalizeImages));
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = await externalizeImages(v);
+    return out;
+  }
+  return value;
+}
 
 export async function GET() {
   const headers = { 'x-writable': String(writable) };
@@ -36,7 +68,7 @@ export async function PUT(req: Request) {
     if ((current.updatedAt ?? 0) > (book.updatedAt ?? 0)) return Response.json({ error: 'A newer copy is on disk', updatedAt: current.updatedAt }, { status: 409 });
   } catch {}
   const tmp = `${file}.${process.pid}-${Date.now()}.tmp`;
-  await writeFile(tmp, JSON.stringify(book, null, 1) + '\n');
+  await writeFile(tmp, JSON.stringify(await externalizeImages(book), null, 1) + '\n');
   await rename(tmp, file);
   return Response.json({ ok: true });
 }
