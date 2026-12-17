@@ -1,5 +1,5 @@
 import Sentiment from 'sentiment';
-import type { BookDetails, LibraryBook, RatingMoment, ReviewMoment, WrappedBook, WrappedStats } from './types';
+import type { BookDetails, LibraryBook, RatingMoment, ReviewMoment, ShelfFacts, WrappedBook, WrappedStats } from './types';
 import { withDetails } from './types';
 
 /** Open Library ratings are sparse; below this many we don't trust the average. */
@@ -16,7 +16,40 @@ const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
 const maxBy = <T>(items: T[], score: (item: T) => number): T | null =>
   items.reduce<T | null>((best, item) => (best === null || score(item) > score(best) ? item : best), null);
 
-const isFavorite = (book: LibraryBook) => book.shelves.some((s) => /fav/i.test(s));
+/** A favourites shelf ("favorites", "2026-faves"), but not one for favourite covers or narrators. */
+const isFavorite = (book: LibraryBook) => book.shelves.some((s) => /fav/i.test(s) && !/cover|narrat|audio/i.test(s));
+
+/** Days with this many books added (or finished) at once are an import, not reading. */
+export const BULK_DAY = 10;
+
+/**
+ * Fills in a finish date Goodreads doesn't have: a book on the read shelf with no
+ * date read is taken as finished the day it was added, unless it came in with a
+ * bulk import (BULK_DAY or more books added that day), which is old reading.
+ */
+export function withReadDates(library: LibraryBook[]): LibraryBook[] {
+  const undatedByDay = new Map<string, number>();
+  for (const b of library) {
+    if (b.shelf === 'read' && !b.dateRead && b.dateAdded) undatedByDay.set(b.dateAdded, (undatedByDay.get(b.dateAdded) ?? 0) + 1);
+  }
+  return library.map((b) =>
+    b.shelf === 'read' && !b.dateRead && b.dateAdded && (undatedByDay.get(b.dateAdded) ?? 0) < BULK_DAY
+      ? { ...b, dateRead: b.dateAdded, dateEstimated: true }
+      : b
+  );
+}
+
+/** Exclusive shelves that mean "gave up on it", whatever the reader named theirs. */
+export const isDnfShelf = (shelf: string) => /did.?not.?finish|^dnf|abandon|unfinished/i.test(shelf);
+
+let shared: Sentiment | null = null;
+
+/** The sentence of a review that pulls hardest one way (1 warm, -1 harsh), or '' when none pulls at least `min`. */
+export function strongestLine(text: string, direction: 1 | -1, min = 1): string {
+  shared ??= new Sentiment();
+  const best = strongestSentence(shared, text, direction);
+  return best.score >= min ? best.excerpt : '';
+}
 
 /** Picks the sentence that pulls hardest in one direction, so the quote has some bite. */
 function strongestSentence(analyzer: Sentiment, text: string, direction: 1 | -1): { excerpt: string; score: number } {
@@ -68,7 +101,42 @@ function ratingMoments(books: WrappedBook[]) {
   };
 }
 
-export function computeStats(library: LibraryBook[], details: Map<string, BookDetails>, year: number): WrappedStats {
+/** The shelves around the year, from the library itself; `known` wins for anything fetched apart from it. */
+function shelfFactsOf(library: LibraryBook[], year: number, known: Partial<ShelfFacts>): ShelfFacts {
+  const prefix = String(year);
+  const read = library.filter((b) => b.shelf === 'read');
+  const dnfs = library.filter((b) => isDnfShelf(b.shelf));
+  const dnfDated = dnfs.some((b) => b.dateAdded);
+  return {
+    source: 'export',
+    lastYear: read.filter((b) => b.dateRead?.startsWith(String(year - 1))).length,
+    allTime: read.filter((b) => b.dateRead).length,
+    dnf: dnfs.length ? (dnfDated ? dnfs.filter((b) => b.dateAdded?.startsWith(prefix)).length : dnfs.length) : known.source === 'profile' ? null : 0,
+    dnfThisYear: dnfDated,
+    currentlyReading: library.filter((b) => b.shelf === 'currently-reading').map((b) => b.shortTitle),
+    undated: read.filter((b) => !b.dateRead).length,
+    estimatedDates: read.filter((b) => b.dateEstimated && b.dateRead?.startsWith(prefix)).length,
+    toReadCapped: false,
+    ...known,
+  };
+}
+
+/** A day with BULK_DAY+ finishes that's also a fifth of the year: an import, not a binge. */
+function backfillOf(books: WrappedBook[]): WrappedStats['backfill'] {
+  const byDay = new Map<string, number>();
+  books.forEach((b) => byDay.set(b.dateRead!, (byDay.get(b.dateRead!) ?? 0) + 1));
+  const [date, count] = maxBy([...byDay.entries()], ([, c]) => c) ?? ['', 0];
+  return count >= BULK_DAY && count >= books.length * 0.2 ? { date, count } : null;
+}
+
+export function computeStats(
+  rawLibrary: LibraryBook[],
+  details: Map<string, BookDetails>,
+  year: number,
+  /** Shelf facts known apart from the library (a profile's other shelves, fetched separately) */
+  known: Partial<ShelfFacts> = {}
+): WrappedStats {
+  const library = withReadDates(rawLibrary);
   const prefix = String(year);
   const books: WrappedBook[] = library
     .filter((b) => b.shelf === 'read' && b.dateRead?.startsWith(prefix))
@@ -134,6 +202,8 @@ export function computeStats(library: LibraryBook[], details: Map<string, BookDe
 
   return {
     year,
+    shelf: shelfFactsOf(library, year, known),
+    backfill: backfillOf(books),
     books,
 
     pages,

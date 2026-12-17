@@ -17,7 +17,8 @@ export type ArchetypeId =
   | 'comic-relief'
   | 'adventurer'
   | 'narrator'
-  | 'everyman';
+  | 'everyman'
+  | 'blank-page';
 
 export interface Archetype {
   id: ArchetypeId;
@@ -46,6 +47,7 @@ const NAMES: Record<ArchetypeId, string> = {
   adventurer: 'The Adventurer',
   narrator: 'The Narrator',
   everyman: 'The Everyman',
+  'blank-page': 'The Blank Page',
 };
 
 /** 0 at lo, 1 at hi, straight in between. */
@@ -67,7 +69,8 @@ const LIGHT = ['Humor', 'Graphic Novels'];
 type Candidate = { id: ArchetypeId; score: number; because: string };
 
 function mainCharacter(stats: WrappedStats): Candidate {
-  const n = stats.books.length;
+  // A day's import is old reading caught up on, not a big year
+  const n = stats.books.length - (stats.backfill?.count ?? 0);
   // Goodreads users read a lot, so only a truly big year counts
   const volume = ramp(n, 40, 100);
   const size = n >= 4 ? ramp(stats.averagePages, 350, 550) : 0;
@@ -149,7 +152,8 @@ function sidekick(stats: WrappedStats): Candidate {
   const top = stats.topAuthor;
   const loyal = top && top.books.length >= 3 ? ramp(top.books.length / n, 0.15, 0.4) : 0;
   const rereads = ramp(stats.rereads.length, 1, 4);
-  const because = loyal >= rereads ? `${plural(top!.books.length, 'book')} by ${top!.name}` : `${plural(stats.rereads.length, 'reread')}`;
+  // No author read twice leaves `top` null, so fall back to rereads even when both score 0
+  const because = top && loyal >= rereads ? `${plural(top.books.length, 'book')} by ${top.name}` : `${plural(stats.rereads.length, 'reread')}`;
   return { id: 'sidekick', score: Math.max(loyal, rereads), because };
 }
 
@@ -188,6 +192,9 @@ export function scoreArchetypes(stats: WrappedStats): ScoredArchetype[] {
 }
 
 export function archetypeFor(stats: WrappedStats): Archetype {
+  if (!stats.books.length) {
+    return { id: 'blank-page', name: NAMES['blank-page'], because: 'no books finished yet, so the whole story is still unwritten' };
+  }
   const best = stats.books.length >= 3 ? scoreArchetypes(stats)[0] : null;
   if (best && best.score >= WIN) return { id: best.id, name: best.name, because: best.because };
   const n = stats.books.length;

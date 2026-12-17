@@ -1,142 +1,27 @@
+import samples from '@/lib/wrapped/story/samples.json';
 import type { Layer, Project } from './model';
 
 /**
  * The reader's data, as the story will fill it in. Text layers hold {tokens},
  * cover slots name a book, and layers can show or fill by a value. In the
- * studio every token shows the book's sample reader, so a screen can be
- * designed (and stress-tested) before any real reader exists.
+ * studio every token shows a sample reader, so a screen can be designed (and
+ * stress-tested) before any real reader exists.
  *
- * Names follow WrappedStats in lib/wrapped/types.ts, flattened.
+ * Both come from the story backend (lib/wrapped/story): the tokens it fills, and
+ * sample readers it made from made-up libraries (npm run story:check -- --write),
+ * so what the studio shows is exactly what a real reader would get, copy included.
  */
-export type Token = { id: string; label: string; group: string; numeric?: boolean };
-
-export const TOKENS: Token[] = [
-  { id: 'year', label: 'Year', group: 'Reading', numeric: true },
-  { id: 'books', label: 'Books finished', group: 'Reading', numeric: true },
-  { id: 'pages', label: 'Pages', group: 'Reading', numeric: true },
-  { id: 'heightCm', label: 'Stack height, cm', group: 'Reading', numeric: true },
-  { id: 'busiestMonth', label: 'Busiest month', group: 'Reading' },
-  { id: 'busiestMonthBooks', label: 'Books that month', group: 'Reading', numeric: true },
-  { id: 'avgRating', label: 'Average rating', group: 'Reading', numeric: true },
-  { id: 'authors', label: 'Authors', group: 'Authors', numeric: true },
-  { id: 'topAuthor', label: 'Top author', group: 'Authors' },
-  { id: 'topAuthorBooks', label: 'Books by them', group: 'Authors', numeric: true },
-  { id: 'topQuote', label: 'Their quote', group: 'Authors' },
-  ...[1, 2, 3, 4, 5].flatMap((n) => [
-    { id: `genre${n}`, label: `Genre ${n}`, group: 'Genres' },
-    { id: `genre${n}Pct`, label: `Genre ${n} share, %`, group: 'Genres', numeric: true },
-  ]),
-  { id: 'genres', label: 'Genres', group: 'Genres', numeric: true },
-  { id: 'wantToRead', label: 'Want to read', group: 'The dark side', numeric: true },
-  { id: 'hotTake', label: 'Hot take title', group: 'The dark side' },
-  { id: 'hotTakeRating', label: 'Your rating of it', group: 'The dark side', numeric: true },
-  { id: 'hotTakeAvg', label: 'Everyone else’s', group: 'The dark side', numeric: true },
-  { id: 'archetype', label: 'Archetype', group: 'You' },
-  { id: 'archetypeLine', label: 'Archetype subtitle', group: 'You' },
-  ...[1, 2, 3, 4, 5].flatMap((n) => [
-    { id: `top${n}Title`, label: `Favourite ${n}`, group: 'Favourites' },
-    { id: `top${n}Author`, label: `Favourite ${n} author`, group: 'Favourites' },
-  ]),
-  { id: 'hotTakeAuthor', label: 'Hot take author', group: 'The dark side' },
-];
-
-export const TOKEN_IDS = new Set(TOKENS.map((t) => t.id));
+export { TOKENS, TOKEN_IDS, type Token } from '@/lib/wrapped/story/token-list';
 
 /** A believable, mid-sized reading year */
-const TYPICAL: Record<string, string> = {
-  year: '2026',
-  books: '47',
-  pages: '15,420',
-  heightCm: '154',
-  busiestMonth: 'August',
-  busiestMonthBooks: '9',
-  avgRating: '3.8',
-  authors: '38',
-  topAuthor: 'Ursula K. Le Guin',
-  topAuthorBooks: '5',
-  topQuote: 'It is good to have an end to journey toward; but it is the journey that matters, in the end.',
-  genre1: 'Fantasy',
-  genre1Pct: '34',
-  genre2: 'Literary fiction',
-  genre2Pct: '22',
-  genre3: 'Mystery',
-  genre3Pct: '17',
-  genre4: 'History',
-  genre4Pct: '12',
-  genre5: 'Poetry',
-  genre5Pct: '8',
-  genres: '9',
-  wantToRead: '212',
-  hotTake: 'The Midnight Library',
-  hotTakeAuthor: 'Matt Haig',
-  hotTakeRating: '1.5',
-  hotTakeAvg: '4.0',
-  archetype: 'The Wanderer',
-  archetypeLine: 'Every shelf is a map, and you never take the same road twice.',
-  top1Title: 'The Left Hand of Darkness',
-  top1Author: 'Ursula K. Le Guin',
-  top2Title: 'Piranesi',
-  top2Author: 'Susanna Clarke',
-  top3Title: 'The Remains of the Day',
-  top3Author: 'Kazuo Ishiguro',
-  top4Title: 'Station Eleven',
-  top4Author: 'Emily St. John Mandel',
-  top5Title: 'A Wizard of Earthsea',
-  top5Author: 'Ursula K. Le Guin',
-};
+const TYPICAL: Record<string, string> = samples.typical.values;
 
-/** Readers at the edges, to see a screen survive tiny and huge numbers and long names */
+/** Readers at the edges, to see a screen survive tiny and huge numbers, long names and a year of nothing */
 export const SAMPLE_READERS: { id: string; label: string; values: Record<string, string> }[] = [
-  { id: 'typical', label: 'Typical', values: TYPICAL },
-  {
-    id: 'light',
-    label: 'Light',
-    values: {
-      books: '4',
-      pages: '1,180',
-      heightCm: '12',
-      busiestMonth: 'May',
-      busiestMonthBooks: '2',
-      avgRating: '4.6',
-      authors: '4',
-      topAuthor: 'Sally Rooney',
-      topAuthorBooks: '2',
-      genres: '2',
-      genre1: 'Romance',
-      genre1Pct: '75',
-      genre2: 'Memoir',
-      genre2Pct: '25',
-      genre3: '',
-      genre3Pct: '0',
-      genre4: '',
-      genre4Pct: '0',
-      genre5: '',
-      genre5Pct: '0',
-      wantToRead: '9',
-      top3Title: '',
-      top4Title: '',
-      top5Title: '',
-    },
-  },
-  {
-    id: 'avid',
-    label: 'Avid',
-    values: {
-      books: '163',
-      pages: '58,904',
-      heightCm: '589',
-      busiestMonth: 'December',
-      busiestMonthBooks: '24',
-      avgRating: '2.9',
-      authors: '121',
-      topAuthor: 'Gabriel García Márquez',
-      topAuthorBooks: '11',
-      wantToRead: '1,486',
-      hotTake: 'The Seven Husbands of Evelyn Hugo',
-      archetype: 'The Insatiable Cartographer',
-      top1Title: 'One Hundred Years of Solitude: Fiftieth Anniversary Edition',
-    },
-  },
+  { id: 'typical', label: samples.typical.label, values: TYPICAL },
+  { id: 'light', label: samples.light.label, values: samples.light.values },
+  { id: 'avid', label: samples.avid.label, values: samples.avid.values },
+  { id: 'zero', label: samples.zero.label, values: samples.zero.values },
 ];
 
 export const sampleOf = (p: Pick<Project, 'sample'>): Record<string, string> => ({ ...TYPICAL, ...p.sample });

@@ -3,6 +3,7 @@
 A Next.js (App Router, React 19) app in `frontend/` that turns a Goodreads library CSV export into a "Wrapped"-style story. Parsing happens client-side; there is no backend.
 
 - Commands (run from repo root): `npm run dev`, `npm run build`, `npm run lint`. Run `npm run lint` (and `npm run build` for larger changes) before committing.
+- The story backend (`frontend/lib/wrapped/story/`, see `docs/story-backend.md`) turns stats into branched copy and Diorama Studio tokens. After changing it, run `npm run story:check` (and `-- --write` to refresh the Studio's sample readers).
 - Animation libraries in use: `motion` / `framer-motion`. Follow the Animations Guidelines below.
 - Never commit `goodreads_library_export*.csv` or any other personal reading data.
 - Commit style here: plain imperative subjects, no conventional-commit prefixes (e.g. "Tighten motion after an animation audit").

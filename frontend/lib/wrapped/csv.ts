@@ -77,7 +77,8 @@ export function reviewToText(html: string): string {
     .replace(/\[[ab]:([^|\]]+)[^\]]*\]/g, '$1')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/p>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
+    // Only real tags: plain-text reviews (PirateReads) keep "<3" and "A -> B"
+    .replace(/<\/?[a-z][^>]*>/gi, '')
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
