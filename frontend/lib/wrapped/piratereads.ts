@@ -5,8 +5,13 @@ import type { LibraryBook } from './types';
  * Reads a public Goodreads profile through PirateReads (https://www.piratereads.com),
  * a community API that turns Goodreads shelf pages into JSON. It's CORS-open and keyless,
  * but it only knows numeric user IDs, and its books carry no read or added dates, page
- * counts or publication years. The review date stands in for the date read (Goodreads
- * sorts the read shelf by it too); Open Library fills in pages and years later.
+ * counts or publication years. The review's date stands in for the date read; Open
+ * Library fills in pages and years later.
+ *
+ * Since November 2026 it scrapes Goodreads with a cookie on its own server, sorted by
+ * last update, and looks up each review's date one request at a time. When that cookie
+ * lapses every profile fails with a 500, private or not, so the errors point at the
+ * library export, which always works.
  */
 
 const API = 'https://api.piratereads.com';
@@ -17,18 +22,25 @@ const MAX_PAGES = 40; // 1,200 books per shelf is plenty for a year in review
 const TIMEOUT_MS = 60000;
 const ATTEMPTS = 3;
 const PARALLEL_PAGES = 2;
+/** Read pages in a row with nothing from the year or the one before it, after which paging stops. */
+const STALE_PAGES = 2;
+/** Shelves are counted up to this many books; past it, the count reads "at least". */
+export const SHELF_CAP = 256 * PER_PAGE;
 
 interface PirateBook {
   book_title: string;
   book_author: string;
   book_link: string;
   isbn: string;
-  rating: number;
+  // Left out for shelves other than read, and the date when its lookup failed
+  rating?: number;
   avg_rating: number;
-  review_text: string;
-  review_published_on: string;
+  review_text?: string;
+  review_published_on?: string;
   book_cover_large: string;
 }
+
+const EXPORT_HINT = 'Or drop in your Goodreads library export instead: it always works.';
 
 export class ProfileError extends Error {}
 
@@ -97,10 +109,11 @@ async function fetchPage(userId: string, page: number, shelf = 'read'): Promise<
       if (!(error instanceof RetryableError)) throw error;
       if (attempt >= ATTEMPTS) {
         // PirateReads answers a private or unknown profile with a 500 too, so name both
+        // PirateReads answers a private profile and its own outage with the same 500
         throw new ProfileError(
           page === 1
-            ? "PirateReads couldn't read that profile. Check that it's public, or give it a minute and try again."
-            : "PirateReads stopped answering partway through your shelf. Give it a minute and try again."
+            ? `PirateReads couldn't read that profile. Either it's private, or PirateReads can't reach Goodreads right now. ${EXPORT_HINT}`
+            : `PirateReads stopped answering partway through your shelf. Give it a minute and try again. ${EXPORT_HINT}`
         );
       }
       await new Promise((r) => setTimeout(r, 1000 * attempt));
@@ -108,12 +121,14 @@ async function fetchPage(userId: string, page: number, shelf = 'read'): Promise<
   }
 }
 
-const bookId = (link: string, fallback: string) => link.match(/\/book\/show\/(\d+)/)?.[1] ?? fallback;
+const bookId = (link: string | undefined, fallback: string) => (link ?? '').match(/\/book\/show\/(\d+)/)?.[1] ?? fallback;
 const cleanIsbn = (value: string) => value.replace(/[^0-9X]/gi, '') || undefined;
-const cleanDate = (value: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
+const cleanDate = (value?: string) => (value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
+/** Goodreads' own cover, unless it's the grey "no photo" placeholder */
+const cleanCover = (url?: string) => (url && /^https:/.test(url) && !/nophoto/i.test(url) ? url : undefined);
 
 function toLibraryBook(book: PirateBook): LibraryBook {
-  const title = book.book_title.trim();
+  const title = (book.book_title ?? '').trim() || 'Untitled';
   const review = reviewToText(book.review_text ?? '');
   return {
     id: bookId(book.book_link, `${title}|${book.book_author}`),
@@ -121,8 +136,8 @@ function toLibraryBook(book: PirateBook): LibraryBook {
     ...splitTitle(title),
     author: book.book_author?.trim() || 'Unknown author',
     isbn: cleanIsbn(book.isbn ?? ''),
-    rating: book.rating > 0 ? book.rating : null,
-    avgRating: book.avg_rating > 0 ? book.avg_rating : undefined,
+    rating: typeof book.rating === 'number' && book.rating > 0 ? Math.min(5, book.rating) : null,
+    avgRating: book.avg_rating > 0 && book.avg_rating <= 5 ? book.avg_rating : undefined,
     pages: null,
     pubYear: null,
     dateRead: cleanDate(book.review_published_on),
@@ -131,30 +146,41 @@ function toLibraryBook(book: PirateBook): LibraryBook {
     shelves: [],
     review: review || undefined,
     readCount: 1,
+    goodreadsCover: cleanCover(book.book_cover_large),
   };
 }
 
 /**
  * Pages through the read shelf, a few pages at a time, until a page comes back short.
- * Other shelves are skipped: without "date added" they feed none of the stats.
- * `onProgress` reports how many books have come in so far.
+ * Other shelves are counted apart (countShelf, currentlyReading). `onProgress` reports how
+ * many books have come in so far.
+ *
+ * With `year`, paging stops once STALE_PAGES pages in a row hold nothing from that year or
+ * the one before (kept for "up from last year"). The shelf comes sorted by last update and
+ * finishing a book updates it, so this year's books come first; every page skipped also
+ * spares PirateReads thirty Goodreads lookups.
  */
-export async function fetchLibrary(userId: string, onProgress?: (count: number) => void): Promise<LibraryBook[]> {
+export async function fetchLibrary(userId: string, onProgress?: (count: number) => void, year?: number): Promise<LibraryBook[]> {
   const library: LibraryBook[] = [];
   const seen = new Set<string>();
+  const recent = (b: LibraryBook) => year !== undefined && !!b.dateRead && b.dateRead >= `${year - 1}`;
+  let stale = 0;
 
   for (let first = 1; first <= MAX_PAGES; first += PARALLEL_PAGES) {
     const pages = Array.from({ length: Math.min(PARALLEL_PAGES, MAX_PAGES - first + 1) }, (_, i) => first + i);
     const results = await Promise.all(pages.map((page) => fetchPage(userId, page)));
     let done = false;
     for (const books of results) {
+      let fresh = false;
       for (const raw of books) {
         const book = toLibraryBook(raw);
+        if (recent(book)) fresh = true;
         if (seen.has(book.id)) continue;
         seen.add(book.id);
         library.push(book);
       }
-      if (books.length < PER_PAGE) {
+      stale = fresh ? 0 : stale + 1;
+      if (books.length < PER_PAGE || (year !== undefined && stale >= STALE_PAGES)) {
         done = true;
         break;
       }
@@ -167,12 +193,12 @@ export async function fetchLibrary(userId: string, onProgress?: (count: number) 
 }
 
 /**
- * How many books are on the want-to-read shelf, without reading all of it: pages double
- * until one comes back short or empty, then a binary search finds the last full page.
- * About a dozen requests for a pile of a thousand. Null when PirateReads won't say.
+ * How many books are on a shelf, without reading all of it: pages double until one comes
+ * back short or empty, then a binary search finds the last full page. About a dozen
+ * requests for a shelf of a thousand; SHELF_CAP or more reads as SHELF_CAP. Null when
+ * PirateReads won't say.
  */
-export async function countToRead(userId: string): Promise<number | null> {
-  const shelf = 'want-to-read';
+export async function countShelf(userId: string, shelf: 'want-to-read' | 'dnf' | 'currently-reading'): Promise<number | null> {
   const sizes = new Map<number, number>();
   const size = async (page: number) => {
     if (!sizes.has(page)) sizes.set(page, (await fetchPage(userId, page, shelf)).length);
@@ -181,7 +207,7 @@ export async function countToRead(userId: string): Promise<number | null> {
   try {
     let hi = 1;
     while ((await size(hi)) === PER_PAGE) {
-      if (hi >= 256) return 256 * PER_PAGE; // A pile this tall reads the same at any count
+      if (hi * PER_PAGE >= SHELF_CAP) return SHELF_CAP; // A pile this tall reads the same at any count
       hi *= 2;
     }
     // Page `hi` is short; the last full page lies somewhere in [hi/2, hi)
@@ -194,6 +220,17 @@ export async function countToRead(userId: string): Promise<number | null> {
     const tail = await size(hi);
     // An empty page past the end means the last full page was the end
     return lo * PER_PAGE + tail;
+  } catch {
+    return null;
+  }
+}
+
+export const countToRead = (userId: string) => countShelf(userId, 'want-to-read');
+
+/** Titles on the currently-reading shelf (one page is plenty), or null when unknown. */
+export async function currentlyReading(userId: string): Promise<string[] | null> {
+  try {
+    return (await fetchPage(userId, 1, 'currently-reading')).map((b) => toLibraryBook(b).shortTitle);
   } catch {
     return null;
   }

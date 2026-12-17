@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import { track } from '@vercel/analytics';
 import Start26, { type StartPhase } from '@/components/wrapped26/Start26';
 import { ExportFormatError, parseLibrary } from '@/lib/wrapped/csv';
-import { buildWrapped } from '@/lib/wrapped/process';
-import { ProfileError, countToRead, fetchLibrary, parseProfileInput, resolveUserId } from '@/lib/wrapped/piratereads';
+import { booksOfYear, buildWrapped, type OtherShelves } from '@/lib/wrapped/process';
+import { ProfileError, countShelf, currentlyReading, fetchLibrary, parseProfileInput, resolveUserId } from '@/lib/wrapped/piratereads';
 import { saveStats } from '@/lib/wrapped/store';
 import type { LibraryBook, WrappedBook } from '@/lib/wrapped/types';
 
@@ -28,9 +28,8 @@ export default function Home() {
   const dragDepth = useRef(0);
 
   const build = useCallback(
-    async (library: LibraryBook[], year: number, toRead?: Promise<number | null>) => {
-      const books = library
-        .filter((b) => b.shelf === 'read' && b.dateRead?.startsWith(String(year)))
+    async (library: LibraryBook[], year: number, shelves?: OtherShelves) => {
+      const books = booksOfYear(library, year)
         .sort((a, b) => a.dateRead!.localeCompare(b.dateRead!))
         .map((b) => ({ ...b, genres: [] as string[] }));
       setPhase({ name: 'building', year, books, shown: new Set() });
@@ -52,7 +51,7 @@ export default function Home() {
             : p
         );
         },
-        toRead
+        shelves
       );
 
       // Even when every lookup is cached, let the last spines land before moving on
@@ -66,17 +65,8 @@ export default function Home() {
     [router]
   );
 
-  const start = useCallback(
-    (library: LibraryBook[], emptyError: string, toRead?: Promise<number | null>) => {
-      const finished = library.some((b) => b.shelf === 'read' && b.dateRead?.startsWith(String(YEAR)));
-      if (!finished) {
-        setPhase({ name: 'idle', error: emptyError });
-        return;
-      }
-      build(library, YEAR, toRead);
-    },
-    [build]
-  );
+  // Every library gets a story, even one with nothing finished this year: the story has fallbacks for it
+  const start = useCallback((library: LibraryBook[], shelves?: OtherShelves) => build(library, YEAR, shelves), [build]);
 
   const readProfile = useCallback(
     async (raw: string) => {
@@ -88,18 +78,19 @@ export default function Home() {
       setPhase({ name: 'fetching', count: 0 });
       try {
         const userId = await resolveUserId(input);
-        const library = await fetchLibrary(userId, (count) =>
-          setPhase((p) => (p.name === 'fetching' ? { name: 'fetching', count } : p))
+        const library = await fetchLibrary(
+          userId,
+          (count) => setPhase((p) => (p.name === 'fetching' ? { name: 'fetching', count } : p)),
+          YEAR
         );
         track('Fetched profile', { books: library.length });
-        start(
-          library,
-          library.length === 0
-            ? "That profile's shelves came back empty. Make sure your profile is public, then try again."
-            : `Nothing on your read shelf is dated ${YEAR} yet. Rate or review what you've finished this year on Goodreads, then try again.`,
-          // Counted while covers are looked up; the pile slides wait for it
-          countToRead(userId)
-        );
+        // The other shelves are counted while covers are looked up; their slides wait for them
+        start(library, {
+          source: 'profile',
+          toRead: countShelf(userId, 'want-to-read'),
+          dnf: countShelf(userId, 'dnf'),
+          currentlyReading: currentlyReading(userId),
+        });
       } catch (error) {
         setPhase({
           name: 'idle',
@@ -113,10 +104,7 @@ export default function Home() {
   const readFile = useCallback(
     async (file: File) => {
       try {
-        start(
-          parseLibrary(await file.text()),
-          `None of your books have a ${YEAR} "date read" yet. Add read dates on Goodreads, export again, and try once more.`
-        );
+        start(parseLibrary(await file.text()));
       } catch (error) {
         setPhase({
           name: 'idle',
