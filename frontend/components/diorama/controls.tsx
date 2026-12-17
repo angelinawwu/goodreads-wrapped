@@ -82,7 +82,7 @@ export function DialSlider({
         type="range"
         min={curved ? 0 : min}
         max={curved ? 1 : max}
-        step={curved ? 0.001 : step}
+        step={curved ? 0.0001 : step}
         value={curved ? at : value}
         aria-valuetext={`${shown}${unit}`}
         onChange={(e) => {

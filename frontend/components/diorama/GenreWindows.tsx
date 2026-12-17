@@ -895,7 +895,7 @@ function LayerInspector({ template, layer, inside, onGone, onDuplicate, onCompar
       </div>
       <DialSlider label="X" value={v('x')} min={-600} max={600} step={1} reset={inside ? layer.x : 0} onChange={(x) => set('x', x)} />
       <DialSlider label="Y" value={v('y')} min={-600} max={600} step={1} reset={inside ? layer.y : 0} onChange={(x) => set('y', x)} />
-      <DialSlider label="Scale" value={v('scale')} min={0.05} max={4} step={0.01} curve={3} unit="×" origin={0.05} reset={inside ? layer.scale : undefined} onChange={(x) => set('scale', x)} />
+      <DialSlider label="Scale" value={v('scale')} min={0.05} max={4} step={0.001} curve={3} unit="×" origin={0.05} reset={inside ? layer.scale : undefined} onChange={(x) => set('scale', x)} />
       <DialSlider label="Rotation" value={v('rotation')} min={-180} max={180} step={1} unit="°" reset={inside ? layer.rotation : 0} onChange={(x) => set('rotation', x)} />
       <DialSlider label="Opacity" value={v('opacity')} min={0} max={1} step={0.01} reset={inside ? layer.opacity : 1} onChange={(x) => set('opacity', x)} />
       {inside && layer.inside && (
