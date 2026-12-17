@@ -636,13 +636,24 @@ function TravelPanel({ id, embedded }: { id: string; embedded?: boolean }) {
         <button className={s.segItem} data-on={to.travel.mode === 'page'} onClick={() => setTravel({ mode: 'page', twist: 0 })} title="The screen before curls up from its bottom right corner and turns over like a page, showing this one underneath">
           Page
         </button>
+        {(to.travel.mode === 'window' || st.project.layers.some((l) => l.screen === from.id && l.source.kind === 'windows')) && (
+          <button
+            className={s.segItem}
+            data-on={to.travel.mode === 'window'}
+            // The windows page does the moving: this screen keeps the one before it's framing
+            onClick={() => st.updateScreen(id, { camera: { ...from.camera }, travel: { ...to.travel, mode: 'window', twist: 0 } })}
+            title="Step through the top genre's window on the screen before until its scene fills the frame"
+          >
+            Window
+          </button>
+        )}
       </div>
       <EaseEditor value={to.travel.ease} onChange={(e, tag) => setTravel({ ease: e }, tag)} />
       {to.travel.mode === 'turn' ? (
         <TurnFields from={from} to={to} />
       ) : to.travel.mode === 'page' ? (
         <PageFields to={to} />
-      ) : (
+      ) : to.travel.mode === 'window' ? null : (
         <NumberField label="Twist" value={to.travel.twist} suffix="°" onChange={(v, tag) => setTravel({ twist: v }, tag ?? `twist-${id}`)} title="Rolls the camera on the way and back out, like turning a page" />
       )}
     </Section>
@@ -680,7 +691,9 @@ function PageFields({ to }: { to: Screen }) {
       (p) => ({
         ...p,
         screens: p.screens.map((x) => (x.id === to.id ? { ...x, travel: { ...x.travel, page: { ...page, paper } } } : x)),
-        layers: p.layers.map((l) => (l.screen === to.id && l.source.kind === 'paper' && l.source.page ? { ...l, source: { ...l.source, color: paper } } : l)),
+        layers: p.layers.map((l) =>
+          l.screen !== to.id ? l : l.source.kind === 'paper' && l.source.page ? { ...l, source: { ...l.source, color: paper } } : l.source.kind === 'windows' ? { ...l, source: { ...l.source, paper } } : l,
+        ),
       }),
       `paper-${to.id}`,
     );

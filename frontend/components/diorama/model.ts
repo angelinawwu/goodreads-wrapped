@@ -146,7 +146,13 @@ export type CoverSource = { kind: 'cover'; slot: string };
  * through it, one window per top genre, drawn live from the reader's data.
  * Like a page sheet, it fills the frame of the screen it's on.
  */
-export type WindowsSource = { kind: 'windows'; w: number; h: number };
+export type WindowsSource = {
+  kind: 'windows';
+  w: number;
+  h: number;
+  /** The page's paper, to match the blank page its screen turns to. Unset is the window kit's. */
+  paper?: string;
+};
 
 /** Only drawn while the reader's value passes, e.g. the fourth star when avgRating ≥ 3.5 */
 export type ShowWhen = { token: string; op: '>=' | '<'; value: number };
@@ -261,8 +267,11 @@ export type Travel = {
    * page: the screen before is a printed page that curls up from its bottom
    * right corner and turns over, showing this screen underneath. The camera
    * cuts straight to this screen's framing.
+   * window: the camera holds the framing of the screen before, whose genre
+   * windows page steps through its top genre's window until that scene
+   * fills the frame.
    */
-  mode: 'zoom' | 'glide' | 'turn' | 'page';
+  mode: 'zoom' | 'glide' | 'turn' | 'page' | 'window';
   /** Extra roll added along the way, degrees */
   twist: number;
   /** What swings, when mode is turn */

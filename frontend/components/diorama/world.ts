@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { cameraAt, cuePose, lookAt, pageSheetHidden, poseAt, samplePath, turnPose, wipedAt, type PageTurn } from './anim';
+import { cameraAt, cuePose, lookAt, pageSheetHidden, poseAt, samplePath, turnPose, windowEnterAt, wipedAt, type PageTurn } from './anim';
 import { buildPiece, pieceKey, sourceSize, type Piece } from './assets';
 import { coverBook, fillOf, passes, sampleOf } from './data';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
@@ -389,7 +389,7 @@ type LayerNode = {
   /** Text is picked anywhere in its block of words, not just on the strokes of its letters */
   text: boolean;
   /** The genre windows, drawn into this canvas every frame they're in view */
-  live: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; drawn: number } | null;
+  live: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; drawn: string } | null;
 };
 
 /** Canvas px per frame px for a live windows page */
@@ -605,7 +605,7 @@ export class World {
       if (layer.source.kind === 'windows') {
         if (node.key !== key) {
           node.key = key;
-          this.makeLive(node, layer.source.w, layer.source.h);
+          this.makeLive(node, layer.source.w, layer.source.h, layer.source.paper);
         }
       } else if (node.live) {
         node.live = null;
@@ -658,12 +658,12 @@ export class World {
   }
 
   /** Gives a windows layer its own canvas, drawn each frame in pose() */
-  private makeLive(node: LayerNode, w: number, h: number) {
+  private makeLive(node: LayerNode, w: number, h: number, paper?: string) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(w * WINDOWS_PX);
     canvas.height = Math.round(h * WINDOWS_PX);
     const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = kitOf(this.project ?? {}).paper;
+    ctx.fillStyle = paper ?? kitOf(this.project ?? {}).paper;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.NoColorSpace;
@@ -677,16 +677,34 @@ export class World {
     }
     old?.dispose();
     node.piece = null;
-    node.live = { canvas, ctx, tex, drawn: NaN };
+    node.live = { canvas, ctx, tex, drawn: '' };
   }
 
-  /** Draws a windows layer as it stands at idle time t, once per t however many panes pose it */
-  private drawLive(node: LayerNode, layer: Layer, project: Project, sample: Record<string, string>, t: number) {
+  /**
+   * Draws a windows layer as it stands at time t (idle loops at idleT), once
+   * per moment however many panes pose it. Stepping through the top genre's
+   * window plays across a window travel to the next screen.
+   */
+  private drawLive(node: LayerNode, layer: Layer, project: Project, sample: Record<string, string>, t: number, idleT: number) {
     const live = node.live;
-    if (!live || layer.source.kind !== 'windows' || live.drawn === t) return;
-    live.drawn = t;
-    const { w, h } = layer.source;
-    renderWindows(live.ctx, { W: w, H: h, kit: kitOf(project), slots: windowSlots(project, sample), active: null, u: 0, time: t, px: live.canvas.width / w, onReady: () => (live.drawn = NaN) });
+    if (!live || layer.source.kind !== 'windows') return;
+    const u = windowEnterAt(project, layer, t);
+    const key = `${idleT}|${u}`;
+    if (live.drawn === key) return;
+    live.drawn = key;
+    const { w, h, paper } = layer.source;
+    const kit = kitOf(project);
+    renderWindows(live.ctx, {
+      W: w,
+      H: h,
+      kit: paper ? { ...kit, paper } : kit,
+      slots: windowSlots(project, sample),
+      active: u > 0 ? 0 : null,
+      u,
+      time: idleT,
+      px: live.canvas.width / w,
+      onReady: () => (live.drawn = ''),
+    });
     live.tex.needsUpdate = true;
   }
 
@@ -817,7 +835,7 @@ export class World {
       // So does the reader's data: a layer that doesn't pass its "show when", or a cover slot with no book
       const noBook = layer.source.kind === 'cover' && !coverBook(layer.source.slot, sample).title;
       node.root.visible = !layer.hidden && !this.wiped.layers.has(layer.id) && passes(layer, sample) && !noBook && !pageSheetHidden(project, layer, t);
-      if (node.live && node.root.visible) this.drawLive(node, layer, project, sample, idleT);
+      if (node.live && node.root.visible) this.drawLive(node, layer, project, sample, t, idleT);
       node.root.position.set(p.x, p.y, p.z);
       node.root.rotation.set(0, 0, (p.rotation * Math.PI) / 180);
       node.root.scale.set(p.scale, p.scale, 1);

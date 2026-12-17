@@ -241,7 +241,7 @@ export function pieceKey(layer: Layer, project: Pick<Project, 'cutouts' | 'sampl
   }
   if (src.kind === 'asset') return `a:${src.id}|${b}`;
   // Drawn live by the world, every frame
-  if (src.kind === 'windows') return `w:${src.w}x${src.h}`;
+  if (src.kind === 'windows') return `w:${src.w}x${src.h}:${src.paper ?? ''}`;
   if (src.kind === 'text') {
     const sample = sampleOf(project);
     // Only the values this text uses, so editing the sample rebuilds just what shows it
@@ -305,7 +305,7 @@ async function buildBase(layer: Layer, project: Book, key: string): Promise<{ ca
     // The world draws the windows itself; this blank sheet only stands in for it elsewhere
     const c = makeCanvas(src.w, src.h);
     const ctx = c.getContext('2d')!;
-    ctx.fillStyle = '#cdbf9f';
+    ctx.fillStyle = src.paper ?? '#cdbf9f';
     ctx.fillRect(0, 0, c.width, c.height);
     return { canvas: c, size: { w: src.w, h: src.h } };
   }

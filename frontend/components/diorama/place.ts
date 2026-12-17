@@ -1,6 +1,7 @@
 import { findAsset } from './assets';
 import { newLayer, uid, type Asset, type CameraPose, type Cutout, type Hole, type HoleShape, type Layer, type Project, type Screen, type ShapeId, type TextSource } from './model';
 import { poseAt } from './anim';
+import { kitOf } from './windows';
 
 /**
  * Where new things land. Everything is placed on the "page plane" one focal
@@ -192,9 +193,33 @@ export function tornHole(w: number, h: number, x = 0.5, y = 0.5, size = 0.34, sh
  * The genre windows page on a screen: placed just like its page sheet,
  * filling the frame, with the window kit torn through it.
  */
-export function placeWindows(project: Project, screen: Screen): Layer {
+export function placeWindows(project: Project, screen: Screen, paper?: string): Layer {
   const { w, h } = project.frame;
-  return { ...placePageSheet(project, screen, ''), name: 'Genre windows', source: { kind: 'windows', w, h } };
+  return { ...placePageSheet(project, screen, ''), name: 'Genre windows', source: { kind: 'windows', w, h, paper } };
+}
+
+/** How far below its window a genre's name sits, frame px to the middle of its line */
+const LABEL_GAP = 20;
+
+/**
+ * Each genre's name under its window on a windows screen: plain text layers
+ * reading {genre1}, {genre2}, {genre3}, so they take any type styling.
+ */
+export function placeWindowLabels(project: Project, screen: Screen): Layer[] {
+  const { w: W, h: H } = project.frame;
+  const cam = screen.camera;
+  return kitOf(project).slots.map((slot, i) =>
+    newLayer({
+      name: `Genre ${i + 1} name`,
+      source: { ...TEXT_DEFAULT, text: `{genre${i + 1}}`, size: 22, italic: true, width: 0 },
+      shadow: 0,
+      screen: screen.id,
+      x: cam.x + (slot.x - 0.5) * W,
+      y: cam.y - ((slot.y + slot.h / 2) * H + LABEL_GAP - H / 2),
+      z: cam.z - project.focal * (1 - 0.0015 * (i + 1)),
+      rotation: cam.roll,
+    }),
+  );
 }
 
 /**
