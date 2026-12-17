@@ -18,6 +18,7 @@ library (CSV export, or a profile via PirateReads)
 |---|---|---|
 | **Library export (CSV)** | ✅ works for everyone | The richest source: real read dates, pages, rereads, custom shelves (faves, audiobooks), DNF. |
 | PirateReads profile | ⛔ down | Every shelf returns 500, even public profiles: its server-side Goodreads cookie has stopped working. The app still tries it, and its errors now point to the export. |
+| Goodreads RSS feeds | ✗ gone | `goodreads.com/review/list_rss/<id>?shelf=read` and `/user/updates_rss/<id>` return 404 for every user (re-tested 2026-12-17). Goodreads removed them, which is also why PirateReads stopped using them on 2026-11-14. Don't plan a "paste your profile" path on RSS. |
 | [piloterr/goodreads-scraper](https://github.com/piloterr/goodreads-scraper) | ✗ can't be used | A paid API (key, 200 credits a call) with only book and search endpoints. It can't read a user's shelves. |
 | [nesaku/BiblioReads](https://github.com/nesaku/BiblioReads) | ✗ can't be used | A Goodreads front-end for books, authors, quotes and lists. It has no user or shelf pages. Its author-quotes scraper could someday fill `{topQuote}` with a real author quote. |
 
