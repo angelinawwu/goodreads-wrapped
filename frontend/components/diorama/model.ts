@@ -141,6 +141,13 @@ export type TextSource = {
 /** One of the reader's books, filled in by the story. The studio draws a sample cover from the sample reader. */
 export type CoverSource = { kind: 'cover'; slot: string };
 
+/**
+ * The genre windows page: a w × h sheet with the project's window kit torn
+ * through it, one window per top genre, drawn live from the reader's data.
+ * Like a page sheet, it fills the frame of the screen it's on.
+ */
+export type WindowsSource = { kind: 'windows'; w: number; h: number };
+
 /** Only drawn while the reader's value passes, e.g. the fourth star when avgRating ≥ 3.5 */
 export type ShowWhen = { token: string; op: '>=' | '<'; value: number };
 
@@ -151,8 +158,8 @@ export type Pivot = 'center' | 'bottom' | 'top' | 'left' | 'right';
 export type Layer = {
   id: string;
   name: string;
-  /** What it shows: a cut piece, a whole plate, a sheet of paper (any shape, with holes), set type, or one of the reader's books */
-  source: { kind: 'cutout'; id: string } | { kind: 'asset'; id: string } | PaperSource | TextSource | CoverSource;
+  /** What it shows: a cut piece, a whole plate, a sheet of paper (any shape, with holes), set type, one of the reader's books, or the genre windows */
+  source: { kind: 'cutout'; id: string } | { kind: 'asset'; id: string } | PaperSource | TextSource | CoverSource | WindowsSource;
   /** The screen it was made on, for grouping in the layers list. Every layer lives in the one shared world. */
   screen: string | null;
   x: number;

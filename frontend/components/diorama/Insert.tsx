@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { BookMarked, ChevronDown, Keyboard, Shapes, Type } from 'lucide-react';
 import { COVER_SLOTS } from './data';
 import type { ShapeId, TextSource } from './model';
-import { placeCover, placeDoorWall, placeShape, placeText, SHAPES, TEXT_DEFAULT } from './place';
+import { placeCover, placeDoorWall, placeShape, placeText, placeWindows, SHAPES, TEXT_DEFAULT } from './place';
 import { eyeOf } from './Stage';
 import { useStudio } from './store';
 import { ShapeGlyph } from './MakeFields';
@@ -49,6 +50,21 @@ export function insertShape(shape: ShapeId = lastShape) {
 export function insertDoorWall() {
   const { st, eye, screen } = here();
   st.addLayer(placeDoorWall(st.project, eye, screen));
+  st.set('leftTab', 'layers');
+}
+
+/** Makes the screen you're resting on the genre windows page: its page sheet becomes the windows, or they're added in its place */
+export function insertWindows() {
+  const st = useStudio.getState();
+  const screen = st.restingScreen();
+  if (!screen) {
+    toast('Rest on a screen to put the genre windows on it');
+    return;
+  }
+  const { w, h } = st.project.frame;
+  const sheet = st.project.layers.find((l) => l.screen === screen.id && ((l.source.kind === 'paper' && l.source.page) || l.source.kind === 'windows'));
+  if (sheet) st.updateLayer(sheet.id, { name: 'Genre windows', source: { kind: 'windows', w, h } });
+  else st.addLayer(placeWindows(st.project, screen));
   st.set('leftTab', 'layers');
 }
 
@@ -153,6 +169,17 @@ export function InsertBar() {
             >
               <span>Wall of doors</span>
               <span className={s.faint}>A card with arches cut through</span>
+            </button>
+            <button
+              className={s.menuItem}
+              role="menuitem"
+              onClick={() => {
+                insertWindows();
+                close();
+              }}
+            >
+              <span>Genre windows</span>
+              <span className={s.faint}>This screen becomes the page with a window per top genre</span>
             </button>
           </>
         )}

@@ -189,6 +189,15 @@ export function tornHole(w: number, h: number, x = 0.5, y = 0.5, size = 0.34, sh
 }
 
 /**
+ * The genre windows page on a screen: placed just like its page sheet,
+ * filling the frame, with the window kit torn through it.
+ */
+export function placeWindows(project: Project, screen: Screen): Layer {
+  const { w, h } = project.frame;
+  return { ...placePageSheet(project, screen, ''), name: 'Genre windows', source: { kind: 'windows', w, h } };
+}
+
+/**
  * The page a screen sits on, as a sheet you can tear holes in. It fills the
  * frame exactly, in the page turn's paper, a hair behind everything already
  * on the screen's page plane, so at rest it looks just like the blank page. Anything

@@ -264,7 +264,7 @@ function LayerPanel({ layer }: { layer: Layer }) {
       </Section>
 
       <Section title="Paper">
-        {layer.source.kind !== 'paper' && layer.source.kind !== 'cover' && (
+        {layer.source.kind !== 'paper' && layer.source.kind !== 'cover' && layer.source.kind !== 'windows' && (
           <>
             <Slider label="Die-cut margin" value={layer.border} min={0} max={60} onChange={(v) => st.updateLayer(layer.id, { border: v }, `border-${layer.id}`)} />
             {layer.border > 0 && <Swatches value={layer.borderColor} onChange={(c) => st.updateLayer(layer.id, { borderColor: c }, `bc-${layer.id}`)} />}

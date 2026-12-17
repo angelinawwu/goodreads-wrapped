@@ -240,6 +240,8 @@ export function pieceKey(layer: Layer, project: Pick<Project, 'cutouts' | 'sampl
     return `c:${src.id}:${c?.rev ?? 0}|${b}`;
   }
   if (src.kind === 'asset') return `a:${src.id}|${b}`;
+  // Drawn live by the world, every frame
+  if (src.kind === 'windows') return `w:${src.w}x${src.h}`;
   if (src.kind === 'text') {
     const sample = sampleOf(project);
     // Only the values this text uses, so editing the sample rebuilds just what shows it
@@ -270,7 +272,7 @@ function textLayout(layer: Layer, project: Book): TextLayout | null {
 /** Margin round a piece, in its own units, for its die-cut border */
 const padOf = (layer: Layer) => {
   const k = layer.source.kind;
-  if (k === 'paper' || k === 'cover') return 0;
+  if (k === 'paper' || k === 'cover' || k === 'windows') return 0;
   return Math.ceil(Math.max(0, layer.border)) + (k === 'text' ? TEXT_PAD : 2);
 };
 
@@ -297,6 +299,14 @@ async function buildBase(layer: Layer, project: Book, key: string): Promise<{ ca
   if (src.kind === 'paper') {
     const c = drawPaper(src, layer.id);
     featherEdge(c, (layer.feather ?? 0) * (c.width / src.w));
+    return { canvas: c, size: { w: src.w, h: src.h } };
+  }
+  if (src.kind === 'windows') {
+    // The world draws the windows itself; this blank sheet only stands in for it elsewhere
+    const c = makeCanvas(src.w, src.h);
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#cdbf9f';
+    ctx.fillRect(0, 0, c.width, c.height);
     return { canvas: c, size: { w: src.w, h: src.h } };
   }
   if (src.kind === 'cover') {
@@ -377,7 +387,7 @@ export function sourceSize(layer: Layer, project: Book): { w: number; h: number 
   const thread = Math.max(0, layer.thread ?? 0);
   const pad = padOf(layer) * 2;
   let w: number, h: number;
-  if (src.kind === 'paper') [w, h] = [src.w, src.h];
+  if (src.kind === 'paper' || src.kind === 'windows') [w, h] = [src.w, src.h];
   else if (src.kind === 'cover') [w, h] = [COVER_SIZE.w, COVER_SIZE.h];
   else if (src.kind === 'text') {
     const L = textLayout(layer, project)!;
