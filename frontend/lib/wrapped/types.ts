@@ -16,6 +16,10 @@ export interface LibraryBook {
   shelves: string[]; // Custom shelves / tags
   review?: string; // Plain text, HTML stripped
   readCount: number;
+  /** True when dateRead was taken from dateAdded because Goodreads had no read date */
+  dateEstimated?: boolean;
+  /** Goodreads' own cover, when the source sends one (PirateReads); Open Library's is preferred */
+  goodreadsCover?: string;
 }
 
 /** What Open Library could tell us about a book. */
@@ -62,9 +66,35 @@ export interface ReviewMoment {
   excerpt: string;
 }
 
+/** Where the library came from: the CSV export, or a public profile read through PirateReads */
+export type LibrarySource = 'export' | 'profile';
+
+/** Everything around the year's books: the other shelves, and how much the dates can be trusted. */
+export interface ShelfFacts {
+  source: LibrarySource;
+  /** Books finished the year before, for "up from last year" */
+  lastYear: number;
+  /** Every finished book with a date, any year */
+  allTime: number;
+  /** Did-not-finish books: shelved this year when the source has dates, else all of them; null when unknown */
+  dnf: number | null;
+  dnfThisYear: boolean;
+  /** Titles on the currently-reading shelf */
+  currentlyReading: string[];
+  /** Read books with no date at all, so not counted in any year */
+  undated: number;
+  /** This year's books whose finish date was taken from the day they were added */
+  estimatedDates: number;
+  /** The want-to-read count hit the counting cap, so it's "at least" */
+  toReadCapped: boolean;
+}
+
 export interface WrappedStats {
   year: number;
   toRead?: number | null; // Books on the want-to-read shelf, when known
+  shelf: ShelfFacts;
+  /** Many books marked read on one day: an import or catch-up, not a reading binge */
+  backfill: { date: string; count: number } | null;
   books: WrappedBook[]; // Read this year, in reading order
 
   pages: number;

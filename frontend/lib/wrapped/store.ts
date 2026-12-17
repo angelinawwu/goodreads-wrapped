@@ -4,7 +4,7 @@ import type { WrappedStats } from './types';
  * Hands the computed stats from the upload page to the story. Kept in memory for the
  * client-side navigation, and in sessionStorage so a refresh doesn't lose the story.
  */
-const KEY = 'gw-stats-v1';
+const KEY = 'gw-stats-v2'; // v2 added shelf facts and backfill
 let current: WrappedStats | null = null;
 
 export function saveStats(stats: WrappedStats) {
