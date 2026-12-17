@@ -110,7 +110,7 @@ export function parseLibrary(text: string): LibraryBook[] {
   const missing = REQUIRED_COLUMNS.filter((col) => !header.includes(col));
   if (missing.length > 0) {
     throw new ExportFormatError(
-      "That doesn't look like a Goodreads library export. Use the file from Goodreads › My Books › Import and export."
+      "That isn't a Goodreads library export. Look for goodreads_library_export.csv in your Downloads."
     );
   }
 

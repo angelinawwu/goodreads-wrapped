@@ -1,18 +1,37 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { track } from '@vercel/analytics';
-import Start26, { type StartPhase } from '@/components/wrapped26/Start26';
+import Start26, { type GuideStep, type StartPhase } from '@/components/wrapped26/Start26';
+import { DEMO_LIBRARY } from '@/lib/wrapped/demo';
 import { ExportFormatError, parseLibrary } from '@/lib/wrapped/csv';
 import { booksOfYear, buildWrapped, type OtherShelves } from '@/lib/wrapped/process';
 import { ProfileError, countShelf, currentlyReading, fetchLibrary, parseProfileInput, resolveUserId } from '@/lib/wrapped/piratereads';
-import { saveStats } from '@/lib/wrapped/store';
+import { loadStats, saveStats } from '@/lib/wrapped/store';
 import type { LibraryBook, WrappedBook } from '@/lib/wrapped/types';
 
 const EXPORT_URL = 'https://www.goodreads.com/review/import';
 /** This is Goodreads Wrapped 2026: every story is that year's, whatever else the library holds. */
 const YEAR = 2026;
+
+/** Chromium's file picker, which can open in Downloads, where the export lands. */
+type OpenFilePicker = (options: {
+  startIn?: 'downloads';
+  types?: { description: string; accept: Record<string, string[]> }[];
+}) => Promise<{ getFile: () => Promise<File> }[]>;
+
+const subscribe = () => () => {};
+
+/** Goodreads beside this page rather than over it, so the steps stay in view. Phones just get a tab. */
+function openGoodreads() {
+  const w = 640;
+  const h = Math.min(860, screen.availHeight);
+  const left = Math.max(0, screen.availWidth - w);
+  // noopener: Goodreads gets no handle on this page. It also means we can't watch the popup, so
+  // coming back is noticed by focus instead
+  window.open(EXPORT_URL, 'goodreads-export', `noopener,popup,width=${w},height=${h},left=${left},top=0`);
+}
 
 type Phase =
   | { name: 'idle'; error?: string }
@@ -24,6 +43,12 @@ export default function Home() {
   const [phase, setPhase] = useState<Phase>({ name: 'idle' });
   const [dragging, setDragging] = useState(false);
   const [profile, setProfile] = useState('');
+  const [step, setStep] = useState<GuideStep>('start');
+  const [back, setBack] = useState(false);
+  // Read in the browser only: the server has no storage, and no idea what it's running on
+  const hasLast = useSyncExternalStore(subscribe, () => !!loadStats(), () => false);
+  const phone = useSyncExternalStore(subscribe, () => matchMedia('(pointer: coarse)').matches, () => false);
+  const openedAt = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
 
@@ -106,6 +131,8 @@ export default function Home() {
       try {
         start(parseLibrary(await file.text()));
       } catch (error) {
+        // A file's error belongs with the export steps, not under the profile field
+        setStep((s) => (s === 'profile' ? 'start' : s));
         setPhase({
           name: 'idle',
           error:
@@ -117,6 +144,57 @@ export default function Home() {
     },
     [start]
   );
+
+  // A new step starts clean: an old error would hide its instructions
+  const goTo = (next: GuideStep) => {
+    setStep(next);
+    setPhase((p) => (p.name === 'idle' && p.error ? { name: 'idle' } : p));
+  };
+
+  const onOpenGoodreads = () => {
+    openGoodreads();
+    openedAt.current = Date.now();
+    setBack(false);
+    goTo('exporting');
+    track('Opened Goodreads export');
+  };
+
+  const chooseFile = async () => {
+    const picker = (window as Window & { showOpenFilePicker?: OpenFilePicker }).showOpenFilePicker;
+    if (!picker) {
+      inputRef.current?.click();
+      return;
+    }
+    try {
+      const [handle] = await picker({
+        startIn: 'downloads',
+        types: [{ description: 'Goodreads library export', accept: { 'text/csv': ['.csv'] } }],
+      });
+      readFile(await handle.getFile());
+    } catch (error) {
+      // Closing the picker is a no; anything else, fall back to the plain one
+      if (!(error instanceof DOMException && error.name === 'AbortError')) inputRef.current?.click();
+    }
+  };
+
+  const trySample = () => {
+    track('Tried sample');
+    start(DEMO_LIBRARY);
+  };
+
+  // Back from Goodreads (a popup closed or a tab switched back): the file is next
+  useEffect(() => {
+    if (step !== 'exporting') return;
+    const onReturn = () => {
+      if (document.visibilityState === 'visible' && Date.now() - openedAt.current > 1500) setBack(true);
+    };
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
+  }, [step]);
 
   // The whole page is a drop target, so nobody has to aim
   const onDragEnter = (e: DragEvent) => {
@@ -151,28 +229,40 @@ export default function Home() {
         profile={profile}
         onProfile={setProfile}
         onSubmit={() => readProfile(profile)}
-        onChooseFile={() => inputRef.current?.click()}
+        onChooseFile={chooseFile}
         dragging={dragging}
+        step={step}
+        onStep={goTo}
+        onOpenGoodreads={onOpenGoodreads}
+        back={back}
         fine={
           <>
+            {phone && <p>On a phone? Use your browser, not the Goodreads app: the app can’t export.</p>}
             <p>
-              Shelves are read through{' '}
-              <a href="https://www.piratereads.com" target="_blank" rel="noopener noreferrer">
-                PirateReads
-              </a>
-              ; only titles, authors and ISBNs go to{' '}
+              Your file stays in this browser; only titles, authors and ISBNs go to{' '}
               <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer">
                 Open Library
               </a>
-              . Private profile? Drop your{' '}
-              <a href={EXPORT_URL} target="_blank" rel="noopener noreferrer">
-                library export
-              </a>{' '}
-              here, or{' '}
-              <button type="button" onClick={() => inputRef.current?.click()} disabled={busy}>
-                choose the .csv
+              .{' '}
+              <button type="button" onClick={trySample} disabled={busy}>
+                See a sample story
               </button>
-              .
+              {hasLast && (
+                <>
+                  {' · '}
+                  <button type="button" onClick={() => router.push('/wrapped')} disabled={busy}>
+                    Open your last one
+                  </button>
+                </>
+              )}
+              {step !== 'profile' && (
+                <>
+                  {' · '}
+                  <button type="button" onClick={() => goTo('profile')} disabled={busy}>
+                    Use a profile link
+                  </button>
+                </>
+              )}
             </p>
           </>
         }
