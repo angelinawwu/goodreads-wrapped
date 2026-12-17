@@ -370,7 +370,7 @@ export function beatsFor(stats: WrappedStats, templates: Screen[]) {
   if (stats.pages > 0) still('pages', pages(ctx), 6);
   if (facts.n >= 3 && facts.busiest !== null) still('months', months(ctx));
   if (stats.ratedCount >= 2) still('ratings', ratings(ctx));
-  still('authors', authors(ctx), 6);
+  if (facts.n >= 1) still('authors', authors(ctx), 6);
   if (stats.topAuthor) still('topauthor', topAuthor(ctx));
 
   let carried: { color: string } | null = null;

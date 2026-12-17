@@ -70,7 +70,9 @@ export function factsFor(stats: WrappedStats) {
 
   // Books read
   const booksLine =
-    n > MEDIAN_BOOKS
+    n === 0
+      ? 'A blank page.\nThe best stories start there.'
+      : n > MEDIAN_BOOKS
       ? `That's ${Math.round(((n - MEDIAN_BOOKS) / MEDIAN_BOOKS) * 100).toLocaleString('en-US')}% more than\nthe median American adult.`
       : n < 6
         ? 'Small but mighty,\nlike a good novella.'
