@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AppWindow, Copy, Eye, EyeOff, Pause, Play, Plus, Redo2, RotateCcw, ScanEye, Scissors, Trash2, Undo2, X } from 'lucide-react';
+import { AppWindow, Copy, Eye, EyeOff, Hand, Pause, Play, Plus, Redo2, RotateCcw, ScanEye, Scissors, Trash2, Undo2, X } from 'lucide-react';
 import { AdjustSliders, PRESETS } from './Adjust';
 import { EASES } from './anim';
 import { buildPiece, sourceSize, thumbOf, usePlates } from './assets';
 import { DialSlider, Folder } from './controls';
 import { sampleOf } from './data';
 import { INK_SWATCHES, newLayer, PAPER_SWATCHES, tidyAdjust, uid, type Adjust, type AdjustId, type Asset, type Idle, type InsideProp, type Layer, type Project, type ShapeId, type WindowKit, type WindowLayer, type WindowShape, type WindowTemplate } from './model';
+import { useLook } from './look';
 import { SHAPES, TEXT_DEFAULT } from './place';
 import { pastedImages, uploadAsset } from './Stage';
 import { useStudio } from './store';
@@ -232,7 +233,8 @@ export default function GenreWindows() {
   const toggle = () => tween.play(raw >= 0.999 ? 0 : 1, duration);
 
   /* ----------------------------------------------- pointer on stage */
-  const onDown = (pt: Pt, placements: Placement[], e: React.PointerEvent): ((pt: Pt) => void) | null => {
+  // A press on the page that barely moves; one that moves looks around instead
+  const onTap = (pt: Pt) => {
     if (tab === 'genres') {
       if (raw > 0) {
         tween.play(0, duration);
@@ -243,9 +245,10 @@ export default function GenreWindows() {
         setEnterSlot(i);
         tween.play(1, matched[i]!.enter.duration);
       }
-      return null;
     }
-    if (!template) return null;
+  };
+  const onDown = (pt: Pt, placements: Placement[], e: React.PointerEvent): ((pt: Pt) => void) | null => {
+    if (tab === 'genres' || !template) return null;
     const hit = hitTest(placements, pt.x, pt.y);
     if (!hit) {
       setLid(null);
@@ -441,7 +444,7 @@ export default function GenreWindows() {
       </aside>
 
       <main className={w.center}>
-        <WindowStage scene={scene} onDown={onDown} dropping={dropping} />
+        <WindowStage scene={scene} onDown={onDown} onTap={onTap} dropping={dropping} hint={tab === 'genres'} />
         <div className={w.transport}>
           <button className={`${s.btn} ${w.playBtn}`} onClick={toggle} disabled={tab === 'genres' && !matched[enterSlot]} title="Step in / out (Space)">
             {tween.moving ? <Pause size={13} /> : <Play size={13} />}
@@ -517,13 +520,30 @@ export default function GenreWindows() {
 
 /* ================================================================= stage */
 
-function WindowStage({ scene, onDown, dropping }: { scene: Omit<Scene, 'px' | 'time' | 'onReady'>; onDown: (pt: Pt, placements: Placement[], e: React.PointerEvent) => ((pt: Pt) => void) | null; dropping: boolean }) {
+function WindowStage({
+  scene,
+  onDown,
+  onTap,
+  dropping,
+  hint,
+}: {
+  scene: Omit<Scene, 'px' | 'time' | 'onReady'>;
+  /** A press on a layer to drag it; null leaves the press to look around, or to tap */
+  onDown: (pt: Pt, placements: Placement[], e: React.PointerEvent) => ((pt: Pt) => void) | null;
+  onTap: (pt: Pt) => void;
+  dropping: boolean;
+  /** Show the viewer how to look around, where tilting the phone can't */
+  hint: boolean;
+}) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const placements = useRef<Placement[]>([]);
   const latest = useRef(scene);
   const [fit, setFit] = useState(0);
   const { W, H } = scene;
+  const look = useLook(W);
+  const [looking, setLooking] = useState(false);
+  const sample = look.sample;
 
   useEffect(() => {
     latest.current = scene;
@@ -554,12 +574,12 @@ function WindowStage({ scene, onDown, dropping }: { scene: Omit<Scene, 'px' | 't
         c.width = bw;
         c.height = bh;
       }
-      placements.current = renderWindows(ctx, { ...latest.current, px, time: now / 1000, onReady: () => {} });
+      placements.current = renderWindows(ctx, { ...latest.current, px, time: now / 1000, onReady: () => {}, look: sample(now) });
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [fit, W, H]);
+  }, [fit, W, H, sample]);
 
   const toFrame = (e: { clientX: number; clientY: number }): Pt => {
     const r = canvas.current!.getBoundingClientRect();
@@ -568,12 +588,28 @@ function WindowStage({ scene, onDown, dropping }: { scene: Omit<Scene, 'px' | 't
 
   const down = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
-    const move = onDown(toFrame(e), placements.current, e);
-    if (!move) return;
+    const at = toFrame(e);
+    const layerMove = onDown(at, placements.current, e);
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
+    // Off any layer, a drag looks around the scene and a press that stays put is a tap
+    let far = false;
+    const move =
+      layerMove ??
+      ((p: Pt) => {
+        const dx = p.x - at.x, dy = p.y - at.y;
+        if (!far && Math.hypot(dx, dy) * fit < 6) return;
+        if (!far) setLooking(true);
+        far = true;
+        look.drag({ x: dx, y: dy });
+      });
     const onMove = (ev: PointerEvent) => move(toFrame(ev));
-    const onUp = () => {
+    const onUp = (ev: PointerEvent) => {
+      if (!layerMove) {
+        look.release();
+        setLooking(false);
+        if (!far && ev.type === 'pointerup') onTap(at);
+      }
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', onUp);
       el.removeEventListener('pointercancel', onUp);
@@ -585,7 +621,15 @@ function WindowStage({ scene, onDown, dropping }: { scene: Omit<Scene, 'px' | 't
 
   return (
     <div className={w.stage} ref={wrap}>
-      <canvas ref={canvas} className={w.canvas} data-drop={dropping} style={{ width: W * fit, height: H * fit }} onPointerDown={down} />
+      <div className={w.frame} style={{ width: W * fit, height: H * fit }}>
+        <canvas ref={canvas} className={w.canvas} data-drop={dropping} data-look={hint} data-looking={looking} style={{ width: W * fit, height: H * fit }} onPointerDown={down} />
+        {hint && look.mode === 'drag' && (
+          <div className={w.lookHint} data-gone={!look.hinting} aria-hidden={!look.hinting}>
+            <Hand size={13} className={w.lookHand} />
+            Drag to look around
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -382,6 +382,12 @@ export type Scene = {
   page?: boolean;
   /** Leave every colour adjustment off, to compare */
   plain?: boolean;
+  /**
+   * Where the eye has moved to, in frame px: each layer behind the page
+   * slides that way by as much more as it stands further back, so the
+   * scenes shift against their windows as if looked into from one side
+   */
+  look?: { x: number; y: number };
   onReady: () => void;
 };
 
@@ -517,9 +523,11 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
       ex = lerp(ex, (end.cx - hx) * end.kp, u);
       ey = lerp(ey, (end.cy - hy) * end.kp, u);
     }
+    // Looking from one side moves the vanishing point with the eye: the page stays put, the far things move most
+    const lx = scene.look?.x ?? 0, ly = scene.look?.y ?? 0;
     const toLayer = (x: number, y: number, k: number): Pt => {
       const pull = 1 - k / view.kp;
-      return [hsx + ex * pull + (x - hx) * k, hsy + ey * pull + (y - hy) * k];
+      return [hsx + (ex + lx) * pull + (x - hx) * k, hsy + (ey + ly) * pull + (y - hy) * k];
     };
 
     ctx.save();
