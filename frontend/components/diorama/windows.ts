@@ -499,12 +499,28 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
      * would pull each scene toward the frame's middle by its depth: down in
      * the top window, up in the bottom one, so a template would sit
      * differently in each. Instead every window sees its scene as the top
-     * one does (the same vanishing point, relative to the hole), easing back
-     * to the true camera as it's entered, where it fills the frame.
+     * one does: its vanishing point sits the same distance from the hole.
+     *
+     * Entering, that distance is eased to the true camera's in screen px,
+     * in step with the hole's own straight slide, so each layer travels one
+     * way into place. (Easing it in page units let the zoom blow it up
+     * mid-way, and every layer dipped before rising to fill the frame.)
+     * A layer `d` behind the page sits off the hole by its own offset times
+     * k, plus that distance times (1 − k / kp), which is how far perspective
+     * pulls it toward the vanishing point; at u = 1 this is the real camera.
      */
     const ref = kit.slots[0] ?? slot;
-    const vx = view.cx + (hx - ref.x * W) * (1 - u), vy = view.cy + (hy - ref.y * H) * (1 - u);
-    const toLayer = (x: number, y: number, k: number): Pt => [W / 2 + (vx - view.cx) * view.kp + (x - vx) * k, H / 2 + (vy - view.cy) * view.kp + (y - vy) * k];
+    const [hsx, hsy] = toFrame(hx, hy, view.kp);
+    let ex = W / 2 - ref.x * W, ey = H / 2 - ref.y * H;
+    if (u > 0 && sv.template) {
+      const end = viewInto(kit, i, sv.template, 1, W, H);
+      ex = lerp(ex, (end.cx - hx) * end.kp, u);
+      ey = lerp(ey, (end.cy - hy) * end.kp, u);
+    }
+    const toLayer = (x: number, y: number, k: number): Pt => {
+      const pull = 1 - k / view.kp;
+      return [hsx + ex * pull + (x - hx) * k, hsy + ey * pull + (y - hy) * k];
+    };
 
     ctx.save();
     const clip = grow(holeOutline(hole, W, H), hx, hy, 1 + 10 / Math.min(slot.w * W, slot.h * H));
