@@ -312,7 +312,7 @@ export default function GenreWindows() {
       }
       if (!last) return;
       if (tab !== 'templates') setTab('templates');
-      tween.set(0);
+      // Stay on whichever view you pasted in: the window or inside
       setLid(last);
     };
   });
