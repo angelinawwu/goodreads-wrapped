@@ -391,6 +391,12 @@ export type Scene = {
   onReady: () => void;
 };
 
+/** How far the nearest and furthest layers swing, as shares of the eye's own swing (opposite ways) */
+const LOOK_FRONT = 1;
+const LOOK_BACK = 0.45;
+/** How much of the tilt shows through a window, before stepping in */
+const LOOK_WINDOW = 0.35;
+
 const pages = new Map<string, { page: HTMLCanvasElement; shadow: HTMLCanvasElement }>();
 
 /** The page with its windows torn through, and the shadow it casts into them (baked once, scaled with it) */
@@ -558,14 +564,21 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
     const layers = t.layers.filter((l) => !l.hidden).sort((a, b) => a.z - b.z);
     const zBack = layers.length ? layers[0].z : 0, zFront = layers.length ? layers[layers.length - 1].z : 0;
     /*
-     * Looking around turns the scene about its middle: the eye orbits a
-     * pivot halfway (in how far each moves) between the nearest and
-     * furthest layers, so that depth holds still, nearer layers swing one
-     * way and further ones the other. The page is the frame and stays put.
+     * Looking around turns the scene about a pivot between its nearest and
+     * furthest layers: that depth holds still, nearer layers swing one way
+     * and further ones the other. The page is the frame and stays put.
+     *
+     * The swing is measured across the scene's own depth, so a scene whose
+     * layers stand close together tilts as much as a deep one, the front
+     * always moving LOOK_FRONT of the eye's swing and the back LOOK_BACK the
+     * other way (the pivot sits toward the back, so a full-bleed backdrop
+     * barely shifts). Through a window it's a hint; inside, the full effect.
      */
-    const lx = scene.look?.x ?? 0, ly = scene.look?.y ?? 0;
+    const strength = lerp(LOOK_WINDOW, 1, u);
+    const lx = (scene.look?.x ?? 0) * strength, ly = (scene.look?.y ?? 0) * strength;
     const pullOf = (z: number) => 1 - depthScale(view.kp, -z) / view.kp;
-    const pivot = (pullOf(zBack) + pullOf(zFront)) / 2;
+    const pFront = pullOf(zFront), span = pullOf(zBack) - pFront;
+    const swingOf = (z: number) => (span > 1e-6 ? -LOOK_FRONT + ((pullOf(z) - pFront) / span) * (LOOK_FRONT + LOOK_BACK) : 0);
     for (const [j, l] of layers.entries()) {
       const piece = pieceNow(l, sv.book, scene.onReady);
       if (!piece) continue;
@@ -577,7 +590,7 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
       if (pose.opacity <= 0.001) continue;
       const k = depthScale(view.kp, -l.z);
       const [x0, y0] = toLayer(hx + pose.x, hy - pose.y, k);
-      const swing = 1 - k / view.kp - pivot;
+      const swing = swingOf(l.z);
       const x = x0 + lx * swing, y = y0 + ly * swing;
       const rot = (-pose.rotation * Math.PI) / 180;
       const s = k * pose.scale;
