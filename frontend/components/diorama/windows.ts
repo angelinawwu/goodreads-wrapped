@@ -494,6 +494,17 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
     holes.push(hole);
     const hx = slot.x * W, hy = slot.y * H;
     const u = scene.active === i ? scene.u : 0;
+    /*
+     * Where this window's scene vanishes to. One camera for the whole page
+     * would pull each scene toward the frame's middle by its depth: down in
+     * the top window, up in the bottom one, so a template would sit
+     * differently in each. Instead every window sees its scene as the top
+     * one does (the same vanishing point, relative to the hole), easing back
+     * to the true camera as it's entered, where it fills the frame.
+     */
+    const ref = kit.slots[0] ?? slot;
+    const vx = view.cx + (hx - ref.x * W) * (1 - u), vy = view.cy + (hy - ref.y * H) * (1 - u);
+    const toLayer = (x: number, y: number, k: number): Pt => [W / 2 + (vx - view.cx) * view.kp + (x - vx) * k, H / 2 + (vy - view.cy) * view.kp + (y - vy) * k];
 
     ctx.save();
     const clip = grow(holeOutline(hole, W, H), hx, hy, 1 + 10 / Math.min(slot.w * W, slot.h * H));
@@ -534,7 +545,7 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
       );
       if (pose.opacity <= 0.001) continue;
       const k = depthScale(view.kp, -l.z);
-      const [x, y] = toFrame(hx + pose.x, hy - pose.y, k);
+      const [x, y] = toLayer(hx + pose.x, hy - pose.y, k);
       const rot = (-pose.rotation * Math.PI) / 180;
       const s = k * pose.scale;
       const { w, h } = piece.size;
