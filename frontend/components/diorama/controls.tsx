@@ -12,6 +12,10 @@ import s from './diorama.module.css';
  *
  * The fill and handle only ever move by transform, and never animate: they
  * follow the pointer exactly.
+ *
+ * `curve` bends the track: the value is `min + (max − min) · t^curve` for a
+ * position `t` along it, so a curve above 1 gives the small values more room
+ * without losing the big ones.
  */
 export function DialSlider({
   label,
@@ -23,6 +27,7 @@ export function DialSlider({
   origin = min,
   reset,
   signed = min < 0,
+  curve = 1,
   onChange,
   title,
 }: {
@@ -38,11 +43,18 @@ export function DialSlider({
   reset?: number;
   /** Show a + on positive values */
   signed?: boolean;
+  /** Above 1, small values get more of the track (see above) */
+  curve?: number;
   onChange: (v: number) => void;
   title?: string;
 }) {
   const id = useId();
-  const pct = (v: number) => (Math.min(max, Math.max(min, v)) - min) / (max - min || 1);
+  const pct = (v: number) => ((Math.min(max, Math.max(min, v)) - min) / (max - min || 1)) ** (1 / curve);
+  const fromPct = (t: number) => {
+    const v = min + (max - min) * t ** curve;
+    return Math.min(max, Math.max(min, Math.round(v / step) * step));
+  };
+  const curved = curve !== 1;
   const o = pct(origin);
   const at = pct(value);
   const lo = Math.min(o, at);
@@ -68,12 +80,15 @@ export function DialSlider({
         id={id}
         className={s.dialInput}
         type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
+        min={curved ? 0 : min}
+        max={curved ? 1 : max}
+        step={curved ? 0.001 : step}
+        value={curved ? at : value}
         aria-valuetext={`${shown}${unit}`}
-        onChange={(e) => onChange(Number(e.target.value))}
+        onChange={(e) => {
+          const x = Number(e.target.value);
+          onChange(curved ? Number(fromPct(x).toFixed(digits)) : x);
+        }}
         onDoubleClick={reset != null ? () => onChange(reset) : undefined}
       />
     </div>
