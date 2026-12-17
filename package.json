@@ -7,7 +7,8 @@
     "dev": "npm run dev --prefix frontend",
     "build": "npm run build --prefix frontend",
     "lint": "npm run lint --prefix frontend",
-    "install:all": "npm install --prefix frontend"
+    "install:all": "npm install --prefix frontend",
+    "story:check": "npm run story:check --prefix frontend"
   },
   "engines": {
     "node": ">=18.0.0",

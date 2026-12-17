@@ -44,10 +44,11 @@ export const isDnfShelf = (shelf: string) => /did.?not.?finish|^dnf|abandon|unfi
 
 let shared: Sentiment | null = null;
 
-/** The sentence of a review that pulls hardest one way (1 warm, -1 harsh), or '' when none does. */
-export function strongestLine(text: string, direction: 1 | -1): string {
+/** The sentence of a review that pulls hardest one way (1 warm, -1 harsh), or '' when none pulls at least `min`. */
+export function strongestLine(text: string, direction: 1 | -1, min = 1): string {
   shared ??= new Sentiment();
-  return strongestSentence(shared, text, direction).excerpt;
+  const best = strongestSentence(shared, text, direction);
+  return best.score >= min ? best.excerpt : '';
 }
 
 /** Picks the sentence that pulls hardest in one direction, so the quote has some bite. */

@@ -1,0 +1,86 @@
+import type { WrappedBook } from '../types';
+import { fmt, heightOf, LINES, type LineId } from './lines';
+import type { Story } from './storyboard';
+
+/**
+ * A story as Diorama Studio reads it: one flat map of {token} → text, the same shape as
+ * the Studio's sample readers (components/diorama/data.ts). Every token in token-list.ts
+ * is always present; a value the reader doesn't have is '' (text) or '0' (numbers), so
+ * nothing shows as "{token}", "undefined" or "NaN".
+ */
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+const num = (n: number | null | undefined, digits = 0) => (n === null || n === undefined || !Number.isFinite(n) ? '0' : digits ? n.toFixed(digits) : fmt(n));
+/** A book's cover: Open Library's, else Goodreads' */
+const coverOf = (b?: WrappedBook) => b?.cover ?? b?.goodreadsCover ?? '';
+
+export function tokensFor(story: Story): Record<string, string> {
+  const r = story.reader;
+  const t: Record<string, string> = {};
+
+  t.year = String(r.year);
+  t.books = num(r.n);
+  t.lastYear = num(r.lastYear);
+  t.audiobooks = num(r.audiobooks);
+  t.pages = num(r.pages);
+  t.heightCm = num(r.heightCm);
+  const h = heightOf(r.heightCm);
+  t.height = h.value;
+  t.heightUnit = h.unit;
+
+  t.busiestMonth = r.busiest === null ? '' : MONTH_NAMES[r.busiest];
+  t.busiestMonthBooks = num(r.busiestCount);
+  r.months.forEach((c, i) => (t[`month${i + 1}`] = num(c)));
+
+  t.avgRating = num(r.avg, 1);
+  t.stars = num(r.stars);
+
+  t.authors = num(r.authors);
+  t.topAuthor = r.topAuthor?.name ?? '';
+  t.topAuthorBooks = num(r.topAuthor?.books.length ?? 0);
+  t.topQuote = r.topAuthorQuote?.text ?? '';
+  t.topQuoteFrom = r.topAuthorQuote?.title ?? '';
+
+  for (let i = 0; i < 5; i++) {
+    const g = r.genres[i];
+    t[`genre${i + 1}`] = g?.name ?? '';
+    t[`genre${i + 1}Pct`] = num(g ? g.share * 100 : 0);
+  }
+  t.genres = num(r.genres.length);
+  for (let i = 0; i < 4; i++) t[`guess${i + 1}`] = r.guess?.[i]?.label ?? '';
+  t.guessAnswer = num(r.guess ? r.guess.findIndex((c) => c.kind === 'top') + 1 : 0);
+
+  t.wantToRead = r.pile === null ? '0' : `${num(r.pile)}${r.pileCapped ? '+' : ''}`;
+  t.wantToReadDoneBy = r.pileDoneBy ? String(r.pileDoneBy) : '0';
+  t.dnf = num(r.dnf ?? 0);
+  t.currentlyReading = r.currentlyReading[0] ?? '';
+
+  // The hot take slot holds whichever book the beat talks about: the villain's or the soft spot's
+  const take = r.take.kind === 'villain' || r.take.kind === 'soft' ? r.take.moment : null;
+  t.hotTake = take?.book.shortTitle ?? '';
+  t.hotTakeAuthor = take?.book.author ?? '';
+  t.hotTakeRating = num(take?.book.rating ?? 0);
+  t.hotTakeAvg = num(take?.community ?? 0, 1);
+  t.isVillain = r.take.kind === 'villain' ? '1' : '0';
+  t.hotTakeCover = coverOf(take?.book);
+
+  t.archetype = r.archetype.name;
+  t.archetypeWhy = cap(r.archetype.because);
+
+  for (let i = 0; i < 5; i++) {
+    const b = r.favourites[i];
+    t[`top${i + 1}Title`] = b?.shortTitle ?? '';
+    t[`top${i + 1}Author`] = b?.author ?? '';
+    t[`top${i + 1}Rating`] = num(b?.rating ?? 0);
+    t[`top${i + 1}Cover`] = coverOf(b);
+  }
+
+  // Every line, said for this reader, whether or not its beat shows
+  for (const beat of story.beats) for (const [id, line] of Object.entries(beat.lines)) t[id] = line!.text;
+  for (const id of Object.keys(LINES) as LineId[]) t[id] ??= '';
+
+  for (const beat of story.beats) t[`show${beat.id[0].toUpperCase()}${beat.id.slice(1)}`] = beat.show ? '1' : '0';
+
+  return t;
+}
