@@ -2,6 +2,7 @@ import { findAsset } from './assets';
 import { newLayer, uid, type Asset, type CameraPose, type Cutout, type Hole, type HoleShape, type Layer, type Project, type Screen, type ShapeId, type TextSource } from './model';
 import { poseAt } from './anim';
 import { kitOf } from './windows';
+import { BAR_COUNT, BAR_H, BAR_LEFT, BAR_PITCH, BAR_TOP } from './bars';
 
 /**
  * Where new things land. Everything is placed on the "page plane" one focal
@@ -229,6 +230,46 @@ export function placeWindowLabels(project: Project, screen: Screen): Layer[] {
 export function placeArchetypeScene(project: Project, screen: Screen): Layer {
   const { w, h } = project.frame;
   return { ...placePageSheet(project, screen, ''), name: 'Archetype scene', source: { kind: 'windows', w, h, scene: 'archetype' }, shadow: 0 };
+}
+
+/**
+ * The genre bars page on a screen: placed like its page sheet, filling the
+ * frame, but a hair nearer than one. Zooming out of the top genre, its
+ * screen keeps the top genre's framing, so it lands just in front of the
+ * genre windows page and covers it as it appears.
+ */
+export function placeBars(project: Project, screen: Screen, paper?: string): Layer {
+  const { w, h } = project.frame;
+  const k = 1.001;
+  const cam = screen.camera;
+  return { ...placePageSheet(project, screen, ''), name: 'Genre bars', source: { kind: 'windows', w, h, paper, scene: 'bars' }, z: cam.z - project.focal * k, scale: k };
+}
+
+/** How far above its bar a genre's name sits, frame px to the middle of its line */
+const BAR_LABEL_GAP = 18;
+
+/**
+ * The genre bars' type: the line over the chart, and each genre's name and
+ * share just above its bar's left end, shown only for readers with that many
+ * genres. Plain text layers, so they take any type styling, and rise in as
+ * the camera settles on the page.
+ */
+export function placeBarLabels(project: Project, screen: Screen, ink = TEXT_DEFAULT.color): Layer[] {
+  const { w: W, h: H } = project.frame;
+  const cam = screen.camera;
+  const at = (x: number, y: number, i: number) => ({ screen: screen.id, x: cam.x + x, y: cam.y - y, z: cam.z - project.focal * (1 - 0.0015 * (i + 1)), rotation: cam.roll, shadow: 0 });
+  const width = 300;
+  return [
+    newLayer({ name: 'Genres line', source: { ...TEXT_DEFAULT, color: ink, text: '{genresLine}', size: 26, width: 320 }, ...at(0, -0.36 * H, 0) }),
+    ...Array.from({ length: BAR_COUNT }, (_, i) =>
+      newLayer({
+        name: `Genre ${i + 1} bar label`,
+        source: { ...TEXT_DEFAULT, color: ink, text: `{genre${i + 1}} · {genre${i + 1}Pct}%`, size: 20, italic: true, align: 'left', width },
+        when: { token: 'genres', op: '>=', value: i + 1 },
+        ...at(BAR_LEFT * W + width / 2 - W / 2, (BAR_TOP + i * BAR_PITCH - BAR_H / 2) * H - BAR_LABEL_GAP - H / 2, i + 1),
+      }),
+    ),
+  ];
 }
 
 /** The archetype's name and subtitle over its scene, low on the screen */

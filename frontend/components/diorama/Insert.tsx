@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { BookMarked, ChevronDown, Keyboard, Shapes, Type } from 'lucide-react';
 import { COVER_SLOTS } from './data';
-import { newPage, type ShapeId, type TextSource } from './model';
-import { placeArchetypeLabels, placeArchetypeScene, placeCover, placeDoorWall, placeShape, placeText, placeWindowLabels, placeWindows, SHAPES, TEXT_DEFAULT } from './place';
+import { newPage, sortScreens, type ShapeId, type TextSource } from './model';
+import { placeArchetypeLabels, placeArchetypeScene, placeBarLabels, placeBars, placeCover, placeDoorWall, placeShape, placeText, placeWindowLabels, placeWindows, SHAPES, TEXT_DEFAULT } from './place';
+import { isBars } from './bars';
 import { eyeOf } from './Stage';
 import { useStudio } from './store';
 import { ShapeGlyph } from './MakeFields';
@@ -97,6 +98,44 @@ export function insertArchetypeScene() {
   }
   const labelled = st.project.layers.some((l) => l.screen === screen.id && l.source.kind === 'text' && /\{archetype\}/.test(l.source.text));
   st.edit((p) => ({ ...p, layers: [...p.layers, placeArchetypeScene(p, screen), ...(labelled ? [] : placeArchetypeLabels(p, screen))] }));
+  st.set('leftTab', 'layers');
+}
+
+/**
+ * Puts the genre bars on the screen you're resting on, with the line over
+ * them and each genre's name. Right after the top genre (the screen a window
+ * travel stepped into), it zooms out of that scene: the screen takes the top
+ * genre's framing and a window travel, on the windows page's paper.
+ */
+export function insertBars() {
+  const st = useStudio.getState();
+  const screen = st.restingScreen();
+  if (!screen) {
+    toast('Rest on a screen to put the genre bars on it');
+    return;
+  }
+  const p = st.project;
+  if (p.layers.some((l) => l.screen === screen.id && isBars(l))) {
+    toast('This screen already shows the genre bars');
+    return;
+  }
+  const screens = sortScreens(p.screens);
+  const i = screens.findIndex((x) => x.id === screen.id);
+  const inside = screens[i - 1]?.travel.mode === 'window' ? screens[i - 1] : null;
+  const quiz = inside ? screens[i - 2] : null;
+  const windows = quiz && p.layers.find((l) => l.screen === quiz.id && l.source.kind === 'windows' && !l.source.scene);
+  const bare = !p.layers.some((l) => l.screen === screen.id);
+  // Zooming out needs the top genre's framing; only moved on a screen with nothing of its own to leave behind
+  const out = inside && bare ? { ...screen, camera: { ...inside.camera }, travel: { ...screen.travel, mode: 'window' as const, twist: 0 } } : screen;
+  const paper = windows?.source.kind === 'windows' ? windows.source.paper : screen.travel.mode === 'page' ? (screen.travel.page ?? newPage()).paper : undefined;
+  const labelled = p.layers.some((l) => l.screen === screen.id && l.source.kind === 'text' && /\{genresLine\}/.test(l.source.text));
+  const labels = placeBarLabels(p, out).filter((l) => !labelled || l.name !== 'Genres line');
+  st.edit((q) => ({
+    ...q,
+    screens: q.screens.map((x) => (x.id === out.id ? out : x)),
+    layers: [...q.layers, placeBars(q, out, paper), ...labels],
+  }));
+  if (inside && !bare) toast('Genre bars added', { description: 'Set this screen’s path to Window to zoom out of the top genre.' });
   st.set('leftTab', 'layers');
 }
 
@@ -223,6 +262,17 @@ export function InsertBar() {
             >
               <span>Archetype scene</span>
               <span className={s.faint}>The reader&rsquo;s archetype scene fills this screen</span>
+            </button>
+            <button
+              className={s.menuItem}
+              role="menuitem"
+              onClick={() => {
+                insertBars();
+                close();
+              }}
+            >
+              <span>Genre bars</span>
+              <span className={s.faint}>The top five genres as bars, zooming out of the top genre</span>
             </button>
           </>
         )}

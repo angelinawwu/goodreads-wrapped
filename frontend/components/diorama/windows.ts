@@ -163,11 +163,11 @@ export type View = { cx: number; cy: number; kp: number };
  * geometrically, so the push reads as a steady dive; the hole's place on the
  * screen slides straight to where it ends up, so it never swings out first.
  */
-export function viewInto(kit: WindowKit, slotIndex: number, template: WindowTemplate, u: number, W: number, H: number): View {
+export function viewInto(kit: WindowKit, slotIndex: number, template: WindowTemplate, u: number, W: number, H: number, shape: WindowShape = template.shape, endKp?: number): View {
   const slot = kit.slots[slotIndex];
-  const hole = holeFor(template.shape, slot, slotIndex);
+  const hole = holeFor(shape, slot, slotIndex);
   const hx = slot.x * W, hy = slot.y * H;
-  const kp1 = coverOf(hole, W, H) * Math.max(1, template.enter.zoom);
+  const kp1 = endKp ?? coverOf(hole, W, H) * Math.max(1, template.enter.zoom);
   const kp = Math.exp(u * Math.log(kp1));
   const cx1 = hx + template.enter.pan.x, cy1 = hy - template.enter.pan.y;
   const sx = lerp(hx, W / 2 + (hx - cx1) * kp1, u);
@@ -374,6 +374,16 @@ export type Scene = {
    * it, as if the diorama were tilted in your hands
    */
   look?: { x: number; y: number };
+  /** Every hole torn as this shape, whatever its template says (the genre bars are all panes) */
+  shape?: WindowShape;
+  /**
+   * The page scale the active scene ends up seen at, when it isn't this
+   * page's own: the genre bars zoom out of the top genre's scene as it looked
+   * through its window, so their bar pushes in far enough to cover the frame
+   * while the scene inside grows only as far as the window's did. Its page
+   * shadow fades out as the camera goes in, since the window's never showed.
+   */
+  insideKp?: number;
   onReady: () => void;
 };
 
@@ -476,7 +486,10 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
   const placements: Placement[] = [];
   lookBudget = 2;
   const active = scene.active != null ? scene.slots[scene.active] : null;
-  const view: View = active?.template && scene.u > 0 ? viewInto(kit, scene.active!, active.template, scene.u, W, H) : { cx: W / 2, cy: H / 2, kp: 1 };
+  const entering = active?.template && scene.u > 0 ? active.template : null;
+  const view: View = entering ? viewInto(kit, scene.active!, entering, scene.u, W, H, scene.shape ?? entering.shape) : { cx: W / 2, cy: H / 2, kp: 1 };
+  // The camera the active window's scene is seen by: the page's own, unless it ends up at another page's scale
+  const inside: View = entering && scene.insideKp ? viewInto(kit, scene.active!, entering, scene.u, W, H, scene.shape ?? entering.shape, scene.insideKp) : view;
   const toFrame = (x: number, y: number, k: number): Pt => [W / 2 + (x - view.cx) * k, H / 2 + (y - view.cy) * k];
 
   ctx.setTransform(px, 0, 0, px, 0, 0);
@@ -488,7 +501,7 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
   scene.slots.forEach((sv, i) => {
     const slot = kit.slots[i];
     if (!sv || !slot) return;
-    const hole = holeFor(sv.template?.shape ?? 'pane', slot, i);
+    const hole = holeFor(scene.shape ?? sv.template?.shape ?? 'pane', slot, i);
     holes.push(hole);
     const hx = slot.x * W, hy = slot.y * H;
     const u = scene.active === i ? scene.u : 0;
@@ -508,15 +521,16 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
      * pulls it toward the vanishing point; at u = 1 this is the real camera.
      */
     const ref = kit.slots[0] ?? slot;
-    const [hsx, hsy] = toFrame(hx, hy, view.kp);
+    const cam = scene.active === i ? inside : view;
+    const hsx = W / 2 + (hx - cam.cx) * cam.kp, hsy = H / 2 + (hy - cam.cy) * cam.kp;
     let ex = W / 2 - ref.x * W, ey = H / 2 - ref.y * H;
     if (u > 0 && sv.template) {
-      const end = viewInto(kit, i, sv.template, 1, W, H);
+      const end = viewInto(kit, i, sv.template, 1, W, H, scene.shape ?? sv.template.shape, scene.insideKp);
       ex = lerp(ex, (end.cx - hx) * end.kp, u);
       ey = lerp(ey, (end.cy - hy) * end.kp, u);
     }
     const toLayer = (x: number, y: number, k: number): Pt => {
-      const pull = 1 - k / view.kp;
+      const pull = 1 - k / cam.kp;
       return [hsx + ex * pull + (x - hx) * k, hsy + ey * pull + (y - hy) * k];
     };
 
@@ -562,7 +576,7 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
      */
     const strength = lerp(LOOK_WINDOW, 1, u);
     const lx = (scene.look?.x ?? 0) * strength, ly = (scene.look?.y ?? 0) * strength;
-    const pullOf = (z: number) => 1 - depthScale(view.kp, -z) / view.kp;
+    const pullOf = (z: number) => 1 - depthScale(cam.kp, -z) / cam.kp;
     const pFront = pullOf(zFront), span = pullOf(zBack) - pFront;
     const swingOf = (z: number) => (span > 1e-6 ? -LOOK_FRONT + ((pullOf(z) - pFront) / span) * (LOOK_FRONT + LOOK_BACK) : 0);
     for (const [j, l] of layers.entries()) {
@@ -574,7 +588,7 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
         scene.time,
       );
       if (pose.opacity <= 0.001) continue;
-      const k = depthScale(view.kp, -l.z);
+      const k = depthScale(cam.kp, -l.z);
       const [x0, y0] = toLayer(hx + pose.x, hy - pose.y, k);
       const swing = swingOf(l.z);
       const x = x0 + lx * swing, y = y0 + ly * swing;
@@ -614,7 +628,9 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
     const { page, shadow } = pageCanvas(kit, holes, W, H);
     const [x0, y0] = toFrame(0, 0, view.kp);
     // The page stands off the scenes behind it: its shadow falls into each hole from the top left
+    ctx.globalAlpha = scene.insideKp ? 1 - scene.u : 1;
     ctx.drawImage(shadow, x0, y0, W * view.kp, H * view.kp);
+    ctx.globalAlpha = 1;
     ctx.drawImage(page, x0, y0, W * view.kp, H * view.kp);
   }
 

@@ -7,6 +7,7 @@ import { coverBook, fillOf, passes, sampleOf } from './data';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
 import { bookFor, kitOf, renderWindows, windowTemplates, type SlotView } from './windows';
 import { nameOfArchetype, revealAt, sceneFor, sceneKitOf } from './archetypes';
+import { barsScene, zoomOutAt } from './bars';
 
 /**
  * The world, drawn with one WebGL context into one canvas that spans the
@@ -757,6 +758,7 @@ export class World {
     const live = node.live;
     if (!live || layer.source.kind !== 'windows') return;
     if (layer.source.scene === 'archetype') return this.drawScene(live, layer, project, sample, t, idleT);
+    if (layer.source.scene === 'bars') return this.drawBars(live, layer, project, sample, t, idleT);
     const u = windowEnterAt(project, layer, t);
     const key = `${idleT}|${u}`;
     if (live.drawn === key) return;
@@ -798,6 +800,32 @@ export class World {
       px: live.canvas.width / w,
       page: false,
       noun: 'scene',
+      onReady: () => (live.drawn = ''),
+    });
+    live.tex.needsUpdate = true;
+  }
+
+  /** The top genres as bars torn through the page, zooming out of the top genre's scene across a window travel to its screen */
+  private drawBars(live: NonNullable<LayerNode['live']>, layer: Layer, project: Project, sample: Record<string, string>, t: number, idleT: number) {
+    if (layer.source.kind !== 'windows') return;
+    const u = zoomOutAt(project, layer, t);
+    const data = [1, 2, 3, 4, 5].map((n) => `${sample[`genre${n}`] ?? ''}:${sample[`genre${n}Pct`] ?? ''}`).join('|');
+    const key = `bars|${data}|${idleT}|${u}`;
+    if (live.drawn === key) return;
+    live.drawn = key;
+    const { w, h, paper } = layer.source;
+    const { kit, slots, insideKp } = barsScene(project, sample, w, h);
+    renderWindows(live.ctx, {
+      W: w,
+      H: h,
+      kit: paper ? { ...kit, paper } : kit,
+      slots,
+      active: u > 0 ? 0 : null,
+      u,
+      time: idleT,
+      px: live.canvas.width / w,
+      shape: 'pane',
+      insideKp,
       onReady: () => (live.drawn = ''),
     });
     live.tex.needsUpdate = true;
