@@ -43,6 +43,7 @@ export const TOKENS: Token[] = [
   { id: 'hotTakeAvg', label: 'Everyone else’s', group: 'The dark side', numeric: true },
   { id: 'isVillain', label: 'Rated it lower (1) or higher (0)', group: 'The dark side', numeric: true },
   { id: 'archetype', label: 'Archetype', group: 'You' },
+  { id: 'archetypeId', label: 'Archetype id (picks its scene)', group: 'You' },
   { id: 'archetypeLine', label: 'Archetype subtitle', group: 'You' },
   { id: 'archetypeWhy', label: 'Why (the stats that won it)', group: 'You' },
   ...[1, 2, 3, 4, 5].flatMap((n) => [

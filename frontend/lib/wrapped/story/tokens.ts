@@ -61,6 +61,7 @@ export function tokensFor(story: Story): Record<string, string> {
   t.hotTakeCover = coverOf(take?.book);
 
   t.archetype = r.archetype.name;
+  t.archetypeId = r.archetype.id;
   t.archetypeWhy = cap(r.archetype.because);
 
   for (let i = 0; i < 5; i++) {
