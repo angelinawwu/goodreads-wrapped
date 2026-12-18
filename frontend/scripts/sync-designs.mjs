@@ -73,8 +73,31 @@ function mirrorStory() {
   log('updated designs/story-2026.json from the Studio');
 }
 
+/**
+ * The environment for this script's git calls. Git hands hooks GIT_DIR (and,
+ * mid-commit, GIT_INDEX_FILE and friends); left in place, git run from
+ * frontend/ takes frontend/ for the top of the work tree, which in a linked
+ * worktree commits the design files as root-level designs/*.json. Dropping
+ * them lets git find the repository from `cwd`, as it does outside a hook.
+ */
+const GIT_ENV = Object.fromEntries(
+  Object.entries(process.env).filter(
+    ([key]) =>
+      ![
+        'GIT_DIR',
+        'GIT_WORK_TREE',
+        'GIT_INDEX_FILE',
+        'GIT_PREFIX',
+        'GIT_COMMON_DIR',
+        'GIT_OBJECT_DIRECTORY',
+        'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+      ].includes(key),
+  ),
+);
+
 /** Runs git from `cwd` (the repo root, once known), returning its output. */
-const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const git = (cwd, ...args) =>
+  execFileSync('git', args, { cwd, env: GIT_ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 /** Commits changed design files by themselves, leaving anything else staged untouched. */
 function commitDesigns() {
@@ -106,11 +129,11 @@ function commitDesigns() {
     return;
   }
   const paths = changed.map(({ file }) => file);
-  execFileSync('git', ['add', '--', ...paths], { cwd: root });
+  execFileSync('git', ['add', '--', ...paths], { cwd: root, env: GIT_ENV });
   execFileSync('git', ['commit', '--quiet', '-m', MESSAGE, '--only', '--', ...paths], {
     cwd: root,
     stdio: 'inherit',
-    env: { ...process.env, [GUARD]: '1' },
+    env: { ...GIT_ENV, [GUARD]: '1' },
   });
   log(`committed ${paths.join(', ')}`);
 }
