@@ -319,9 +319,9 @@ export function drawPaper(src: PaperSource, seedKey: string): HTMLCanvasElement 
   trace(ctx, pts);
   ctx.fill();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  paperGrain(ctx, c.width, c.height, seed + 7);
+  if (!src.bare) paperGrain(ctx, c.width, c.height, seed + 7);
   ctx.scale(R, R);
-  if (src.page) agePage(ctx, src.w, src.h);
+  if (src.page && !src.bare) agePage(ctx, src.w, src.h);
   for (const hole of src.holes ?? []) {
     const b = holeBox(hole, src.w, src.h);
     if (b.w < 1 || b.h < 1) continue;

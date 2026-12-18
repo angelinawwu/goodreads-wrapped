@@ -59,6 +59,13 @@ uniform vec2 lightSize;
 uniform float lightOn;
 // How far the layer has dimmed for standing toward the back of its scene
 uniform float dim;
+// A genre windows page, surfaced as the blank page is: where the page is (the bare page drawn alone),
+// whether there is one, its paper, the camera it was drawn from (page px in the middle, scale), and its size
+uniform sampler2D pageMap;
+uniform float pageOn;
+uniform vec3 pagePaper;
+uniform vec3 pageView;
+uniform vec2 pageSize;
 varying vec2 vUv;
 varying vec4 vClip;
 
@@ -130,6 +137,21 @@ float tight(vec2 uv, vec2 r) {
   return a / 10.0;
 }
 
+/*PAPER*/
+float pageBox(vec2 p, vec2 b) {
+  vec2 d = abs(p) - b;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+// The page's paper at this point, exactly as the blank page draws it (no light, no grade),
+// carrying the bare page's own detail (torn rims, cut edges) as a ratio to its flat colour
+vec3 pagePaperAt(vec3 bare) {
+  vec2 f = vec2(vUv.x, 1.0 - vUv.y) * pageSize;
+  vec2 pp = (f - pageSize * 0.5) / pageView.z + pageView.xy;
+  vec2 q = (pp - pageSize * 0.5) * vec2(1.0, -1.0);
+  vec3 c = aged(pagePaper * paperTone(q), q, max(0.0, -pageBox(q, pageSize * 0.5)));
+  return c * bare / max(pagePaper, vec3(0.001));
+}
+
 void main() {
   if (shadow > 0.0) {
     if (ready < 0.5) discard;
@@ -150,6 +172,11 @@ void main() {
     vec3 rgb = adjust(c.rgb, adjA, adjB, adjC);
     rgb = adjust(rgb, gradeA, gradeB, gradeC);
     rgb = mix(rgb, vec3(0.047, 0.031, 0.086), dim) * falloff();
+    if (pageOn > 0.5) {
+      vec4 pg = texture2D(pageMap, vUv);
+      // Canvas textures upload unpremultiplied
+      if (pg.a > 0.0) rgb = mix(rgb, pagePaperAt(pg.rgb), pg.a);
+    }
     gl_FragColor = vec4(mix(rgb, haze, hazeAmt), c.a * opacity * shown(vUv));
   }
   if (gl_FragColor.a < 0.004) discard;
@@ -452,7 +479,14 @@ type LayerNode = {
   /** Text is picked anywhere in its block of words, not just on the strokes of its letters */
   text: boolean;
   /** The genre windows, drawn into this canvas every frame they're in view */
-  live: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; drawn: string } | null;
+  live: {
+    canvas: HTMLCanvasElement;
+    ctx: CanvasRenderingContext2D;
+    tex: THREE.CanvasTexture;
+    /** The page alone, so the shader can surface it with the blank page's paper */
+    page: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture };
+    drawn: string;
+  } | null;
 };
 
 /** Canvas px per frame px for a live windows page */
@@ -476,7 +510,8 @@ const SELECT = new THREE.Color('#6aa7ff');
 function makeMaterial(shadow: number) {
   return new THREE.ShaderMaterial({
     vertexShader: VERT,
-    fragmentShader: FRAG,
+    // The paper functions are declared after FRAG, so they're spliced in here
+    fragmentShader: FRAG.replace('/*PAPER*/', PAPER_GLSL),
     uniforms: {
       map: { value: null },
       opacity: { value: 1 },
@@ -502,6 +537,11 @@ function makeMaterial(shadow: number) {
       reveal: { value: 1 },
       revealFrom: { value: 4 },
       dim: { value: 0 },
+      pageMap: { value: null },
+      pageOn: { value: 0 },
+      pagePaper: { value: new THREE.Color() },
+      pageView: { value: new THREE.Vector3(0, 0, 1) },
+      pageSize: { value: new THREE.Vector2(1, 1) },
       ...FRAME_LIGHT,
     },
     transparent: true,
@@ -677,6 +717,9 @@ export class World {
           this.makeLive(node, layer.source.w, layer.source.h, layer.source.paper);
         }
       } else if (node.live) {
+        node.live.page.tex.dispose();
+        node.mesh.material.uniforms.pageMap.value = null;
+        node.mesh.material.uniforms.pageOn.value = 0;
         node.live = null;
         node.key = '';
       }
@@ -734,19 +777,30 @@ export class World {
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = paper ?? kitOf(this.project ?? {}).paper;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.NoColorSpace;
-    // Redrawn every frame: no mipmaps to rebuild each time
-    tex.generateMipmaps = false;
-    tex.minFilter = THREE.LinearFilter;
+    const texOf = (c: HTMLCanvasElement) => {
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.NoColorSpace;
+      // Redrawn every frame: no mipmaps to rebuild each time
+      t.generateMipmaps = false;
+      t.minFilter = THREE.LinearFilter;
+      return t;
+    };
+    const tex = texOf(canvas);
+    const pageCanvas = document.createElement('canvas');
+    pageCanvas.width = canvas.width;
+    pageCanvas.height = canvas.height;
+    const page = { canvas: pageCanvas, ctx: pageCanvas.getContext('2d')!, tex: texOf(pageCanvas) };
     const old = node.mesh.material.uniforms.map.value as THREE.Texture | null;
     for (const m of [node.mesh.material, node.shadow.material]) {
       m.uniforms.map.value = tex;
       m.uniforms.ready.value = 1;
     }
     old?.dispose();
+    node.live?.page.tex.dispose();
+    node.mesh.material.uniforms.pageMap.value = page.tex;
+    node.mesh.material.uniforms.pageOn.value = 0;
     node.piece = null;
-    node.live = { canvas, ctx, tex, drawn: '' };
+    node.live = { canvas, ctx, tex, page, drawn: '' };
   }
 
   /**
@@ -757,18 +811,24 @@ export class World {
   private drawLive(node: LayerNode, layer: Layer, project: Project, sample: Record<string, string>, t: number, idleT: number) {
     const live = node.live;
     if (!live || layer.source.kind !== 'windows') return;
-    if (layer.source.scene === 'archetype') return this.drawScene(live, layer, project, sample, t, idleT);
-    if (layer.source.scene === 'bars') return this.drawBars(live, layer, project, sample, t, idleT);
+    // A scene with no page over it has no paper for the shader to surface
+    if (layer.source.scene === 'archetype') {
+      node.mesh.material.uniforms.pageOn.value = 0;
+      return this.drawScene(live, layer, project, sample, t, idleT);
+    }
+    if (layer.source.scene === 'bars') return this.drawBars(node, live, layer, project, sample, t, idleT);
     const u = windowEnterAt(project, layer, t);
-    const key = `${idleT}|${u}`;
+    const { w, h } = layer.source;
+    const kit = kitOf(project);
+    const paper = this.pagePaper(layer);
+    const key = `${paper}|${idleT}|${u}`;
     if (live.drawn === key) return;
     live.drawn = key;
-    const { w, h, paper } = layer.source;
-    const kit = kitOf(project);
     renderWindows(live.ctx, {
       W: w,
       H: h,
-      kit: paper ? { ...kit, paper } : kit,
+      kit: { ...kit, paper },
+      ...this.pageOut(node, paper, w, h),
       slots: windowSlots(project, sample),
       active: u > 0 ? 0 : null,
       u,
@@ -779,6 +839,35 @@ export class World {
       onReady: () => (live.drawn = ''),
     });
     live.tex.needsUpdate = true;
+  }
+
+  /**
+   * The paper a windows page is made of: the blank page's, the one the last
+   * wipe left, so the page reads as that same sheet with holes torn in it.
+   */
+  private pagePaper(layer: Layer) {
+    const own = layer.source.kind === 'windows' ? layer.source.paper : undefined;
+    return this.wiped.paper ?? own ?? kitOf(this.project ?? {}).paper;
+  }
+
+  /**
+   * renderWindows options that draw a windows page bare and once more alone,
+   * and set the shader to surface it as the blank page is: same paper, same
+   * grain and browned edges, no frame light and no grade.
+   */
+  private pageOut(node: LayerNode, paper: string, w: number, h: number) {
+    const live = node.live!;
+    const u = node.mesh.material.uniforms;
+    u.pageOn.value = 1;
+    u.pagePaper.value.copy(rawColor(paper));
+    u.pageSize.value.set(w, h);
+    return {
+      pageTo: live.page.ctx,
+      onView: (v: { cx: number; cy: number; kp: number }) => {
+        u.pageView.value.set(v.cx, v.cy, v.kp);
+        live.page.tex.needsUpdate = true;
+      },
+    };
   }
 
   /** The reader's archetype scene, full frame with no page over it, pushing in as its screen arrives */
@@ -810,19 +899,21 @@ export class World {
   }
 
   /** The top genres as bars torn through the page, zooming out of the top genre's scene across a window travel to its screen */
-  private drawBars(live: NonNullable<LayerNode['live']>, layer: Layer, project: Project, sample: Record<string, string>, t: number, idleT: number) {
+  private drawBars(node: LayerNode, live: NonNullable<LayerNode['live']>, layer: Layer, project: Project, sample: Record<string, string>, t: number, idleT: number) {
     if (layer.source.kind !== 'windows') return;
     const u = zoomOutAt(project, layer, t);
     const data = [1, 2, 3, 4, 5].map((n) => `${sample[`genre${n}`] ?? ''}:${sample[`genre${n}Pct`] ?? ''}`).join('|');
-    const key = `bars|${data}|${idleT}|${u}`;
+    const paper = this.pagePaper(layer);
+    const key = `bars|${paper}|${data}|${idleT}|${u}`;
     if (live.drawn === key) return;
     live.drawn = key;
-    const { w, h, paper } = layer.source;
+    const { w, h } = layer.source;
     const { kit, slots, insideKp } = barsScene(project, sample, w, h);
     renderWindows(live.ctx, {
       W: w,
       H: h,
-      kit: paper ? { ...kit, paper } : kit,
+      kit: { ...kit, paper },
+      ...this.pageOut(node, paper, w, h),
       slots,
       active: u > 0 ? 0 : null,
       u,

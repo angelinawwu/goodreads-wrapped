@@ -109,6 +109,8 @@ export type PaperSource = {
    * like the blank page a page turn leaves, so holes can be torn in it.
    */
   page?: true;
+  /** Flat colour only, no grain or aging: for paper the story's shader surfaces itself */
+  bare?: true;
 };
 
 /**

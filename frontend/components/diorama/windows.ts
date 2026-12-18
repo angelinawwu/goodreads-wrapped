@@ -390,6 +390,15 @@ export type Scene = {
    * with this off: one light, the same on every screen.
    */
   light?: boolean;
+  /**
+   * For the story's 3D world, which surfaces the page with the same paper as
+   * the blank page a wipe leaves: the page is drawn bare (its colour, torn
+   * edges and cuts, no grain or aging), and once more on its own into this
+   * context, so the world knows where the page is.
+   */
+  pageTo?: CanvasRenderingContext2D;
+  /** Told the camera the page was drawn from, so the world's paper moves with it */
+  onView?: (view: View) => void;
   onReady: () => void;
 };
 
@@ -402,12 +411,12 @@ const LOOK_WINDOW = 0.35;
 const pages = new Map<string, { page: HTMLCanvasElement; shadow: HTMLCanvasElement }>();
 
 /** The page with its windows torn through, and the shadow it casts into them (baked once, scaled with it) */
-function pageCanvas(kit: WindowKit, holes: Hole[], W: number, H: number) {
-  const key = `${kit.paper}|${W}x${H}|${JSON.stringify(holes)}`;
+function pageCanvas(kit: WindowKit, holes: Hole[], W: number, H: number, bare = false) {
+  const key = `${kit.paper}|${bare}|${W}x${H}|${JSON.stringify(holes)}`;
   let c = pages.get(key);
   if (!c) {
     if (pages.size > 16) pages.clear();
-    const page = drawPaper({ kind: 'paper', w: W, h: H, color: kit.paper, page: true, holes }, 'genre-windows');
+    const page = drawPaper({ kind: 'paper', w: W, h: H, color: kit.paper, page: true, holes, ...(bare ? { bare: true as const } : {}) }, 'genre-windows');
     const shadow = document.createElement('canvas');
     shadow.width = page.width;
     shadow.height = page.height;
@@ -497,6 +506,12 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
   // The camera the active window's scene is seen by: the page's own, unless it ends up at another page's scale
   const inside: View = entering && scene.insideKp ? viewInto(kit, scene.active!, entering, scene.u, W, H, scene.shape ?? entering.shape, scene.insideKp) : view;
   const toFrame = (x: number, y: number, k: number): Pt => [W / 2 + (x - view.cx) * k, H / 2 + (y - view.cy) * k];
+  scene.onView?.(view);
+  const pageTo = scene.pageTo;
+  if (pageTo) {
+    pageTo.setTransform(px, 0, 0, px, 0, 0);
+    pageTo.clearRect(0, 0, W, H);
+  }
 
   ctx.setTransform(px, 0, 0, px, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -635,13 +650,14 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
   });
 
   if (scene.page !== false && holes.length) {
-    const { page, shadow } = pageCanvas(kit, holes, W, H);
+    const { page, shadow } = pageCanvas(kit, holes, W, H, !!pageTo);
     const [x0, y0] = toFrame(0, 0, view.kp);
     // The page stands off the scenes behind it: its shadow falls into each hole from the top left
     ctx.globalAlpha = scene.insideKp ? 1 - scene.u : 1;
     ctx.drawImage(shadow, x0, y0, W * view.kp, H * view.kp);
     ctx.globalAlpha = 1;
     ctx.drawImage(page, x0, y0, W * view.kp, H * view.kp);
+    pageTo?.drawImage(page, x0, y0, W * view.kp, H * view.kp);
   }
 
   const sel = placements.find((p) => p.layer === scene.selected);
