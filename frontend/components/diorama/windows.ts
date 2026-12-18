@@ -384,6 +384,12 @@ export type Scene = {
    * shadow fades out as the camera goes in, since the window's never showed.
    */
   insideKp?: number;
+  /**
+   * Light the scene through its hole (on unless said). The story's 3D world
+   * lays its own light across the whole frame over this canvas, so it draws
+   * with this off: one light, the same on every screen.
+   */
+  light?: boolean;
   onReady: () => void;
 };
 
@@ -605,6 +611,10 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
       const grow = k / depthScale(1, -l.z);
       lightLayer(ctx, img, { x, y, rot, s, w, h, k: grow, px, W, alpha: Math.min(1, pose.opacity), shadow, gap, dim });
       placements.push({ layer: l.id, slot: i, x, y, k, scale: pose.scale, rot, w, h, piece, solid: l.source.kind === 'text' });
+    }
+    if (scene.light === false) {
+      ctx.restore();
+      return;
     }
     // Light comes in through the hole from the top left and fades toward the far corner
     // Over what of the hole is on the frame, so it still reads once stepped inside

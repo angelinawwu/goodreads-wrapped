@@ -774,6 +774,8 @@ export class World {
       u,
       time: idleT,
       px: live.canvas.width / w,
+      // The world's frame light falls over this canvas, so it draws none of its own
+      light: false,
       onReady: () => (live.drawn = ''),
     });
     live.tex.needsUpdate = true;
@@ -800,6 +802,8 @@ export class World {
       px: live.canvas.width / w,
       page: false,
       noun: 'scene',
+      // The world's frame light falls over this canvas, so it draws none of its own
+      light: false,
       onReady: () => (live.drawn = ''),
     });
     live.tex.needsUpdate = true;
@@ -826,6 +830,8 @@ export class World {
       px: live.canvas.width / w,
       shape: 'pane',
       insideKp,
+      // The world's frame light falls over this canvas, so it draws none of its own
+      light: false,
       onReady: () => (live.drawn = ''),
     });
     live.tex.needsUpdate = true;
@@ -1009,7 +1015,8 @@ export class World {
       const { w, h } = node.size;
       if (!w) continue;
       const sp = span.get(layer.screen)!;
-      node.mesh.material.uniforms.dim.value = layer.screen != null && sp.front > sp.back ? (0.2 * (sp.front - z)) / (sp.front - sp.back) : 0;
+      // A windows layer has already dimmed its own scenery toward their back
+      node.mesh.material.uniforms.dim.value = !node.live && layer.screen != null && sp.front > sp.back ? (0.2 * (sp.front - z)) / (sp.front - sp.back) : 0;
       const amt = layer.shadow;
       if (amt <= 0.01) continue;
       // World units per frame px, from the camera the layer was placed for (or the one in front of it, or the eye)
