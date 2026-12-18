@@ -1,4 +1,4 @@
-import { LEGENDARY_GAP, MONTHS, type Reader } from './reader';
+import { LEGENDARY_GAP, type Reader } from './reader';
 
 /**
  * The story's copy, as branch tables: each line is a list of rules, and the first rule
@@ -24,7 +24,6 @@ export const pl = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n =
 /** "a", "a and b", "a, b and c" */
 export const list = (items: string[]) => (items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 const stars = (n: number) => (Number.isInteger(n) ? pl(n, 'star') : `${n.toFixed(1)} stars`);
-const month = (i: number | null) => (i === null ? '' : MONTHS[i]);
 const avg = (r: Reader) => r.avg.toFixed(1);
 const lower = (s: string) => s.toLowerCase();
 
@@ -38,7 +37,7 @@ export function heightOf(cm: number) {
 export const LINES = {
   /* 1 · Intro */
   introLine: [
-    { id: 'zero', when: (r) => r.n === 0, say: "you didn't finish a single book this year. bold. let's open up your 2026 wrapped anyway." },
+    { id: 'zero', when: (r) => r.n === 0, say: "you didn't finish a single book this year. …okay. let's open up your 2026 wrapped anyway." },
     { id: 'backfill', when: (r) => !!r.backfill, say: (r) => `goodreads says you finished ${fmt(r.backfill!.count)} books on ${dateOf(r.backfill!.date)}. we've decided to believe you. let's open up your 2026 wrapped.` },
     { id: 'huge', when: (r) => r.n >= 100, say: "okay. we need to talk about how much you read this year. let's open up your 2026 wrapped." },
     { id: 'lots', when: (r) => r.n >= 20, say: "you read a lot this year. let's open up your 2026 wrapped." },
@@ -61,18 +60,18 @@ export const LINES = {
     { id: 'daily', when: (r) => r.n >= 365, say: 'more than one a day. we have questions.' },
     { id: 'weekly', when: (r) => r.n >= 52, say: "that's more than one a week. do you sleep?" },
     { id: 'up', when: (r) => r.lastYear > 0 && r.n >= r.lastYear * 1.5, say: (r) => `up from ${fmt(r.lastYear)} last year. who hurt you? (in a good way.)` },
-    { id: 'down', when: (r) => r.lastYear > 0 && r.n < r.lastYear * 0.75, say: (r) => `down from ${fmt(r.lastYear)} last year, but we're not counting. (we are.)` },
+    { id: 'down', when: (r) => r.lastYear > 0 && r.n < r.lastYear * 0.75, say: (r) => `down from ${fmt(r.lastYear)} last year, but we're not counting. (jk we totally are.)` },
     { id: 'same', when: (r) => r.lastYear > 0 && Math.abs(r.n - r.lastYear) <= 1, say: (r) => `last year: ${fmt(r.lastYear)}. you are nothing if not consistent.` },
     { id: 'audio', when: (r) => r.audiobooks >= Math.max(3, r.n / 3), say: (r) => `${fmt(r.audiobooks)} of them were audiobooks. reading with your ears counts.` },
     { id: 'median', when: (r) => r.n > 5, say: (r) => `that's ${fmt(((r.n - 5) / 5) * 100)}% more than the typical american adult.` },
-    { id: 'few', when: always, say: 'small but mighty, like a good novella.' },
+    { id: 'few', when: always, say: 'small but mighty!' },
   ],
 
   /* 3 · Favourites */
   favouritesLine: [
     { id: 'none', when: (r) => r.n === 0, say: '' },
     { id: 'one', when: (r) => r.n === 1, say: (r) => `your favorite book was ${r.favourites[0].shortTitle}. it beat a field of zero.` },
-    { id: 'unrated-reviews', when: (r) => r.favouritesBy === 'reviews', say: "you didn't rate a single book. no paper trail. so these are the ones you wrote the most about." },
+    { id: 'unrated-reviews', when: (r) => r.favouritesBy === 'reviews', say: "you didn't rate a single book. so these are the ones you wrote the most about." },
     { id: 'unrated', when: (r) => r.favouritesBy === 'recent', say: "you didn't rate a single book, so we can't tell what you loved. here's what you finished last." },
     { id: 'low', when: (r) => (r.favourites[0]?.rating ?? 5) <= 3, say: 'these were your favorites. "favorites" is doing a lot of work here.' },
     { id: 'cuts', when: (r) => r.fives > 5, say: (r) => `you gave ${fmt(r.fives)} books five stars, so we had to make cuts. these made the final five.` },
@@ -97,29 +96,6 @@ export const LINES = {
     { id: 'liberty', when: always, say: 'taller than the statue of liberty. please put some books down.' },
   ],
 
-  /* 5 · Top month */
-  monthLine: [
-    { id: 'none', when: (r) => r.n === 0, say: '' },
-    { id: 'robot', when: (r) => r.everyMonthSame, say: (r) => `exactly ${pl(r.busiestCount, 'book')} a month, every single month.` },
-    { id: 'slow', when: (r) => r.busiestCount === 1, say: 'no month ever got more than one book out of you.' },
-    { id: 'many-way-tie', when: (r) => r.busiestTies.length >= 4, say: (r) => `${[8, 11].includes(r.busiestTies.length) ? 'an' : 'a'} ${r.busiestTies.length}-way tie for your busiest month, at ${pl(r.busiestCount, 'book')} each.` },
-    { id: 'tie', when: (r) => r.busiestTies.length > 1, say: (r) => `${list(r.busiestTies.map((i) => MONTHS[i]))} tied for your busiest month.` },
-    { id: 'default', when: always, say: (r) => `your busiest month was ${month(r.busiest)}.` },
-  ],
-  monthAside: [
-    { id: 'none', when: (r) => r.n === 0, say: '' },
-    { id: 'backfill', when: (r) => !!r.backfill, say: (r) => `${fmt(r.backfill!.count)} of those on one day, which is either an import or a miracle.` },
-    { id: 'robot', when: (r) => r.everyMonthSame, say: 'are you a robot? blink twice.' },
-    { id: 'slow', when: (r) => r.busiestCount === 1, say: 'slow and steady. very tortoise.' },
-    { id: 'one-month', when: (r) => r.activeMonths === 1, say: (r) => `every book this year was a ${month(r.busiest)} book. a seasonal reader.` },
-    { id: 'december', when: (r) => r.busiest === 11 && r.busiestTies.length === 0, say: 'cramming for the reading challenge like it’s finals week.' },
-    { id: 'resolution', when: (r) => r.busiest === 0 && !!r.quiet, say: (r) => `new year, new you. by ${month(r.quiet![0])}, old you was back.` },
-    { id: 'binge', when: (r) => r.n >= 5 && r.busiestCount >= r.n * 0.4, say: (r) => `${pl(r.busiestCount, 'book')}. what happened? (we don't need to know.)` },
-    { id: 'drought', when: (r) => !!r.quiet, say: (r) => `then ${month(r.quiet![0])} to ${month(r.quiet![1])}: nothing. we've all been there.` },
-    { id: 'steady', when: (r) => r.activeMonths === 12, say: 'and not a single empty month. freakishly consistent.' },
-    { id: 'default', when: always, say: (r) => `${pl(r.busiestCount, 'book')}. something happened, and we respect it.` },
-  ],
-
   /* 6 · Average rating */
   ratingLine: [
     { id: 'none', when: (r) => r.n === 0, say: '' },
@@ -130,18 +106,18 @@ export const LINES = {
   ratingAside: [
     { id: 'none', when: (r) => r.n === 0, say: '' },
     { id: 'unrated', when: (r) => r.rated === 0, say: 'mysterious. unknowable. a little suspicious.' },
-    { id: 'all-five', when: (r) => r.allFive, say: "every single one got five stars. you're not a critic, you're a fan club." },
+    { id: 'all-five', when: (r) => r.allFive, say: "every single one got five stars. we appreciate the enthusiasm." },
     { id: 'ones', when: (r) => r.ones >= 2, say: (r) => `you also handed out ${pl(r.ones, 'one-star rating')}. we'll come back to those.` },
     { id: 'generous', when: (r) => r.avg >= 4.3, say: 'great at picking books, or a total pushover.' },
-    { id: 'good', when: (r) => r.avg >= 3.8, say: 'mostly bangers, a few duds.' },
-    { id: 'picky', when: (r) => r.avg >= 3, say: 'discerning. some would say picky.' },
+    { id: 'good', when: (r) => r.avg >= 3.8, say: 'there were a few gems in there.' },
+    { id: 'picky', when: (r) => r.avg >= 3, say: 'very discerning. some would say picky.' },
     { id: 'harsh', when: always, say: 'your books would like to apologize.' },
   ],
 
   /* 7 · Authors */
   authorsLine: [
     { id: 'zero', when: (r) => r.n === 0, say: 'you read from zero authors. they miss you.' },
-    { id: 'one-book', when: (r) => r.n === 1, say: 'one book, one author. monogamous.' },
+    { id: 'one-book', when: (r) => r.n === 1, say: 'one book and one author. you\'re very committed.' },
     { id: 'one-author', when: (r) => r.authors === 1, say: (r) => `${pl(r.n, 'book')}, and only one author.` },
     { id: 'default', when: always, say: (r) => `you read from ${pl(r.authors, 'author')}…` },
   ],
@@ -161,7 +137,7 @@ export const LINES = {
   ],
   topAuthorAside: [
     { id: 'tie', when: (r) => r.topAuthorTies.length > 1, say: '' },
-    { id: 'parasocial', when: (r) => r.n >= 4 && r.topAuthorShare >= 0.5, say: "that's not a favorite author, that's a parasocial relationship." },
+    { id: 'parasocial', when: (r) => r.n >= 4 && r.topAuthorShare >= 0.5, say: 'parasocial much?' },
     { id: 'hate-read', when: (r) => r.topAuthorAvg > 0 && r.topAuthorAvg <= 3, say: (r) => `averaging ${r.topAuthorAvg.toFixed(1)} stars. so why do you keep going back?` },
     { id: 'two', when: (r) => r.topAuthor?.books.length === 2, say: 'a whopping two books. low bar, but they cleared it.' },
     { id: 'default', when: (r) => !!r.topAuthor, say: 'superfan much?' },
@@ -170,7 +146,7 @@ export const LINES = {
 
   /* 9 · Take a guess */
   guessLine: [
-    { id: 'close', when: (r) => r.genreCloseRace, say: "take a guess… what was your top genre this year? (it's close, even for us.)" },
+    { id: 'close', when: (r) => r.genreCloseRace, say: "take a guess… what was your top genre this year? (hint: it was a close race.)" },
     { id: 'default', when: always, say: 'take a guess… what was your top genre this year?' },
   ],
   guessRight: [{ id: 'default', when: always, say: ['correct. obviously.', 'correct. you know yourself.', 'nailed it. no notes.'] }],
@@ -185,7 +161,7 @@ export const LINES = {
   ],
   genreAside: [
     { id: 'phase', when: (r) => r.topGenreShare >= 50 && r.n >= 4, say: "we're not saying it's a phase, but…" },
-    { id: 'romance', when: (r) => r.topGenre === 'Romance', say: "who's your book boyfriend? don't answer." },
+    { id: 'romance', when: (r) => r.topGenre === 'Romance', say: "we love a little bit of yearning." },
     { id: 'fantasy', when: (r) => r.topGenre === 'Fantasy', say: 'you spent more time in other worlds than in this one.' },
     { id: 'mystery', when: (r) => r.topGenre === 'Mystery' || r.topGenre === 'Thriller' || r.topGenre === 'True Crime', say: 'you solved more murders this year than most detectives.' },
     { id: 'horror', when: (r) => r.topGenre === 'Horror' || r.topGenre === 'Paranormal', say: 'do you sleep with the lights on?' },
@@ -197,7 +173,7 @@ export const LINES = {
     { id: 'facts', when: (r) => ['History', 'Biography', 'Memoir', 'Science', 'Philosophy', 'Politics', 'Essays', 'Business'].includes(r.topGenre ?? ''), say: 'you read for fun. fun facts, specifically.' },
     { id: 'graphic', when: (r) => r.topGenre === 'Graphic Novels', say: 'pictures count. we checked.' },
     { id: 'poetry', when: (r) => r.topGenre === 'Poetry', say: 'short lines, big feelings.' },
-    { id: 'default', when: (r) => !!r.topGenre, say: 'a clear favorite. others were invited.' },
+    { id: 'default', when: (r) => !!r.topGenre, say: 'a clear favorite.' },
     { id: 'none', when: always, say: '' },
   ],
 
@@ -222,7 +198,7 @@ export const LINES = {
     { id: 'default', when: always, say: (r) => `here lies your want-to-read pile: ${pl(r.pile ?? 0, 'book')}.` },
   ],
   pileAside: [
-    { id: 'empty', when: (r) => r.pile === 0, say: "either you have discipline, or you haven't found booktok yet." },
+    { id: 'empty', when: (r) => r.pile === 0, say: "either you have discipline, or you have no goals." },
     { id: 'capped', when: (r) => r.pileCapped, say: 'so should you.' },
     { id: 'tiny', when: (r) => (r.pile ?? 0) < 10, say: 'a tidy little grave. well kept.' },
     { id: 'no-pace', when: (r) => r.pileDoneBy === null, say: "at your current pace, you'll finish it… never. bold strategy." },

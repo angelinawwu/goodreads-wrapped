@@ -44,7 +44,7 @@ export function placeAsset(project: Project, asset: Asset, cam: CameraPose, scre
     y: cam.y - (at?.y ?? 0) * k,
     z,
     scale: coverScale(project, asset) * k,
-    shadow: 0.2,
+    shadow: 1,
   });
 }
 
@@ -57,7 +57,7 @@ export function placePaper(project: Project, color: string, cam: CameraPose, scr
     y: cam.y,
     z: pageZ(project, cam, screenId) - project.focal * 0.5,
     scale: 1.5,
-    shadow: 0.25,
+    shadow: 1,
   });
 }
 
@@ -150,7 +150,7 @@ export function placeShape(project: Project, shape: ShapeId, cam: CameraPose, sc
   return newLayer({
     name,
     source: { kind: 'paper', w: def.w, h: def.h, color: SHAPE_COLOR[shape] ?? '#f4ecdc', shape },
-    shadow: 0.3,
+    shadow: 1,
     softness: 0.25,
     ...onPage(project, cam, screenId, at),
   });
@@ -162,7 +162,7 @@ export function placeDoorWall(project: Project, cam: CameraPose, screenId: strin
   return newLayer({
     name: 'Wall of doors',
     source: { kind: 'paper', w, h, color: '#e9dcc0', shape: 'rect', holes: doorRow(doors, w, h) },
-    shadow: 0.3,
+    shadow: 1,
     softness: 0.25,
     ...onPage(project, cam, screenId),
   });
@@ -223,6 +223,29 @@ export function placeWindowLabels(project: Project, screen: Screen): Layer[] {
 }
 
 /**
+ * The reader's archetype scene on a screen: placed like its page sheet,
+ * filling the frame, showing whichever archetype scene the reader gets.
+ */
+export function placeArchetypeScene(project: Project, screen: Screen): Layer {
+  const { w, h } = project.frame;
+  return { ...placePageSheet(project, screen, ''), name: 'Archetype scene', source: { kind: 'windows', w, h, scene: 'archetype' }, shadow: 0 };
+}
+
+/** The archetype's name and subtitle over its scene, low on the screen */
+export function placeArchetypeLabels(project: Project, screen: Screen): Layer[] {
+  const { h: H } = project.frame;
+  const cam = screen.camera;
+  const at = (y: number, i: number) => ({ screen: screen.id, x: cam.x, y: cam.y - y, z: cam.z - project.focal * (1 - 0.0015 * (i + 1)), rotation: cam.roll, shadow: 0 });
+  return [
+    // A soft dark band, so cream type reads over a light scene too
+    newLayer({ name: 'Label band', source: { kind: 'paper', w: project.frame.w * 1.3, h: H * 0.3, color: '#1d1a16', shape: 'rect', edge: 'deckle' }, opacity: 0.6, feather: 40, ...at(H * 0.28, -0.5) }),
+    newLayer({ name: 'You are the', source: { ...TEXT_DEFAULT, text: 'you are', size: 22, italic: true, color: '#f4ecdc', width: 0 }, ...at(H * 0.2, 0) }),
+    newLayer({ name: 'Archetype', source: { ...TEXT_DEFAULT, text: '{archetype}', font: 'display', size: 44, weight: 700, color: '#f4ecdc', width: 330, leading: 1.05 }, ...at(H * 0.27, 1) }),
+    newLayer({ name: 'Archetype subtitle', source: { ...TEXT_DEFAULT, text: '{archetypeLine}', size: 18, color: '#f4ecdc', width: 300 }, ...at(H * 0.36, 2) }),
+  ];
+}
+
+/**
  * The page a screen sits on, as a sheet you can tear holes in. It fills the
  * frame exactly, in the page turn's paper, a hair behind everything already
  * on the screen's page plane, so at rest it looks just like the blank page. Anything
@@ -242,7 +265,7 @@ export function placePageSheet(project: Project, screen: Screen, paper: string):
     z: cam.z - project.focal * k,
     scale: k,
     rotation: cam.roll,
-    shadow: 0.45,
+    shadow: 1,
     softness: 0.2,
   });
 }
@@ -262,5 +285,5 @@ export function doorRow(n: number, w: number, h: number): Hole[] {
 }
 
 export function placeCover(project: Project, slot: string, cam: CameraPose, screenId: string | null, at?: { x: number; y: number }): Layer {
-  return newLayer({ name: `Cover · ${slot}`, source: { kind: 'cover', slot }, shadow: 0.4, softness: 0.3, scale: 0.8, ...onPage(project, cam, screenId, at) });
+  return newLayer({ name: `Cover · ${slot}`, source: { kind: 'cover', slot }, shadow: 1, softness: 0.3, scale: 0.8, ...onPage(project, cam, screenId, at) });
 }

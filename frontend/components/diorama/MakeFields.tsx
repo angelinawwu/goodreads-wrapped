@@ -3,7 +3,8 @@
 import { useEffect, useRef } from 'react';
 import { AlignCenter, AlignLeft, AlignRight, DoorOpen, Plus, X } from 'lucide-react';
 import { FONTS } from '../cutout/fonts';
-import { COVER_SLOTS, SAMPLE_READERS, sampleOf, TOKENS } from './data';
+import { COVER_SLOTS, myReader, SAMPLE_READERS, sampleOf, TOKENS } from './data';
+import { forgetMyReader, loadMyLibrary, writeSample } from './mine';
 import { outline } from './make';
 import { INK_SWATCHES, uid, type CoverSource, type Hole, type HoleShape, type Layer, type PaperEdge, type PaperSource, type ShapeId, type TextSource } from './model';
 import { doorRow, SHAPES, TEAR_SPOTS, tornHole } from './place';
@@ -324,17 +325,53 @@ export function SampleReader() {
   const project = useStudio((st) => st.project);
   const st = useStudio.getState();
   const sample = sampleOf(project);
-  const active = SAMPLE_READERS.find((r) => JSON.stringify(r.id === 'typical' ? {} : r.values) === JSON.stringify(project.sample ?? {}))?.id;
-  const setValue = (id: string, v: string) => st.edit((p) => ({ ...p, sample: { ...p.sample, [id]: v } }), `sample-${id}`);
+  const me = myReader();
+  const active = me ? 'mine' : SAMPLE_READERS.find((r) => JSON.stringify(r.id === 'typical' ? {} : r.values) === JSON.stringify(project.sample ?? {}))?.id;
+  const setValue = (id: string, v: string) => writeSample({ [id]: v }, `sample-${id}`);
+  const file = useRef<HTMLInputElement>(null);
   return (
     <Section title="Sample reader" fold>
       <div className={s.seg} role="radiogroup" aria-label="Sample reader">
         {SAMPLE_READERS.map((r) => (
-          <button key={r.id} className={s.segItem} data-on={active === r.id} aria-pressed={active === r.id} onClick={() => st.edit((p) => ({ ...p, sample: r.id === 'typical' ? undefined : { ...r.values } }))}>
+          <button
+            key={r.id}
+            className={s.segItem}
+            data-on={active === r.id}
+            aria-pressed={active === r.id}
+            onClick={() => {
+              if (me) forgetMyReader();
+              st.edit((p) => ({ ...p, sample: r.id === 'typical' ? undefined : { ...r.values } }));
+            }}
+          >
             {r.label}
           </button>
         ))}
       </div>
+      <input
+        ref={file}
+        type="file"
+        accept=".csv,text/csv"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) loadMyLibrary(f);
+        }}
+      />
+      {me ? (
+        <div className={s.row}>
+          <span className={s.hint}>
+            <b>You</b>, from your export: {me.label}. Kept in this browser only, never saved into the book.
+          </span>
+          <button className={s.btnGhost} onClick={forgetMyReader} title="Go back to the book's sample reader">
+            Forget
+          </button>
+        </div>
+      ) : (
+        <button className={s.btnWide} onClick={() => file.current?.click()} title="Your Goodreads library export (goodreads_library_export.csv), run through the story backend. It stays in this browser.">
+          Be the reader: load your Goodreads export…
+        </button>
+      )}
       <dl className={s.sampleList}>
         {TOKENS.map((t) => (
           <div key={t.id} className={s.sampleRow}>

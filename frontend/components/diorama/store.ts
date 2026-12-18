@@ -8,6 +8,7 @@ import {
   duration,
   EASE_MATCH,
   matchTravelEases,
+  fullShadows,
   newLayer,
   newProject,
   newScreen,
@@ -79,8 +80,8 @@ type State = {
   record: boolean;
   leftTab: 'layers' | 'library';
   cut: CutTarget | null;
-  /** The genre windows tool is open over the studio */
-  windows: boolean;
+  /** The scene tool open over the studio, if any: the genre windows, or the archetype scenes (the same tool) */
+  windows: false | 'genres' | 'archetypes';
   present: boolean;
   /**
    * How Present runs: 'play' plays the whole book through like the timeline (← → jump between screens);
@@ -196,7 +197,7 @@ export const useStudio = create<State & Actions>((set, get) => ({
   hydrated: false,
 
   load(project) {
-    project = upgradeLayers(matchTravelEases(project));
+    project = upgradeLayers(fullShadows(matchTravelEases(project)));
     set({ project, past: [], future: [], selection: { kind: 'none' }, time: 0, fly: null, reframe: null, hydrated: true });
   },
 

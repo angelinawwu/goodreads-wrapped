@@ -52,7 +52,6 @@ a real reader's story, hand those same functions `tokens` instead of
 | A layer only for readers who get the beat | Show when `showTopAuthor ≥ 1` (group **Show beat**) |
 | A screen to skip for some readers | Skip the screen when its `show<Beat>` is `0`. A skipped beat's lines may be `''`. |
 | "That many stars dangle" (beat 6) | Star *k* shows when `stars ≥ k` |
-| Bricks or bars by month (beat 5) | Fill from `month1`…`month12`, max = `busiestMonthBooks` |
 | Genre bar graph (beat 11) | Fill from `genre1Pct`…`genre5Pct`, max 100; names in `{genre1}`… |
 | Wall of doors (beat 9) | Labels `{guess1}`…`{guess4}`; the right door is `guessAnswer` (1–4). After the pick, show `{guessRight}`, `{guessClose}`, `{guessWrong}` or `{guessSkip}`. The beat's `interaction` is `'choose'`. |
 | Double doors (beat 16) | `interaction: 'hold'` |
@@ -73,7 +72,7 @@ the backend does with each:
 | 0 books this year | intro, books, pile, DNF, role, drumroll, **The Blank Page**, summary. Asides use last year's count or currently-reading. |
 | Brand-new or empty library | The same, minus the dark chapter. The role line doesn't say "enough darkness". |
 | Read books without dates | A read book with no date counts as finished the day it was added. Days with 10+ added are an import, so they don't count. If nothing is left, the zero story says how many need dates. |
-| Backfill (250 books "read" on one day) | Called out in the intro and month lines, and left out of the Main Character score. |
+| Backfill (250 books "read" on one day) | Called out in the intro line, and left out of the Main Character score. |
 | Never rates | Favourites come from their longest reviews, else their latest books. The rating and hot-take beats get "no evidence" lines. |
 | All 5★, hater, one author, no repeat authors, ties | Each has its own branch (`lines.ts`). |
 | Open Library knows nothing | Pages are estimated ("about"), and the genre beats are skipped. |

@@ -14,7 +14,6 @@ export type BeatId =
   | 'books'
   | 'favourites'
   | 'height'
-  | 'month'
   | 'rating'
   | 'authors'
   | 'topAuthor'
@@ -49,7 +48,6 @@ export const STORYBOARD: BeatDef[] = [
   { id: 'books', storyboard: 2, show: () => true, lines: ['booksLine', 'booksAside'] },
   { id: 'favourites', storyboard: 3, show: (r) => r.favourites.length > 0, lines: ['favouritesLine'] },
   { id: 'height', storyboard: 4, show: (r) => r.n > 0, lines: ['heightLine', 'heightAside'] },
-  { id: 'month', storyboard: 5, show: (r) => r.n >= 2, lines: ['monthLine', 'monthAside'] },
   // One rating is a sample, not an average; nothing rated still gets its say past a few books
   { id: 'rating', storyboard: 6, show: (r) => r.rated >= 2 || (r.rated === 0 && r.n >= 3), lines: ['ratingLine', 'ratingAside'] },
   { id: 'authors', storyboard: 7, show: (r) => r.n > 0, lines: ['authorsLine', 'authorsAside'] },

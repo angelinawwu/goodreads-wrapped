@@ -10,7 +10,6 @@ copy and data notes per slide are in `script.md`.
 | 2 | # of books | this year you finished __ books. | Ship moving in the ocean |
 | 3 | Favourite books | these were some of your favorites. | Top 5 books pop up above the waves, bobbing |
 | 4 | Height | stacked up, that would be __ centimeters tall | Rapunzel's tower? Zoom up into the clouds |
-| 5 | Top month | your busiest month was __ | Bricks on the tower? |
 | 6 | Average rating | on average, you gave these books __ stars | Rotate transition, day → night; that many stars dangle from the sky |
 | | *Page flip* | | |
 | 7 | Authors | you read from __ authors… but you've got one to thank. | |

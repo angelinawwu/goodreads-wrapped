@@ -152,6 +152,8 @@ export type WindowsSource = {
   h: number;
   /** The page's paper, to match the blank page its screen turns to. Unset is the window kit's. */
   paper?: string;
+  /** Shows the reader's archetype scene full frame instead (archetypes.ts), revealing as its screen arrives */
+  scene?: 'archetype';
 };
 
 /** Only drawn while the reader's value passes, e.g. the fourth star when avgRating ≥ 3.5 */
@@ -201,7 +203,7 @@ export type Layer = {
   fill?: FillFrom;
   /** Drop shadow onto whatever is behind, 0–1 */
   shadow: number;
-  /** How far the shadow blurs, 0 (hard cut paper) – 1 (very soft). Unset means the soft default. */
+  /** How far the shadow's cast blurs, 0 (hard cut paper) – 1 (very soft). Unset means SOFTNESS, nearly hard. */
   softness?: number;
   /** Colour adjustments that always apply, added on top of whatever its colour keys give (slider units, see ADJUSTMENTS) */
   adjust?: Adjust;
@@ -324,10 +326,14 @@ export type Project = {
   screens: Screen[];
   /** Set once the book's old default key eases were switched to match the travel */
   matchTravel?: true;
+  /** Set once the book's shadows were brought up to full, the default since layers were lit like the genre windows */
+  fullShadow?: true;
   /** The sample reader's values, over the defaults in data.ts */
   sample?: Record<string, string>;
   /** The Top genres windows: one scene per kind of genre, see windows.ts */
   windows?: WindowKit;
+  /** The archetype scenes: one per archetype, each a full-frame window template, see archetypes.ts */
+  archetypes?: WindowKit;
   createdAt: number;
   updatedAt: number;
 };
@@ -428,7 +434,8 @@ export function clampAdjust(a: Adjust): Adjust {
   }
   return out;
 }
-export const SOFTNESS = 0.6;
+/** Unset softness: the genre windows' nearly hard cast */
+export const SOFTNESS = 0.2;
 
 export const uid = (p = '') => `${p}${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`;
 
@@ -486,7 +493,7 @@ export function newLayer(partial: Partial<Layer> & Pick<Layer, 'source' | 'name'
     locked: false,
     border: 0,
     borderColor: '#f4ecdc',
-    shadow: 0.35,
+    shadow: 1,
     idle: { type: 'none', amount: 0.5, period: 4 },
     tracks: {},
     ...partial,
@@ -508,9 +515,20 @@ export function newProject(name = 'Untitled book'): Project {
     layers: [],
     screens: [newScreen({ name: 'Cover', t: 0, hold: 1.5 })],
     matchTravel: true,
+    fullShadow: true,
     createdAt: now,
     updatedAt: now,
   };
+}
+
+/**
+ * Layers are lit like the genre windows now, which start every layer at a
+ * full shadow. Brings each layer that casts one up to full, once; a layer
+ * with none (text, labels) keeps none.
+ */
+export function fullShadows(p: Project): Project {
+  if (p.fullShadow) return p;
+  return { ...p, fullShadow: true, layers: p.layers.map((l) => (l.shadow > 0 ? { ...l, shadow: 1 } : l)) };
 }
 
 /** Fills in what older books' layers don't have yet */

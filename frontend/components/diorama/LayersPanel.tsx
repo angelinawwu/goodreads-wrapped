@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { AppWindow, BookMarked, ChevronRight, Eye, EyeOff, Lock, LockOpen, Navigation, Type } from 'lucide-react';
+import { AppWindow, BookMarked, ChevronRight, Eye, EyeOff, Lock, LockOpen, Navigation, Sparkles, Type } from 'lucide-react';
 import { poseAt } from './anim';
 import { findAsset, thumbOf } from './assets';
 import type { Layer } from './model';
@@ -206,7 +206,7 @@ function LayerThumb({ layer }: { layer: Layer }) {
   if (src.kind === 'windows')
     return (
       <span className={s.layerThumb} data-made>
-        <AppWindow size={13} />
+        {src.scene === 'archetype' ? <Sparkles size={13} /> : <AppWindow size={13} />}
       </span>
     );
   if (src.kind === 'asset') {

@@ -36,7 +36,7 @@ const WIN = 0.5;
 /** Genre is the easiest signal to hit, so a genre archetype only wins when nothing about how they read stands out. */
 const GENRE_WEIGHT = 0.85;
 
-const NAMES: Record<ArchetypeId, string> = {
+export const ARCHETYPE_NAMES: Record<ArchetypeId, string> = {
   'main-character': 'The Main Character',
   villain: 'The Villain',
   rebel: 'The Rebel',
@@ -188,19 +188,19 @@ export function scoreArchetypes(stats: WrappedStats): ScoredArchetype[] {
   return scored
     .map((c, i) => ({ ...c, i, score: Number.isFinite(c.score) ? c.score : 0 }))
     .sort((a, b) => b.score - a.score || a.i - b.i)
-    .map(({ id, score, because }) => ({ id, name: NAMES[id], score, because }));
+    .map(({ id, score, because }) => ({ id, name: ARCHETYPE_NAMES[id], score, because }));
 }
 
 export function archetypeFor(stats: WrappedStats): Archetype {
   if (!stats.books.length) {
-    return { id: 'blank-page', name: NAMES['blank-page'], because: 'no books finished yet, so the whole story is still unwritten' };
+    return { id: 'blank-page', name: ARCHETYPE_NAMES['blank-page'], because: 'no books finished yet, so the whole story is still unwritten' };
   }
   const best = stats.books.length >= 3 ? scoreArchetypes(stats)[0] : null;
   if (best && best.score >= WIN) return { id: best.id, name: best.name, because: best.because };
   const n = stats.books.length;
   return {
     id: 'everyman',
-    name: NAMES.everyman,
+    name: ARCHETYPE_NAMES.everyman,
     because: stats.averagePages ? `${plural(n, 'book')}, ${fmt(stats.averagePages)} pages a book, nothing to extremes` : `${plural(n, 'book')}, nothing to extremes`,
   };
 }

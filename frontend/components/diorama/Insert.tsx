@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { BookMarked, ChevronDown, Keyboard, Shapes, Type } from 'lucide-react';
 import { COVER_SLOTS } from './data';
 import { newPage, type ShapeId, type TextSource } from './model';
-import { placeCover, placeDoorWall, placeShape, placeText, placeWindowLabels, placeWindows, SHAPES, TEXT_DEFAULT } from './place';
+import { placeArchetypeLabels, placeArchetypeScene, placeCover, placeDoorWall, placeShape, placeText, placeWindowLabels, placeWindows, SHAPES, TEXT_DEFAULT } from './place';
 import { eyeOf } from './Stage';
 import { useStudio } from './store';
 import { ShapeGlyph } from './MakeFields';
@@ -67,7 +67,7 @@ export function insertWindows() {
   }
   const { w, h } = st.project.frame;
   const paper = screen.travel.mode === 'page' ? (screen.travel.page ?? newPage()).paper : undefined;
-  const sheet = st.project.layers.find((l) => l.screen === screen.id && ((l.source.kind === 'paper' && l.source.page) || l.source.kind === 'windows'));
+  const sheet = st.project.layers.find((l) => l.screen === screen.id && ((l.source.kind === 'paper' && l.source.page) || (l.source.kind === 'windows' && !l.source.scene)));
   const labelled = st.project.layers.some((l) => l.screen === screen.id && l.source.kind === 'text' && /\{genre[123]\}/.test(l.source.text));
   const labels = labelled ? [] : placeWindowLabels(st.project, screen);
   st.edit((p) => ({
@@ -77,6 +77,26 @@ export function insertWindows() {
       ...labels,
     ],
   }));
+  st.set('leftTab', 'layers');
+}
+
+/**
+ * Puts the reader's archetype scene on the screen you're resting on, filling
+ * its frame, with the archetype's name and subtitle over it.
+ */
+export function insertArchetypeScene() {
+  const st = useStudio.getState();
+  const screen = st.restingScreen();
+  if (!screen) {
+    toast('Rest on a screen to put the archetype scene on it');
+    return;
+  }
+  if (st.project.layers.some((l) => l.screen === screen.id && l.source.kind === 'windows' && l.source.scene === 'archetype')) {
+    toast('This screen already shows the archetype scene', { description: 'Open Archetypes to make the scenes.' });
+    return;
+  }
+  const labelled = st.project.layers.some((l) => l.screen === screen.id && l.source.kind === 'text' && /\{archetype\}/.test(l.source.text));
+  st.edit((p) => ({ ...p, layers: [...p.layers, placeArchetypeScene(p, screen), ...(labelled ? [] : placeArchetypeLabels(p, screen))] }));
   st.set('leftTab', 'layers');
 }
 
@@ -192,6 +212,17 @@ export function InsertBar() {
             >
               <span>Genre windows</span>
               <span className={s.faint}>This screen becomes the page with a window per top genre</span>
+            </button>
+            <button
+              className={s.menuItem}
+              role="menuitem"
+              onClick={() => {
+                insertArchetypeScene();
+                close();
+              }}
+            >
+              <span>Archetype scene</span>
+              <span className={s.faint}>The reader&rsquo;s archetype scene fills this screen</span>
             </button>
           </>
         )}
