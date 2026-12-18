@@ -21,8 +21,8 @@ const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(pr
 
 const VERT = /* glsl */ `
 uniform float shadow;
-// A scroll rolled up from its left edge (see scrollShape): on, then (sheet width, height, thickness ÷ π)
-// and (where the roll meets the open sheet, measured in from the left edge, its radius)
+// A scroll rolled up from both sides to the middle (see scrollShape): on, then (sheet width, height, thickness ÷ π)
+// and (how far out from the middle each roll meets the open sheet, their radius)
 uniform float scrollOn;
 uniform vec4 scrollA;
 uniform vec2 scrollB;
@@ -51,21 +51,24 @@ void main() {
   if (scrollOn > 0.5 && shadow <= 0.0) {
     float W = scrollA.x, k = scrollA.z;
     float F = scrollB.x, R = scrollB.y;
-    float s = position.x + W * 0.5;
+    // Each half mirrors the other
+    float side = position.x < 0.0 ? -1.0 : 1.0;
+    float s = abs(position.x);
     if (s > F) {
       // What's still rolled up, lying toward you on the open sheet
       vec3 w = wind(s - F, R, k);
-      p.x = F - W * 0.5 + w.x;
+      p.x = side * (F + w.x);
       p.z = w.y;
-      n = vec3(-sin(w.z), 0.0, cos(w.z));
+      n = vec3(-side * sin(w.z), 0.0, cos(w.z));
       vTurn = w.z;
       // Tucked under itself where it meets the sheet
       vOcc = 0.22 * exp(-w.z * 1.6) * step(0.02, w.z);
     } else {
-      // The open sheet, a little shaded where it runs under the roll
-      vOcc = 0.16 * exp(-(F - s) / (0.4 * R)) * step(s, W - 0.5);
-      // Lying under the roll, out of sight
-      vCover = step(F - R * 0.98, s) * step(F, W - 0.5);
+      // The open sheet, a little shaded where it runs under a roll (until it's all open)
+      float rolled = step(F, W * 0.5 - 0.5);
+      vOcc = 0.16 * exp(-(F - s) / (0.4 * R)) * rolled;
+      // Lying under a roll, out of sight
+      vCover = step(F - R * 0.98, s) * rolled;
     }
   }
   vNormal = normalize(normalMatrix * n);
@@ -112,7 +115,7 @@ uniform float dim;
 // whether there is one, its paper, the camera it was drawn from (page px in the middle, scale), and its size
 uniform sampler2D pageMap;
 uniform float pageOn;
-// A scroll: its sheet's back, and for its shadow, how far in from the left its outline reaches, and how far it's open (uv.x)
+// A scroll: its sheet's back, and for its shadow, how far out from the middle its outline reaches, and how far it's open (uv.x from the middle)
 uniform float scrollOn;
 uniform sampler2D backMap;
 uniform vec4 scrollSil;
@@ -175,11 +178,12 @@ vec3 adjust(vec3 c, vec3 a, vec3 b, vec3 d) {
 float alphaAt(vec2 uv, float bias) {
   vec2 inside = step(vec2(0.0), uv) * step(uv, vec2(1.0));
   if (scrollOn > 0.5) {
-    // A scroll casts the outline it has now: the open sheet, and its roll as a band as tall as the sheet's edge there
-    float band = step(uv.x * scrollA.x, scrollSil.x);
-    // Past the open sheet, the roll's height comes from a column well inside the sheet, clear of its ragged edges
-    float x = uv.x <= scrollSil.y ? uv.x : min(scrollSil.y, 0.85);
-    return texture2D(map, vec2(x, uv.y), bias).a * inside.y * step(0.0, uv.x) * band;
+    // A scroll casts the outline it has now: the open sheet, and its rolls as bands as tall as the sheet's edge there
+    float off = abs(uv.x - 0.5);
+    float band = step(off * scrollA.x, scrollSil.x);
+    // Past the open sheet, a roll's height comes from a column well inside the sheet, clear of its ragged edges
+    float x = off <= scrollSil.y ? uv.x : 0.5 + sign(uv.x - 0.5) * min(scrollSil.y, 0.35);
+    return texture2D(map, vec2(x, uv.y), bias).a * inside.y * band;
   }
   return texture2D(map, uv, bias).a * inside.x * inside.y * shown(uv);
 }
@@ -569,7 +573,7 @@ type LayerNode = {
   pivot: Layer['pivot'];
   /** Text is picked anywhere in its block of words, not just on the strokes of its letters */
   text: boolean;
-  /** Text styled as a scroll: a finely divided sheet the vertex shader rolls up from its left edge */
+  /** Text styled as a scroll: a finely divided sheet the vertex shader rolls in from both sides */
   scroll: boolean;
   /** The genre windows, drawn into this canvas every frame they're in view */
   live: {
@@ -1070,7 +1074,7 @@ export class World {
     const { w, h } = node.size;
     node.mesh.geometry.dispose();
     // A scroll's sheet bends along its length, so it needs rows fine enough to wind round a tight roll
-    node.mesh.geometry = node.scroll ? new THREE.PlaneGeometry(w, h, Math.min(900, Math.max(64, Math.ceil(w / 0.6))), 1) : new THREE.PlaneGeometry(w, h);
+    node.mesh.geometry = node.scroll ? new THREE.PlaneGeometry(w, h, Math.min(900, Math.max(64, Math.ceil(w / 1.2))) * 2, 1) : new THREE.PlaneGeometry(w, h);
     node.outline.scale.set(w, h, 1);
     // Hinge sits at the pivot; the paper hangs off it
     const off = { center: [0, 0], bottom: [0, -h / 2], top: [0, h / 2], left: [-w / 2, 0], right: [w / 2, 0] }[node.pivot];
@@ -1204,24 +1208,26 @@ export class World {
   }
 
   /**
-   * Rolls a scroll's sheet `open` of the way open (0 shut, 1 flat): what
-   * isn't open is wound into a roll lying toward you, showing the sheet's
-   * back, which thins as it lets paper out until the last edge lays down.
+   * Rolls a scroll's sheet `open` of the way open (0 shut, 1 flat): it's
+   * rolled in from both sides to the middle, and the two rolls part,
+   * thinning as they let paper out, until the last of each edge lays down.
+   * They lie toward you, showing the sheet's back.
    */
   private scrollShape(node: LayerNode, open: number) {
     const { w, h } = node.size;
     if (!w || !h) return;
     const r = scrollRoll(w);
     const k = r.thick / Math.PI;
-    // Shut, the roll sits at the left edge holding nearly all the sheet
-    const F0 = rollRadius(r, w - rollRadius(r, w));
-    const F = F0 + (w - F0) * Math.min(1, Math.max(0, open));
-    const R = rollRadius(r, w - F);
+    const half = w / 2;
+    // Shut, the two rolls meet in the middle, holding nearly all the sheet
+    const F0 = rollRadius(r, half - rollRadius(r, half));
+    const F = F0 + (half - F0) * Math.min(1, Math.max(0, open));
+    const R = rollRadius(r, half - F);
     const mu = node.mesh.material.uniforms, su = node.shadow.material.uniforms;
     mu.scrollA.value.set(w, h, k, 0);
     mu.scrollB.value.set(F, R);
     su.scrollA.value.set(w, h, k, 0);
-    su.scrollSil.value.set(F + Math.min(R, w - F), F / w, 0, 0);
+    su.scrollSil.value.set(F + Math.min(R, half - F), F / w, 0, 0);
   }
 
   /**

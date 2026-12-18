@@ -60,6 +60,9 @@ export function scrollBox(size: number, w: number, h: number) {
 
 /* ------------------------------------------------------------------ sheet -- */
 
+/** The blank page's paper colour (newPage in model.ts), as rgb */
+const PAPER = [0xef, 0xe5, 0xd0];
+
 /** A small tile of fine grain, multiplied over the sheet at full resolution */
 let grainTile: HTMLCanvasElement | null = null;
 function grain() {
@@ -73,7 +76,7 @@ function grain() {
     for (let x = 0; x < n; x++) {
       // Tiling: wrap the lattice so the tile's edges meet
       const v = 0.55 * hash2(x, y, 3) + 0.45 * (noise2((x % n) / 3, (y % n) / 1.4, 9) * 0.6 + noise2(((x + 7) % n) / 1.2, y / 6, 11) * 0.4);
-      const g = Math.round(206 + v * 49);
+      const g = Math.round(240 + v * 15);
       const i = (y * n + x) * 4;
       img.data[i] = img.data[i + 1] = img.data[i + 2] = g;
       img.data[i + 3] = 255;
@@ -110,11 +113,9 @@ export function drawParchment(W: number, H: number, R: number, seedKey: string, 
   const img = lctx.createImageData(lw, lh);
   const d = img.data;
   const reachX = Math.min(16, W * 0.04) * L;
-  // Water stains: a ring or two, each a tide line where it dried
   const rnd = (n: number) => hash2(n, 1, seed);
-  const stains = [0, 1].filter((i) => rnd(i * 5) < 0.6).map((i) => ({ x: rnd(i * 5 + 1) * lw, y: rnd(i * 5 + 2) * lh, r: (0.12 + rnd(i * 5 + 3) * 0.22) * Math.min(lw, lh) }));
-  // Foxing: little rust spots, clustered toward the edges
-  const fox = Array.from({ length: Math.round((lw * lh) / 4200) }, (_, i) => {
+  // Foxing: a few faint spots, clustered toward the edges
+  const fox = Array.from({ length: Math.round((lw * lh) / 9000) }, (_, i) => {
     const edgey = rnd(100 + i * 3) < 0.6;
     const ex = rnd(101 + i * 3);
     return { x: edgey ? (ex < 0.5 ? ex * 0.3 : 1 - (1 - ex) * 0.3) * lw : ex * lw, y: rnd(102 + i * 3) * lh, r: (0.5 + Math.pow(rnd(103 + i * 7), 3) * 4) * L };
@@ -135,38 +136,30 @@ export function drawParchment(W: number, H: number, R: number, seedKey: string, 
         d[i + 3] = 0;
         continue;
       }
-      // Tone: a broad wash of light and dark, then blotches, then the fibres' streaks
-      const wash = fbm(x, y, 140 * L, 4, seed);
-      const blot = fbm(x + 300, y, 46 * L, 4, seed + 5);
+      // The blank page's paper (see aged in world.ts): its colour, a cloudy unevenness and long fibres, all gentle
+      const wash = fbm(x, y, 70 * L, 5, seed);
       const streak = fbm(x * 0.35, y * 2.4, 22 * L, 3, seed + 9);
-      let r = 232, g = 212, b = 168;
-      const darken = (wash - 0.5) * 0.9 + Math.max(0, blot - 0.56) * 1.2 + (streak - 0.5) * 0.18;
-      r -= darken * 50;
-      g -= darken * 58;
-      b -= darken * 66;
-      // Browned toward the edges, unevenly, burnt darkest at the rim
-      const reach = (26 + 30 * fbm(x, y, 70 * L, 3, seed + 21)) * L;
-      // Each edge's browning blended with the other's, so the corners don't meet in a mitre
-      const br = 1 - smooth(0, reach, dx) * smooth(0, reach, dy);
-      const rim = 1 - smooth(0, 3.2 * L, dx) * smooth(0, 3.2 * L, dy);
-      r = r * (1 - br * 0.32) - rim * 40;
-      g = g * (1 - br * 0.42) - rim * 48;
-      b = b * (1 - br * 0.58) - rim * 50;
-      for (const s of stains) {
-        const dist = Math.hypot(x - s.x, y - s.y) / s.r + (fbm(x, y, 18 * L, 2, seed + 31) - 0.5) * 0.5;
-        if (dist > 1.15) continue;
-        const tide = Math.exp(-Math.pow((dist - 1) / 0.05, 2)) * 0.09 + (dist < 1 ? 0.03 : 0);
-        r *= 1 - tide * 0.6;
-        g *= 1 - tide * 0.8;
-        b *= 1 - tide * 1.1;
-      }
+      const tone = 1 + (wash - 0.5) * 0.13 + (streak - 0.5) * 0.05;
+      let r = PAPER[0] * tone, g = PAPER[1] * tone, b = PAPER[2] * tone;
+      // Browner toward its edges, as the blank page is, blended where two edges meet so the corners don't mitre
+      const jitter = (fbm(x, y, 33 * L, 3, seed + 21) - 0.5) * 40 * L;
+      const reach = 70 * L;
+      const edge = (1 - smooth(0, reach, dx + jitter) * smooth(0, reach, dy + jitter)) * 0.55;
+      r *= 1 - edge * 0.14;
+      g *= 1 - edge * 0.24;
+      b *= 1 - edge * 0.4;
+      // Just a hint of the cut edge
+      const rim = 1 - smooth(0, 2.5 * L, dx) * smooth(0, 2.5 * L, dy);
+      r *= 1 - rim * 0.08;
+      g *= 1 - rim * 0.12;
+      b *= 1 - rim * 0.18;
       for (const f of fox) {
         const fd = Math.hypot(x - f.x, y - f.y);
         if (fd > f.r * 2.4) continue;
-        const k = Math.exp(-(fd * fd) / (f.r * f.r)) * 0.55;
-        r *= 1 - k * 0.35;
-        g *= 1 - k * 0.6;
-        b *= 1 - k * 0.85;
+        const k = Math.exp(-(fd * fd) / (f.r * f.r)) * 0.4;
+        r *= 1 - k * 0.2;
+        g *= 1 - k * 0.34;
+        b *= 1 - k * 0.5;
       }
       d[i] = r;
       d[i + 1] = g;
@@ -199,7 +192,7 @@ export function drawParchment(W: number, H: number, R: number, seedKey: string, 
   const bctx = back.getContext('2d')!;
   bctx.drawImage(base, 0, 0);
   bctx.globalCompositeOperation = 'source-atop';
-  bctx.fillStyle = 'rgba(122, 88, 44, 0.14)';
+  bctx.fillStyle = 'rgba(122, 88, 44, 0.06)';
   bctx.fillRect(0, 0, cw, ch);
   bctx.globalAlpha = 0.07;
   bctx.filter = `blur(${1.2 * R}px)`;
