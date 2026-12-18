@@ -44,7 +44,7 @@ export function placeAsset(project: Project, asset: Asset, cam: CameraPose, scre
     y: cam.y - (at?.y ?? 0) * k,
     z,
     scale: coverScale(project, asset) * k,
-    shadow: 0.2,
+    shadow: 1,
   });
 }
 
@@ -57,7 +57,7 @@ export function placePaper(project: Project, color: string, cam: CameraPose, scr
     y: cam.y,
     z: pageZ(project, cam, screenId) - project.focal * 0.5,
     scale: 1.5,
-    shadow: 0.25,
+    shadow: 1,
   });
 }
 
@@ -150,7 +150,7 @@ export function placeShape(project: Project, shape: ShapeId, cam: CameraPose, sc
   return newLayer({
     name,
     source: { kind: 'paper', w: def.w, h: def.h, color: SHAPE_COLOR[shape] ?? '#f4ecdc', shape },
-    shadow: 0.3,
+    shadow: 1,
     softness: 0.25,
     ...onPage(project, cam, screenId, at),
   });
@@ -162,7 +162,7 @@ export function placeDoorWall(project: Project, cam: CameraPose, screenId: strin
   return newLayer({
     name: 'Wall of doors',
     source: { kind: 'paper', w, h, color: '#e9dcc0', shape: 'rect', holes: doorRow(doors, w, h) },
-    shadow: 0.3,
+    shadow: 1,
     softness: 0.25,
     ...onPage(project, cam, screenId),
   });
@@ -242,7 +242,7 @@ export function placePageSheet(project: Project, screen: Screen, paper: string):
     z: cam.z - project.focal * k,
     scale: k,
     rotation: cam.roll,
-    shadow: 0.45,
+    shadow: 1,
     softness: 0.2,
   });
 }
@@ -262,5 +262,5 @@ export function doorRow(n: number, w: number, h: number): Hole[] {
 }
 
 export function placeCover(project: Project, slot: string, cam: CameraPose, screenId: string | null, at?: { x: number; y: number }): Layer {
-  return newLayer({ name: `Cover · ${slot}`, source: { kind: 'cover', slot }, shadow: 0.4, softness: 0.3, scale: 0.8, ...onPage(project, cam, screenId, at) });
+  return newLayer({ name: `Cover · ${slot}`, source: { kind: 'cover', slot }, shadow: 1, softness: 0.3, scale: 0.8, ...onPage(project, cam, screenId, at) });
 }

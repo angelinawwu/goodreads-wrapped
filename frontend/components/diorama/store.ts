@@ -8,6 +8,7 @@ import {
   duration,
   EASE_MATCH,
   matchTravelEases,
+  fullShadows,
   newLayer,
   newProject,
   newScreen,
@@ -196,7 +197,7 @@ export const useStudio = create<State & Actions>((set, get) => ({
   hydrated: false,
 
   load(project) {
-    project = upgradeLayers(matchTravelEases(project));
+    project = upgradeLayers(fullShadows(matchTravelEases(project)));
     set({ project, past: [], future: [], selection: { kind: 'none' }, time: 0, fly: null, reframe: null, hydrated: true });
   },
 
