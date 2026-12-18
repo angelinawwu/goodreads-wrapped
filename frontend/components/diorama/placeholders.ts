@@ -25,6 +25,8 @@ type Beat = {
   /** Tokens any of which, printed in the book, means the beat has a screen */
   marks: string[];
   ink: Ink;
+  /** The story's show flag for it: its layers only draw for readers who get the beat */
+  show?: string;
   advance?: Advance;
   hold?: number;
   bits: Bit;
@@ -50,6 +52,7 @@ const BEATS: Beat[] = [
     name: '11 · All genres',
     marks: ['genresLine', 'genre4', 'genre5'],
     ink: 'light',
+    show: 'showGenres',
     bits: (c) => [
       ...lines('genresLine', undefined, -250)(c),
       // A bar per genre, filled by its share (a third of the year fills it)
@@ -71,23 +74,26 @@ const BEATS: Beat[] = [
       }),
     ],
   },
-  { name: '12 · Darker turn', marks: ['darkerLine'], ink: 'dark', bits: lines('darkerLine') },
+  { name: '12 · Darker turn', marks: ['darkerLine'], ink: 'dark', show: 'showDarker', bits: lines('darkerLine') },
   {
     name: '13 · Want to read',
     marks: ['pileLine', 'wantToRead'],
     ink: 'dark',
+    show: 'showPile',
     bits: (c) => [text('Pile', '{wantToRead}', NUMBER, c.ink, c.at(0, -150, 1), ''), ...lines('pileLine', 'pileAside', 20)(c)],
   },
   {
     name: '13b · Did not finish',
     marks: ['dnfLine'],
     ink: 'dark',
+    show: 'showDnf',
     bits: (c) => [text('DNF', '{dnf}', NUMBER, c.ink, c.at(0, -150, 1), ''), ...lines('dnfLine', 'dnfAside', 20)(c)],
   },
   {
     name: '14 · Hot take',
     marks: ['hotTakeLine'],
     ink: 'dark',
+    show: 'showHotTake',
     bits: (c) => [newLayer({ name: 'Hot take cover', source: { kind: 'cover', slot: 'hotTake' }, shadow: 1, screen: '', scale: 0.8, ...c.at(0, -170, 1) }), ...lines('hotTakeLine', 'hotTakeAside', 80)(c)],
   },
   { name: '15 · Real role', marks: ['roleLine'], ink: 'light', bits: lines('roleLine') },
@@ -169,10 +175,11 @@ export function addPlaceholderScreens() {
     const ink = INK[beat.ink];
     // Frame px from the middle of the screen (y down), on its page, a hair apart so they stack in order
     const at = (x: number, y: number, k: number) => ({ x: cam.x + x, y: cam.y - y, z: cam.z - F * (1 - 0.0004 * k), rotation: 0 });
-    const own: Layer[] = beat.bits({ cam, F, ink, at }).map((l) => ({ ...l, screen: screen.id }));
+    // A beat this reader doesn't get stays a blank page (with its caption), until screens can be skipped
+    const own: Layer[] = beat.bits({ cam, F, ink, at }).map((l) => ({ ...l, screen: screen.id, ...(beat.show ? { when: { token: beat.show, op: '>=' as const, value: 1 } } : {}) }));
     if (beat.name.startsWith('17')) own.push(placeArchetypeScene(project, screen), ...placeArchetypeLabels(project, screen));
     // Says what it stands in for, small and faint at the top
-    own.push(text('Placeholder', `placeholder · ${beat.name}`, { size: 12, font: 'mono', width: 0, tracking: 80 }, ink, at(0, -project.frame.h / 2 + 36, 50), screen.id, { opacity: 0.45 }));
+    own.push(text('Placeholder', `placeholder · ${beat.name}${beat.show ? ` · ${beat.show} = {${beat.show}}` : ''}`, { size: 12, font: 'mono', width: 340, tracking: 80 }, ink, at(0, -project.frame.h / 2 + 40, 50), screen.id, { opacity: 0.45 }));
     layers.push(...own);
   });
   st.edit((p) => ({ ...p, screens: sortScreens([...p.screens, ...newScreens]), layers: [...p.layers, ...layers] }));
