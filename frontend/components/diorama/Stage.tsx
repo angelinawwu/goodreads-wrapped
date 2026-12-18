@@ -3,7 +3,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import { Compass, CornerDownRight, Pause, Play, Plus } from 'lucide-react';
-import { cameraAt, locate, pageAt, poseAt } from './anim';
+import { cameraAt, cuePose, locate, pageAt, poseAt } from './anim';
 import { findAsset, readImageFile } from './assets';
 import { uid, type Asset, type CameraPose, type Hole, type Layer, type PaperSource, type Project } from './model';
 import { holeBox, holeOutline } from './make';
@@ -530,7 +530,9 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
         const l = st.project.layers.find((x) => x.id === id);
         if (!l) return [];
         const p = poseAt(l, st.project.screens, st.time, false);
-        return [{ id, x: p.x, y: p.y, d: Math.max(1, eye.z - p.z) }];
+        // How far off it's shown, which for text held on the frame isn't where its keys put it
+        const shown = cuePose(st.project, l, p, st.time);
+        return [{ id, x: p.x, y: p.y, d: Math.max(1, eye.z - shown.z) }];
       }),
     };
   };

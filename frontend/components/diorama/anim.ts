@@ -190,10 +190,9 @@ export function wipedAt(project: Pick<Project, 'screens' | 'layers'>, t: number)
   }
   const layers = new Set<string>();
   if (cut < 0) return { layers, paper };
-  const index = new Map(screens.map((x, i) => [x.id, i]));
   for (const l of project.layers) {
-    const i = l.screen ? index.get(l.screen) : -1;
-    if (i == null || i < cut) layers.add(l.id);
+    // Text lasting past the turn is on the far side of it
+    if (lastScreenIndex(l, screens) < cut) layers.add(l.id);
   }
   return { layers, paper };
 }
@@ -416,70 +415,95 @@ export function turnPose(project: Pick<Project, 'screens' | 'focal' | 'frame'>, 
   return out;
 }
 
-/** Timing of a text layer's own entrance and exit on its screen (see screenOnly). */
+/** Timing of a text layer's own entrance and exit around its screens (see cueOf). */
 export const CUE = {
-  /** Seconds it rises in over, ending as the camera arrives (shorter if the travel is) */
+  /** Seconds it comes in over, ending as the camera arrives (shorter if the travel is) */
   rise: 0.6,
   /** Seconds it fades out over once the camera leaves */
   gone: 0.3,
-  /** How far below its place it starts, in frame px */
+  /** How far below its place a rise starts, in frame px */
   lift: 26,
 };
 
 /**
- * The screen a layer belongs to alone, if it does: text shows only on the
- * screen it was made on, rising in as the camera arrives and fading as it
- * leaves. Not when you've said otherwise: switched off (screenOnly false),
- * its opacity keyed, or keys of its own on another screen (text that arrives
- * in chunks and stays for the next one).
+ * The screens text shows on, as indexes into `screens`: the one it was made
+ * on and the span after it. It comes in as the camera arrives at the first
+ * and goes as the camera leaves the last. Null when it isn't bound to its
+ * screens: switched off (screenOnly false), not text, or on no screen.
  */
-export function screenOnly(layer: Layer, screens: Screen[]): Screen | null {
+export function cueOf(layer: Layer, screens: Screen[]): { first: number; last: number } | null {
   if (layer.source.kind !== 'text' || layer.screenOnly === false || !layer.screen) return null;
-  if (layer.tracks.opacity?.length) return null;
-  for (const keys of Object.values(layer.tracks)) if (keys?.some((k) => k.screen && k.screen !== layer.screen)) return null;
-  return screens.find((s) => s.id === layer.screen) ?? null;
+  const first = screens.findIndex((s) => s.id === layer.screen);
+  if (first < 0) return null;
+  const span = Math.max(1, Math.round(layer.span ?? 1));
+  return { first, last: Math.min(screens.length - 1, first + span - 1) };
 }
 
-/** Whether screenOnly would apply but for the layer's own keys, for saying why it doesn't. */
-export function keyedAcross(layer: Layer) {
-  if (layer.tracks.opacity?.length) return true;
-  return Object.values(layer.tracks).some((keys) => keys?.some((k) => k.screen && k.screen !== layer.screen));
+/** Index of the last screen a layer belongs to: the end of its span for text, else its own screen. -1 for none. */
+export function lastScreenIndex(layer: Layer, screens: Screen[]) {
+  const c = cueOf(layer, screens);
+  if (c) return c.last;
+  return layer.screen ? screens.findIndex((s) => s.id === layer.screen) : -1;
+}
+
+/**
+ * Carries a pose framed by one camera over to another, so it sits in the
+ * same place on the frame at the same distance: what holds text still on
+ * the frame while the camera travels on.
+ */
+function reframe(pose: Pose, from: CameraPose, to: CameraPose): Pose {
+  const roll = to.roll - from.roll;
+  const a = (roll * Math.PI) / 180;
+  const dx = pose.x - from.x, dy = pose.y - from.y;
+  return {
+    ...pose,
+    x: to.x + dx * Math.cos(a) - dy * Math.sin(a),
+    y: to.y + dx * Math.sin(a) + dy * Math.cos(a),
+    z: to.z - (from.z - pose.z),
+    rotation: pose.rotation + roll,
+  };
 }
 
 const RISE: Easing = { id: 'out-quart' };
 const FADE: Easing = { id: 'out-cubic' };
 
 /**
- * A pose as it's shown, with its screen's entrance and exit (see screenOnly).
- * Kept out of poseAt, like turnPose, so editing values never bakes it into keys.
+ * A pose as it's shown, with its screens' entrance and exit (see cueOf),
+ * and, past its first screen, held on the frame as the camera moves on
+ * (unless it's set to stay in the scene). Kept out of poseAt, like
+ * turnPose, so editing values never bakes it into keys.
  */
 export function cuePose(project: Pick<Project, 'screens' | 'focal'>, layer: Layer, pose: Pose, t: number): Pose {
   const screens = project.screens;
-  const s = screenOnly(layer, screens);
-  if (!s) return pose;
-  const i = screens.indexOf(s);
-  const prev = screens[i - 1], next = screens[i + 1];
+  const c = cueOf(layer, screens);
+  if (!c) return pose;
+  const s = screens[c.first], e = screens[c.last];
+  const prev = screens[c.first - 1], next = screens[c.last + 1];
+  const enter = layer.cue?.enter ?? 'rise', exit = layer.cue?.exit ?? 'fade';
   let opacity = 1, lift = 0;
   if (prev) {
     const start = prev.t + prev.hold;
-    const dur = Math.min(CUE.rise, s.t - start);
-    const u = dur > 1e-3 ? clamp((t - (s.t - dur)) / dur, 0, 1) : t >= s.t ? 1 : 0;
+    const dur = enter === 'cut' ? 0 : Math.min(Math.max(0, layer.cue?.enterDur ?? CUE.rise), s.t - start);
+    const u = dur > 1e-3 ? clamp((t - (s.t - dur)) / dur, 0, 1) : t >= s.t - 1e-4 ? 1 : 0;
     opacity *= ease(FADE, u);
-    lift = 1 - ease(RISE, u);
+    if (enter === 'rise') lift = 1 - ease(RISE, u);
   }
   if (next) {
-    const end = s.t + s.hold;
+    const end = e.t + e.hold;
     // A page turn carries it off printed on the leaving sheet, so it goes at once underneath
-    const dur = next.travel.mode === 'page' ? 0 : Math.min(CUE.gone, next.t - end);
+    const dur = exit === 'cut' || next.travel.mode === 'page' ? 0 : Math.min(CUE.gone, next.t - end);
     const u = dur > 1e-3 ? clamp((t - end) / dur, 0, 1) : t > end ? 1 : 0;
     opacity *= 1 - ease(FADE, u);
   }
-  if (opacity >= 1 && !lift) return pose;
+  let out = pose;
+  // Once its first screen is reached, the camera carries it along
+  if (c.last > c.first && !layer.inScene && t > s.t) out = reframe(out, s.camera, cameraAt(project, t));
+  if (opacity >= 1 && !lift) return out;
   // Frame px to world units at its depth, along the screen's own up
   const d = Math.max(0, s.camera.z - pose.z) / project.focal;
   const r = (s.camera.roll * Math.PI) / 180;
   const by = lift * CUE.lift * d;
-  return { ...pose, opacity: pose.opacity * opacity, x: pose.x + Math.sin(r) * by, y: pose.y - Math.cos(r) * by };
+  return { ...out, opacity: out.opacity * opacity, x: out.x + Math.sin(r) * by, y: out.y - Math.cos(r) * by };
 }
 
 /** The key on a track at this exact moment (time key within a frame, or the screen being rested on). */

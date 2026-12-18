@@ -176,6 +176,18 @@ export type WindowsSource = {
   scene?: 'archetype' | 'bars';
 };
 
+/**
+ * Text's entrance and exit around the screens it shows on. rise: fades in
+ * while rising into place. fade: fades in where it stands. cut: there the
+ * moment the camera arrives (or gone the moment it leaves).
+ */
+export type TextCue = {
+  enter?: 'rise' | 'fade' | 'cut';
+  /** Seconds the entrance takes, ending as the camera arrives (shorter if the travel is) */
+  enterDur?: number;
+  exit?: 'fade' | 'cut';
+};
+
 /** Only drawn while the reader's value passes, e.g. the fourth star when avgRating ≥ 3.5 */
 export type ShowWhen = { token: string; op: '>=' | '<'; value: number };
 
@@ -213,10 +225,22 @@ export type Layer = {
   /** A thread it hangs from, px long, drawn up from its top edge */
   thread?: number;
   /**
-   * Text shows only on its own screen, rising in as the camera arrives (see
-   * screenOnly in anim.ts). False keeps it in the world like any other layer.
+   * Text shows only on its screens: from the one it was made on (`screen`)
+   * for `span` screens in all, coming in as the camera arrives at the first
+   * and going as it leaves the last (see cueOf in anim.ts). Its own keys
+   * still move it while it shows. False keeps it in the world all the time,
+   * like any other layer.
    */
   screenOnly?: false;
+  /** How many screens text lasts, counting its own. Unset is 1. */
+  span?: number;
+  /**
+   * Text lasting past its first screen keeps its place on the frame while
+   * the camera moves on. This keeps it standing in the scene instead.
+   */
+  inScene?: true;
+  /** How text comes in and goes; what's unset takes CUE's defaults (anim.ts) */
+  cue?: TextCue;
   /** Only drawn while the reader's data passes this */
   when?: ShowWhen;
   /** The reader's data sets its reveal */
@@ -354,6 +378,8 @@ export type Project = {
   matchTravel?: true;
   /** Set once the book's shadows were brought up to full, the default since layers were lit like the genre windows */
   fullShadow?: true;
+  /** Set once text says which screens it shows on, instead of its keys deciding (see explicitTextCues) */
+  textCues?: true;
   /** The sample reader's values, over the defaults in data.ts */
   sample?: Record<string, string>;
   /** The Top genres windows: one scene per kind of genre, see windows.ts */
@@ -542,6 +568,7 @@ export function newProject(name = 'Untitled book'): Project {
     screens: [newScreen({ name: 'Cover', t: 0, hold: 1.5 })],
     matchTravel: true,
     fullShadow: true,
+    textCues: true,
     createdAt: now,
     updatedAt: now,
   };
@@ -555,6 +582,23 @@ export function newProject(name = 'Untitled book'): Project {
 export function fullShadows(p: Project): Project {
   if (p.fullShadow) return p;
   return { ...p, fullShadow: true, layers: p.layers.map((l) => (l.shadow > 0 ? { ...l, shadow: 1 } : l)) };
+}
+
+/**
+ * Text used to drop its on-screen entrance by itself the moment it had an
+ * opacity key or a key on another screen, and stay in the world for good.
+ * Now it only does that when told to (screenOnly false), so a nudge on the
+ * next screen can't change it. Says so, once, on the text that had dropped
+ * it, so older books look as they did.
+ */
+export function explicitTextCues(p: Project): Project {
+  if (p.textCues) return p;
+  const across = (l: Layer) => !!l.tracks.opacity?.length || Object.values(l.tracks).some((keys) => keys?.some((k) => k.screen && k.screen !== l.screen));
+  return {
+    ...p,
+    textCues: true,
+    layers: p.layers.map((l) => (l.source.kind === 'text' && l.screen && l.screenOnly !== false && across(l) ? { ...l, screenOnly: false as const } : l)),
+  };
 }
 
 /** Fills in what older books' layers don't have yet */

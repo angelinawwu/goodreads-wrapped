@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { ChevronRight, Copy, Eye, EyeOff, Lock, LockOpen, Scissors, Trash2, Crosshair, Navigation } from 'lucide-react';
-import { bezierOf, EASES, ease, keyAt, keyEase, keyedAcross, keyedLook, locate, poseAt } from './anim';
+import { bezierOf, CUE, EASES, ease, keyAt, keyEase, keyedLook, locate, poseAt } from './anim';
 import { clampAdjust, EASE_MATCH, EASE_TRAVEL, FRAMES, newPage, newTurn, PAPER_SWATCHES, type PageCurl, SOFTNESS, tidyAdjust, uid, type Adjust, type Advance, type Easing, type Idle, type Key, type Layer, type LookKey, type Pivot, type Prop, type Screen } from './model';
 import { Choice, CoverFields, DataFields, SampleReader, ShapeFields, TextFields } from './MakeFields';
 import { atDistance, placePageSheet, TEAR_SPOTS, tornHole } from './place';
@@ -321,18 +321,66 @@ function LayerPanel({ layer }: { layer: Layer }) {
             <Slider label="Period" value={layer.idle.period} min={0.5} max={12} step={0.1} unit="s" onChange={(v) => st.updateLayer(layer.id, { idle: { ...layer.idle, period: v } }, `idlep-${layer.id}`)} />
           </>
         )}
-        {layer.source.kind === 'text' && layer.screen && (
-          <>
-            <Toggle label="Only on its screen, rising in" value={layer.screenOnly !== false} onChange={(v) => st.updateLayer(layer.id, { screenOnly: v ? undefined : false })} />
-            {layer.screenOnly !== false && keyedAcross(layer) && <p className={s.hint}>Its own keys reach other screens or set its opacity, so it follows them instead.</p>}
-          </>
-        )}
+        {layer.source.kind === 'text' && <TextCueFields layer={layer} />}
         {Object.keys(layer.tracks).length > 0 && (
           <button className={s.btnGhost} onClick={() => st.updateLayer(layer.id, { tracks: {}, ...pose })} title="Removes its keys and keeps it as it looks now">
             Clear animation
           </button>
         )}
       </Section>
+    </>
+  );
+}
+
+/** Which screens text shows on, and how it comes and goes around them (cueOf in anim.ts) */
+function TextCueFields({ layer }: { layer: Layer }) {
+  const screens = useStudio((x) => x.project.screens);
+  const st = useStudio.getState();
+  const set = (patch: Partial<Layer>, tag?: string) => st.updateLayer(layer.id, patch, tag);
+  const first = layer.screen ? screens.findIndex((x) => x.id === layer.screen) : -1;
+  const bound = layer.screenOnly !== false && first >= 0;
+  const room = first >= 0 ? screens.length - first : 1;
+  const span = Math.min(room, Math.max(1, Math.round(layer.span ?? 1)));
+  const last = screens[first + span - 1];
+  const cue = layer.cue ?? {};
+  const setCue = (patch: Partial<NonNullable<Layer['cue']>>, tag?: string) => {
+    const next = { ...cue, ...patch };
+    for (const k of Object.keys(next) as (keyof typeof next)[]) if (next[k] === undefined) delete next[k];
+    set({ cue: Object.keys(next).length ? next : undefined }, tag);
+  };
+  return (
+    <>
+      <label className={s.fieldRow}>
+        <span>Starts on</span>
+        <select className={s.select} value={layer.screen ?? ''} onChange={(e) => set({ screen: e.target.value || null })}>
+          <option value="">No screen</option>
+          {screens.map((x, i) => (
+            <option key={x.id} value={x.id}>
+              {i + 1}. {x.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {first >= 0 && <Toggle label="Only on its screens" value={layer.screenOnly !== false} onChange={(v) => set({ screenOnly: v ? undefined : false })} />}
+      {bound && (
+        <>
+          {room > 1 && <Slider label="Lasts" value={span} min={1} max={room} unit={span === 1 ? ' screen' : ' screens'} onChange={(v) => set({ span: v > 1 ? v : undefined }, `span-${layer.id}`)} />}
+          {span > 1 && last && <p className={s.hint}>Through {first + span}. {last.name}</p>}
+          {span > 1 && <Toggle label="Hold on the frame as the camera moves" value={!layer.inScene} onChange={(v) => set({ inScene: v ? undefined : true })} />}
+          {first > 0 && (
+            <>
+              <Choice label="Comes in" value={cue.enter ?? 'rise'} options={[['rise', 'Rise'], ['fade', 'Fade'], ['cut', 'Cut']]} onChange={(v) => setCue({ enter: v === 'rise' ? undefined : v })} />
+              {cue.enter !== 'cut' && (
+                <Slider label="Over" value={cue.enterDur ?? CUE.rise} min={0.1} max={3} step={0.05} unit="s" onChange={(v) => setCue({ enterDur: Math.abs(v - CUE.rise) < 1e-3 ? undefined : v }, `cuein-${layer.id}`)} />
+              )}
+            </>
+          )}
+          {first + span < screens.length && (
+            <Choice label="Goes" value={cue.exit ?? 'fade'} options={[['fade', 'Fade'], ['cut', 'Cut']]} onChange={(v) => setCue({ exit: v === 'fade' ? undefined : v })} />
+          )}
+        </>
+      )}
+      {layer.screenOnly === false && first >= 0 && <p className={s.hint}>Stays in the scene the whole book; only its keys move or hide it.</p>}
     </>
   );
 }
