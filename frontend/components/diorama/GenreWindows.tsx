@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AppWindow, Copy, Eye, EyeOff, Hand, Pause, Play, Plus, Redo2, RotateCcw, ScanEye, Scissors, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { AppWindow, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Hand, Pause, Play, Plus, Redo2, RotateCcw, ScanEye, Scissors, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { ArchetypeId } from '@/lib/wrapped/archetype';
 import { ARCHETYPES, nameOfArchetype, newArchetypeScene, sceneFor, sceneKitOf } from './archetypes';
 import { AdjustSliders, PRESETS } from './Adjust';
@@ -1080,6 +1080,12 @@ function LayerInspector({ template, layer, inside, onGone, onDuplicate, onCompar
       <h3 className={s.sectionTitle}>
         <input className={s.nameInput} value={layer.name} onChange={(e) => patch({ name: e.target.value }, `wname-${layer.id}`)} aria-label="Layer name" />
         <span className={s.iconRow}>
+          <button className={s.iconBtn} data-on={!!layer.flipX} aria-pressed={!!layer.flipX} onClick={() => patch({ flipX: layer.flipX ? undefined : true })} title="Flip horizontally">
+            <FlipHorizontal2 size={13} />
+          </button>
+          <button className={s.iconBtn} data-on={!!layer.flipY} aria-pressed={!!layer.flipY} onClick={() => patch({ flipY: layer.flipY ? undefined : true })} title="Flip vertically">
+            <FlipVertical2 size={13} />
+          </button>
           <button className={s.iconBtn} onClick={() => onDuplicate(duplicateLayer(template, layer))} title="Duplicate (⌘D)">
             <Copy size={13} />
           </button>
