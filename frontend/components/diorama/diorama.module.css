@@ -271,6 +271,10 @@
 }
 
 .toggle {
+  /* Holds the hidden checkbox inside the toggle. Otherwise it's placed
+     against an ancestor outside the inspector's scroll, so focusing it
+     scrolls the whole (overflow: hidden) studio to find it. */
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -280,6 +284,10 @@
 }
 .toggle input {
   position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
   opacity: 0;
   pointer-events: none;
 }
