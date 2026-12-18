@@ -377,6 +377,12 @@ export type Scene = {
   /** Every hole torn as this shape, whatever its template says (the genre bars are all panes) */
   shape?: WindowShape;
   /**
+   * How many times as wide each hole is drawn, from its left edge (the genre
+   * bars jostling before they settle). The scenes stay where their settled
+   * holes put them, so a bar uncovers more or less of its scene.
+   */
+  stretch?: number[];
+  /**
    * The page scale the active scene ends up seen at, when it isn't this
    * page's own: the genre bars zoom out of the top genre's scene as it looked
    * through its window, so their bar pushes in far enough to cover the frame
@@ -522,7 +528,8 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
   scene.slots.forEach((sv, i) => {
     const slot = kit.slots[i];
     if (!sv || !slot) return;
-    const hole = holeFor(scene.shape ?? sv.template?.shape ?? 'pane', slot, i);
+    const stretch = scene.stretch?.[i];
+    const hole = { ...holeFor(scene.shape ?? sv.template?.shape ?? 'pane', slot, i), ...(stretch && stretch !== 1 ? { stretch } : {}) };
     holes.push(hole);
     const hx = slot.x * W, hy = slot.y * H;
     const u = scene.active === i ? scene.u : 0;

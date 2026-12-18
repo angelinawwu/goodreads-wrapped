@@ -93,7 +93,21 @@ export type PaperEdge = 'clean' | 'deckle' | 'torn';
  * cut clean (the default), deckled, or torn, which leaves a ragged rim of
  * paler, fibrous paper round it.
  */
-export type Hole = { id: string; shape: HoleShape; x: number; y: number; w: number; h: number; edge?: PaperEdge };
+export type Hole = {
+  id: string;
+  shape: HoleShape;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  edge?: PaperEdge;
+  /**
+   * Drawn this many times as wide, from its left edge, the tear stretched
+   * rather than torn afresh: the genre bars grow and shrink this way so
+   * their ragged edges hold still instead of crawling.
+   */
+  stretch?: number;
+};
 
 export type PaperSource = {
   kind: 'paper';

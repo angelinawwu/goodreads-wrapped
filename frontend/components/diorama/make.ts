@@ -184,12 +184,20 @@ export const holeBox = (hole: Hole, w: number, h: number) => ({ x: (hole.x - hol
 const tearScale = (w: number, h: number) => Math.min(3, Math.max(0.5, Math.min(w, h) / 120));
 
 /** A hole's outline in card units, roughened like its edge, as drawn and as outlined on the screen. */
-export function holeOutline(hole: Hole, w: number, h: number): Pt[] {
+export function holeOutline(hole: Hole, w: number, h: number, stretched = true): Pt[] {
   const b = holeBox(hole, w, h);
   const pts = outline(hole.shape, b.w, b.h).map(([x, y]): Pt => [b.x + x, b.y + y]);
   const edge = hole.edge ?? 'clean';
-  if (edge === 'clean') return pts;
-  return roughen(pts, edge, hashStr(hole.id) % 1000, edge === 'torn' ? tearScale(b.w, b.h) : 1);
+  const out = edge === 'clean' ? pts : roughen(pts, edge, hashStr(hole.id) % 1000, edge === 'torn' ? tearScale(b.w, b.h) : 1);
+  return stretched ? stretchHole(out, hole, w) : out;
+}
+
+/** A hole's outline drawn as wide as its stretch, from its left edge */
+function stretchHole(pts: Pt[], hole: Hole, w: number): Pt[] {
+  const k = hole.stretch ?? 1;
+  if (k === 1) return pts;
+  const left = (hole.x - hole.w / 2) * w;
+  return pts.map(([x, y]): Pt => [left + (x - left) * k, y]);
 }
 
 /** Pushes each point of an outline out along its normal by d(arc length). Clockwise outlines grow. */
@@ -222,10 +230,12 @@ function tearHole(ctx: CanvasRenderingContext2D, hole: Hole, src: PaperSource, R
   const b = holeBox(hole, src.w, src.h);
   const k = tearScale(b.w, b.h);
   const seed = hashStr(hole.id) % 1000;
-  const gap = holeOutline(hole, src.w, src.h);
+  // Torn at the hole's own width, then stretched, so a stretching hole's rim holds still
+  const torn = holeOutline(hole, src.w, src.h, false);
+  const gap = stretchHole(torn, hole, src.w);
   // The skin tore back between 1 and 6 units (scaled), wandering along the edge
   const band = (along: number) => k * (1 + 2.6 * (0.5 + 0.5 * noise1(along / 26, seed + 41)) + 2.2 * Math.max(0, noise1(along / 9, seed + 17)));
-  const rim = pushOut(gap, band);
+  const rim = stretchHole(pushOut(torn, band), hole, src.w);
   ctx.globalCompositeOperation = 'source-atop';
   // A faint shadow where the skin lifts off the core
   ctx.save();

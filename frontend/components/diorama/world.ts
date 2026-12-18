@@ -7,7 +7,10 @@ import { coverBook, fillOf, passes, sampleOf } from './data';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
 import { bookFor, kitOf, renderWindows, windowTemplates, type SlotView } from './windows';
 import { nameOfArchetype, revealAt, sceneFor, sceneKitOf } from './archetypes';
-import { barsScene, zoomOutAt } from './bars';
+import { barsScene, barWidths, jostleAt, zoomOutAt } from './bars';
+
+/** The reader asked for less motion: decorative movement (the genre bars' jostle) stays still */
+const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * The world, drawn with one WebGL context into one canvas that spans the
@@ -112,9 +115,11 @@ vec3 adjust(vec3 c, vec3 a, vec3 b, vec3 d) {
   return clamp(c, 0.0, 1.0);
 }
 
+// Sampled everywhere and masked after: a texture read behind a branch that neighbouring pixels take
+// differently gets no usable derivatives, so along the piece's box it read a far-too-blurry mip and lit a hairline
 float alphaAt(vec2 uv, float bias) {
-  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0;
-  return texture2D(map, uv, bias).a * shown(uv);
+  vec2 inside = step(vec2(0.0), uv) * step(uv, vec2(1.0));
+  return texture2D(map, uv, bias).a * inside.x * inside.y * shown(uv);
 }
 
 // A golden-angle disc of samples, read from a blurrier mip level the wider it is: soft, even falloff
@@ -902,9 +907,10 @@ export class World {
   private drawBars(node: LayerNode, live: NonNullable<LayerNode['live']>, layer: Layer, project: Project, sample: Record<string, string>, t: number, idleT: number) {
     if (layer.source.kind !== 'windows') return;
     const u = zoomOutAt(project, layer, t);
+    const stretch = reducedMotion() ? null : jostleAt(project, layer, t, barWidths(sample));
     const data = [1, 2, 3, 4, 5].map((n) => `${sample[`genre${n}`] ?? ''}:${sample[`genre${n}Pct`] ?? ''}`).join('|');
     const paper = this.pagePaper(layer);
-    const key = `bars|${paper}|${data}|${idleT}|${u}`;
+    const key = `bars|${paper}|${data}|${idleT}|${u}|${stretch?.join(',') ?? ''}`;
     if (live.drawn === key) return;
     live.drawn = key;
     const { w, h } = layer.source;
@@ -920,6 +926,7 @@ export class World {
       time: idleT,
       px: live.canvas.width / w,
       shape: 'pane',
+      ...(stretch ? { stretch } : {}),
       insideKp,
       // The world's frame light falls over this canvas, so it draws none of its own
       light: false,

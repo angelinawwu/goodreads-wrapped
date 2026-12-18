@@ -45,6 +45,20 @@ const share = (s: string | undefined) => {
   return Number.isFinite(v) ? Math.max(0, v) : 0;
 };
 
+/** The reader's genres in order, up to the bar count, stopping at the first gap */
+function genresOf(sample: Record<string, string>) {
+  const genres: string[] = [];
+  for (let n = 1; n <= BAR_COUNT; n++) {
+    const g = (sample[`genre${n}`] ?? '').trim();
+    if (!g) break;
+    genres.push(g);
+  }
+  return genres;
+}
+
+/** Each bar's settled length, as a fraction of the frame */
+export const barWidths = (sample: Record<string, string>) => barSlots(genresOf(sample).map((_, i) => share(sample[`genre${i + 1}Pct`]))).map((s) => s.w);
+
 /**
  * What the bars page shows for a reader: its kit (the windows kit with a slot
  * per bar), each bar's scene, and the scale the top genre's scene was seen at
@@ -52,12 +66,7 @@ const share = (s: string | undefined) => {
  */
 export function barsScene(project: Pick<Project, 'windows' | 'cutouts' | 'assets' | 'sample'>, sample: Record<string, string>, W: number, H: number) {
   const kit = kitOf(project);
-  const genres: string[] = [];
-  for (let n = 1; n <= BAR_COUNT; n++) {
-    const g = (sample[`genre${n}`] ?? '').trim();
-    if (!g) break;
-    genres.push(g);
-  }
+  const genres = genresOf(sample);
   // The quiz's own picks for its windows, so each scene is the one the reader already met
   const quiz = windowTemplates(kit, genres.slice(0, kit.slots.length));
   const templates = genres.map((g, i) => (i < quiz.length ? quiz[i] : matchTemplate(kit, g)));
@@ -83,4 +92,42 @@ export function zoomOutAt(project: Pick<Project, 'screens'>, layer: Layer, t: nu
   if (t <= start) return 1;
   if (t >= to.t) return 0;
   return 1 - clamp(ease(to.travel.ease, (t - start) / Math.max(1e-4, to.t - start)), 0, 1);
+}
+
+/** How long the bars jostle once the camera has pulled out, in seconds */
+export const JOSTLE_S = 1.3;
+/** How far a bar swings at most, as a share of its own length */
+const JOSTLE_AMP = 0.38;
+/** The longest any bar may reach while jostling, as a fraction of the frame from the bars' left edge */
+const JOSTLE_REACH = 0.9 - BAR_LEFT;
+
+/**
+ * The bars, before they settle, as times their settled length: arriving on
+ * their screen (once the zoom out is done), they grow and shrink against
+ * each other, like a count still coming in, then come to rest on their
+ * shares. Null once they're still.
+ *
+ * Each bar sways on two sines of its own, so no two move in step, under an
+ * envelope that rises from and falls back to nothing with zero slope at both
+ * ends: the bars leave and reach their lengths without a jolt in speed. The
+ * swing is centred so a bar never grows past the frame; the longest has
+ * little room, so it mostly dips and comes back.
+ */
+export function jostleAt(project: Pick<Project, 'screens'>, layer: Layer, t: number, widths: number[]): number[] | null {
+  if (!isBars(layer) || !layer.screen) return null;
+  const to = project.screens.find((x) => x.id === layer.screen);
+  if (!to) return null;
+  const s = t - to.t;
+  if (s <= 0 || s >= JOSTLE_S) return null;
+  const p = s / JOSTLE_S;
+  // p²(1 − p)³, peaking at p = 0.4, scaled so the peak is 1
+  const env = (p * p * (1 - p) ** 3) / 0.03456;
+  return widths.map((w, i) => {
+    const f = 1.15 + ((i * 0.37) % 0.6);
+    const a = i * 2.1 + 0.6, b = i * 1.3 + 2.4;
+    // −1 to 1, roughly
+    const sway = 0.72 * Math.sin(2 * Math.PI * f * s + a) + 0.28 * Math.sin(2 * Math.PI * f * 1.85 * s + b);
+    const up = clamp(JOSTLE_REACH / Math.max(1e-6, w) - 1, 0, JOSTLE_AMP), down = JOSTLE_AMP;
+    return 1 + env * ((up - down) / 2 + ((up + down) / 2) * sway);
+  });
 }
