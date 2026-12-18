@@ -472,7 +472,7 @@ function reframe(pose: Pose, from: CameraPose, to: CameraPose): Pose {
 
 const RISE: Easing = { id: 'out-quart' };
 const FADE: Easing = { id: 'out-cubic' };
-/** Unrolling slows as the roll it comes off thins; rolling back up gathers pace, then settles shut */
+/** Unrolling slows as it lays flat; rolling back up gathers pace, then settles shut */
 const UNFURL: Easing = { id: 'out-cubic' };
 const REFURL: Easing = { id: 'in-out-cubic' };
 
@@ -507,7 +507,7 @@ function cueProgress(project: Pick<Project, 'screens'>, layer: Layer, t: number)
 }
 
 /**
- * How open text styled as a scroll is at time t: 0 rolled shut, 1 open.
+ * How open text styled as a scroll is at time t: 0 rolled shut, 1 flat.
  * It unfurls through its entrance (after a beat to fade in rolled up) and
  * rolls back up through its exit (then fades). Null for anything else.
  */

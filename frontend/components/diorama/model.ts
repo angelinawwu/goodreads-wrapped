@@ -153,8 +153,8 @@ export type TextSource = {
   /** Printed flat, pressed into the paper, or raised out of it */
   finish: 'ink' | 'pressed' | 'raised';
   /**
-   * scroll: written on a sheet of old parchment whose ends are rolled up,
-   * unfurling as it comes in and rolling back up as it goes (unfurlAt in
+   * scroll: written on a sheet of old parchment that unrolls sideways into
+   * a flat sheet as it comes in and rolls back up as it goes (unfurlAt in
    * anim.ts). Unset is bare type.
    */
   style?: 'scroll';

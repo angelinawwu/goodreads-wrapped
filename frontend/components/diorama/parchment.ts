@@ -1,7 +1,7 @@
 /**
  * Old parchment for text styled as a scroll: a mottled, foxed, browned sheet
- * with ragged sides, its two faces (the written front and the handled back),
- * and how its ends roll up (see the scroll in world.ts, which winds them).
+ * with ragged edges, its two faces (the written front and the handled back),
+ * and how it rolls up (see scrollShape in world.ts, which winds it).
  */
 
 /* ------------------------------------------------------------------ noise -- */
@@ -42,14 +42,10 @@ const smooth = (a: number, b: number, x: number) => {
 
 /* ------------------------------------------------------------------ rolls -- */
 
-/**
- * How a sheet `w` wide rolls, in world units: the bare core a roll winds
- * round, how thick the parchment is, how much of the top edge stays curled
- * over, and how much of the bottom is still rolled when it's fully open.
- */
+/** How a sheet `w` wide rolls, in world units: the bare core it winds round, and how thick the parchment is */
 export function scrollRoll(w: number) {
   const k = Math.min(2.4, Math.max(0.6, w / 320));
-  return { core: 10 * k, thick: 2.6 * k, top: 60 * k, rest: 76 * k };
+  return { core: 8 * k, thick: 2.2 * k };
 }
 
 /** Radius of a roll holding `len` of parchment */
@@ -57,13 +53,9 @@ export const rollRadius = (r: ReturnType<typeof scrollRoll>, len: number) => Mat
 
 /** The sheet round laid-out type `w` × `h` at `size` px: its size and where the type sits on it */
 export function scrollBox(size: number, w: number, h: number) {
-  const mx = Math.max(size * 1.1, 20);
-  const W = w + mx * 2;
-  const r = scrollRoll(W);
-  const gap = Math.max(size * 0.6, 12);
-  const top = r.top + rollRadius(r, r.top) + gap;
-  const bottom = r.rest + rollRadius(r, r.rest) + gap;
-  return { w: W, h: top + h + bottom, x: mx, y: top };
+  const mx = Math.max(size * 1.2, 22);
+  const my = Math.max(size * 1, 20);
+  return { w: w + mx * 2, h: h + my * 2, x: mx, y: my };
 }
 
 /* ------------------------------------------------------------------ sheet -- */
@@ -127,16 +119,19 @@ export function drawParchment(W: number, H: number, R: number, seedKey: string, 
     const ex = rnd(101 + i * 3);
     return { x: edgey ? (ex < 0.5 ? ex * 0.3 : 1 - (1 - ex) * 0.3) * lw : ex * lw, y: rnd(102 + i * 3) * lh, r: (0.5 + Math.pow(rnd(103 + i * 7), 3) * 4) * L };
   });
+  // The top and bottom edges, ragged along the sheet's width
+  const reachY = Math.min(16, H * 0.04) * L;
+  const eT = Float32Array.from({ length: lw }, (_, x) => edgeAt(x / L, 2, seed, reachY / L) * L);
+  const eB = Float32Array.from({ length: lw }, (_, x) => edgeAt(x / L, 3, seed, reachY / L) * L);
   for (let y = 0; y < lh; y++) {
     const eL = edgeAt(y / L, 0, seed, reachX / L) * L, eR = edgeAt(y / L, 1, seed, reachX / L) * L;
-    const eT = edgeAt(0, 2, seed, 3) * L, eB = edgeAt(0, 3, seed, 3) * L;
     for (let x = 0; x < lw; x++) {
       const i = (y * lw + x) * 4;
       // Distance in from the (ragged) edge, px at this scale
       const dx = Math.min(x - eL, lw - 1 - x - eR);
-      const dy = Math.min(y - eT, lh - 1 - y - eB);
-      const de = Math.min(dx, dy * 1.6);
-      if (dx < 0) {
+      const dy = Math.min(y - eT[x], lh - 1 - y - eB[x]);
+      const de = Math.min(dx, dy);
+      if (de < 0) {
         d[i + 3] = 0;
         continue;
       }
@@ -151,8 +146,9 @@ export function drawParchment(W: number, H: number, R: number, seedKey: string, 
       b -= darken * 66;
       // Browned toward the edges, unevenly, burnt darkest at the rim
       const reach = (26 + 30 * fbm(x, y, 70 * L, 3, seed + 21)) * L;
-      const br = 1 - smooth(0, reach, de);
-      const rim = 1 - smooth(0, 3.2 * L, de);
+      // Each edge's browning blended with the other's, so the corners don't meet in a mitre
+      const br = 1 - smooth(0, reach, dx) * smooth(0, reach, dy);
+      const rim = 1 - smooth(0, 3.2 * L, dx) * smooth(0, 3.2 * L, dy);
       r = r * (1 - br * 0.32) - rim * 40;
       g = g * (1 - br * 0.42) - rim * 48;
       b = b * (1 - br * 0.58) - rim * 50;
@@ -176,7 +172,7 @@ export function drawParchment(W: number, H: number, R: number, seedKey: string, 
       d[i + 1] = g;
       d[i + 2] = b;
       // A soft rim of a couple of px, so the ragged edge doesn't alias
-      d[i + 3] = Math.round(255 * smooth(0, 1.2 * L, dx));
+      d[i + 3] = Math.round(255 * smooth(0, 1.2 * L, de));
     }
   }
   lctx.putImageData(img, 0, 0);

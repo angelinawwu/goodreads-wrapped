@@ -21,8 +21,8 @@ const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(pr
 
 const VERT = /* glsl */ `
 uniform float shadow;
-// A scroll's rolled ends (see scrollShape): on, then (sheet height, top curl's length, its radius, thickness ÷ π)
-// and (where the bottom roll meets the open sheet, measured down from the top edge, its radius)
+// A scroll rolled up from its left edge (see scrollShape): on, then (sheet width, height, thickness ÷ π)
+// and (where the roll meets the open sheet, measured in from the left edge, its radius)
 uniform float scrollOn;
 uniform vec4 scrollA;
 uniform vec2 scrollB;
@@ -49,31 +49,23 @@ void main() {
   vCover = 0.0;
   vTurn = 0.0;
   if (scrollOn > 0.5 && shadow <= 0.0) {
-    float H = scrollA.x, top = scrollA.y, Rt = scrollA.z, k = scrollA.w;
-    float F = scrollB.x, Rb = scrollB.y;
-    float s = H * 0.5 - position.y;
-    if (s < top) {
-      // The top edge, curled over toward you
-      vec3 w = wind(top - s, Rt, k);
-      p.y = H * 0.5 - top + w.x;
+    float W = scrollA.x, k = scrollA.z;
+    float F = scrollB.x, R = scrollB.y;
+    float s = position.x + W * 0.5;
+    if (s > F) {
+      // What's still rolled up, lying toward you on the open sheet
+      vec3 w = wind(s - F, R, k);
+      p.x = F - W * 0.5 + w.x;
       p.z = w.y;
-      n = vec3(0.0, -sin(w.z), cos(w.z));
+      n = vec3(-sin(w.z), 0.0, cos(w.z));
       vTurn = w.z;
       // Tucked under itself where it meets the sheet
-      vOcc = 0.5 * exp(-w.z * 1.6) * step(0.02, w.z);
-    } else if (s > F) {
-      // The rest, rolled up below
-      vec3 w = wind(s - F, Rb, k);
-      p.y = H * 0.5 - F - w.x;
-      p.z = w.y;
-      n = vec3(0.0, sin(w.z), cos(w.z));
-      vTurn = w.z;
-      vOcc = 0.5 * exp(-w.z * 1.6) * step(0.02, w.z);
+      vOcc = 0.22 * exp(-w.z * 1.6) * step(0.02, w.z);
     } else {
-      // The open sheet: shaded where the curl above hangs over it and where it runs under the roll below
-      vOcc = 0.42 * exp(-(s - top) / (0.5 * Rt)) + 0.38 * exp(-(F - s) / (0.4 * Rb));
-      // Lying under a roll, out of sight
-      vCover = max(step(s, top + Rt * 0.98), step(F - Rb * 0.98, s));
+      // The open sheet, a little shaded where it runs under the roll
+      vOcc = 0.16 * exp(-(F - s) / (0.4 * R)) * step(s, W - 0.5);
+      // Lying under the roll, out of sight
+      vCover = step(F - R * 0.98, s) * step(F, W - 0.5);
     }
   }
   vNormal = normalize(normalMatrix * n);
@@ -120,13 +112,11 @@ uniform float dim;
 // whether there is one, its paper, the camera it was drawn from (page px in the middle, scale), and its size
 uniform sampler2D pageMap;
 uniform float pageOn;
-// A scroll: its sheet's back, and for its shadow, the sheet's outline from the top edge down (top, bottom) and
-// the open stretch whose edge colours the rolls' shadow (as uv.y from the bottom: highest, lowest)
+// A scroll: its sheet's back, and for its shadow, how far in from the left its outline reaches, and how far it's open (uv.x)
 uniform float scrollOn;
 uniform sampler2D backMap;
 uniform vec4 scrollSil;
 uniform vec4 scrollA;
-uniform float scrollW;
 varying vec3 vNormal;
 varying float vOcc;
 varying float vCover;
@@ -185,10 +175,11 @@ vec3 adjust(vec3 c, vec3 a, vec3 b, vec3 d) {
 float alphaAt(vec2 uv, float bias) {
   vec2 inside = step(vec2(0.0), uv) * step(uv, vec2(1.0));
   if (scrollOn > 0.5) {
-    // A scroll casts the outline it has now: the open sheet, and its rolls as bands as wide as the sheet's edge there
-    float s = (1.0 - uv.y) * scrollA.x;
-    float band = step(scrollSil.x, s) * step(s, scrollSil.y);
-    return texture2D(map, vec2(uv.x, clamp(uv.y, scrollSil.w, scrollSil.z)), bias).a * inside.x * band;
+    // A scroll casts the outline it has now: the open sheet, and its roll as a band as tall as the sheet's edge there
+    float band = step(uv.x * scrollA.x, scrollSil.x);
+    // Past the open sheet, the roll's height comes from a column well inside the sheet, clear of its ragged edges
+    float x = uv.x <= scrollSil.y ? uv.x : min(scrollSil.y, 0.85);
+    return texture2D(map, vec2(x, uv.y), bias).a * inside.y * step(0.0, uv.x) * band;
   }
   return texture2D(map, uv, bias).a * inside.x * inside.y * shown(uv);
 }
@@ -256,17 +247,17 @@ void main() {
         nn = -nn;
       }
       // Parchment never lies flat: a slow cockle across the sheet, in world units
-      vec2 q = vUv * vec2(scrollW, scrollA.x);
+      vec2 q = vUv * scrollA.xy;
       vec2 g = vec2(
         cos(q.x / 23.0 + sin(q.y / 31.0) * 1.8) / 23.0 + 0.6 * cos((q.x + q.y) / 17.0) / 17.0,
         -sin(q.x / 23.0) * cos(q.y / 31.0) * 1.8 / 31.0 * cos(q.x / 23.0 + sin(q.y / 31.0) * 1.8) + 0.6 * cos((q.x + q.y) / 17.0) / 17.0 + cos(q.y / 13.0 + q.x / 61.0) * 0.5 / 13.0
       );
-      nn = normalize(nn + vec3(-g.x, g.y, 0.0) * 1.1);
+      nn = normalize(nn + vec3(-g.x, g.y, 0.0) * 0.7);
       const vec3 L = vec3(-0.42, 0.5, 0.76) / 1.0;
       vec3 l = normalize(L);
       float diff = max(dot(nn, l), 0.0) / l.z;
       // Paper takes light softly round its curve, and has a dull, waxy sheen
-      float lit = mix(0.34, 1.0, diff) + 0.08 * pow(max(dot(reflect(-l, nn), vec3(0.0, 0.0, 1.0)), 0.0), 10.0);
+      float lit = mix(0.66, 1.0, diff) + 0.04 * pow(max(dot(reflect(-l, nn), vec3(0.0, 0.0, 1.0)), 0.0), 10.0);
       c.rgb = c.rgb * lit * (1.0 - vOcc);
     }
     vec3 rgb = adjust(c.rgb, adjA, adjB, adjC);
@@ -578,7 +569,7 @@ type LayerNode = {
   pivot: Layer['pivot'];
   /** Text is picked anywhere in its block of words, not just on the strokes of its letters */
   text: boolean;
-  /** Text styled as a scroll: a finely divided sheet whose ends the vertex shader rolls up */
+  /** Text styled as a scroll: a finely divided sheet the vertex shader rolls up from its left edge */
   scroll: boolean;
   /** The genre windows, drawn into this canvas every frame they're in view */
   live: {
@@ -649,7 +640,6 @@ function makeMaterial(shadow: number) {
       scrollB: { value: new THREE.Vector2(1, 1) },
       scrollSil: { value: new THREE.Vector4(0, 1, 1, 0) },
       backMap: { value: null },
-      scrollW: { value: 1 },
       ...FRAME_LIGHT,
     },
     transparent: true,
@@ -1080,7 +1070,7 @@ export class World {
     const { w, h } = node.size;
     node.mesh.geometry.dispose();
     // A scroll's sheet bends along its length, so it needs rows fine enough to wind round a tight roll
-    node.mesh.geometry = node.scroll ? new THREE.PlaneGeometry(w, h, 1, Math.min(900, Math.max(64, Math.ceil(h / 0.6)))) : new THREE.PlaneGeometry(w, h);
+    node.mesh.geometry = node.scroll ? new THREE.PlaneGeometry(w, h, Math.min(900, Math.max(64, Math.ceil(w / 0.6))), 1) : new THREE.PlaneGeometry(w, h);
     node.outline.scale.set(w, h, 1);
     // Hinge sits at the pivot; the paper hangs off it
     const off = { center: [0, 0], bottom: [0, -h / 2], top: [0, h / 2], left: [-w / 2, 0], right: [w / 2, 0] }[node.pivot];
@@ -1214,29 +1204,24 @@ export class World {
   }
 
   /**
-   * Rolls a scroll's sheet `open` of the way open (0 shut, 1 open): its top
-   * edge stays curled over, and the rest winds into a roll below that
-   * thins as it lets out paper, still holding a turn or so when fully open.
-   * Both rolls lie toward you, showing the sheet's back.
+   * Rolls a scroll's sheet `open` of the way open (0 shut, 1 flat): what
+   * isn't open is wound into a roll lying toward you, showing the sheet's
+   * back, which thins as it lets paper out until the last edge lays down.
    */
   private scrollShape(node: LayerNode, open: number) {
     const { w, h } = node.size;
     if (!w || !h) return;
     const r = scrollRoll(w);
     const k = r.thick / Math.PI;
-    const Rt = rollRadius(r, r.top);
-    // Shut, the roll sits just under the top curl, holding nearly all the sheet
-    let F0 = r.top + Rt + rollRadius(r, h - r.top);
-    F0 = r.top + Rt + rollRadius(r, h - F0);
-    const Fmax = Math.max(F0, h - r.rest);
-    const F = F0 + (Fmax - F0) * Math.min(1, Math.max(0, open));
-    const Rb = rollRadius(r, h - F);
+    // Shut, the roll sits at the left edge holding nearly all the sheet
+    const F0 = rollRadius(r, w - rollRadius(r, w));
+    const F = F0 + (w - F0) * Math.min(1, Math.max(0, open));
+    const R = rollRadius(r, w - F);
     const mu = node.mesh.material.uniforms, su = node.shadow.material.uniforms;
-    mu.scrollA.value.set(h, r.top, Rt, k);
-    mu.scrollB.value.set(F, Rb);
-    mu.scrollW.value = w;
-    su.scrollA.value.set(h, r.top, Rt, k);
-    su.scrollSil.value.set(r.top - Rt, F + Rb, 1 - r.top / h, 1 - F / h);
+    mu.scrollA.value.set(w, h, k, 0);
+    mu.scrollB.value.set(F, R);
+    su.scrollA.value.set(w, h, k, 0);
+    su.scrollSil.value.set(F + Math.min(R, w - F), F / w, 0, 0);
   }
 
   /**
@@ -1278,7 +1263,8 @@ export class World {
       const on = Math.min(1, amt * 2);
       const off = Math.min(CAST.max, CAST.base + gap * CAST.perGap) * (0.3 + amt * 0.7) * INSIDE * unit;
       // Softness only loosens the cast; at the default it's the windows' nearly hard edge
-      const soft = layer.softness ?? SOFTNESS;
+      // A scroll lies close on whatever's behind it, so its shadow is gentler than cut paper's
+      const soft = node.scroll ? Math.max(0.5, layer.softness ?? SOFTNESS) : (layer.softness ?? SOFTNESS);
       const castBlur = Math.max(0.6 * unit, off * (0.07 + 0.73 * soft * soft));
       const fallBlur = off * 1.2;
       const rim = RIM * unit;
@@ -1291,9 +1277,10 @@ export class World {
       uvOf(u.rimOff.value, -rim * 0.7, rim);
       u.fallBlur.value.set(fallBlur / scale / w, fallBlur / scale / h);
       u.castBlur.value.set(castBlur / scale / w, castBlur / scale / h);
-      u.fallA.value = 0.65 * on;
-      u.castA.value = Math.min(0.97, 0.5 + amt * 0.47);
-      u.rimA.value = 0.5 * on;
+      u.fallA.value = 0.65 * on * (node.scroll ? 0.5 : 1);
+      u.castA.value = Math.min(0.97, 0.5 + amt * 0.47) * (node.scroll ? 0.45 : 1);
+      // Parchment has no cut edge to catch the light
+      u.rimA.value = node.scroll ? 0 : 0.5 * on;
       u.dim.value = 0;
       // The plane reaches past the piece far enough for the furthest tier to land and fall off
       const pad = (off + fallBlur + rim) / scale + 2;
