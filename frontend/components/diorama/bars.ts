@@ -94,39 +94,39 @@ export function zoomOutAt(project: Pick<Project, 'screens'>, layer: Layer, t: nu
   return 1 - clamp(ease(to.travel.ease, (t - start) / Math.max(1e-4, to.t - start)), 0, 1);
 }
 
-/** How long the bars jostle once the camera has pulled out, in seconds */
-export const JOSTLE_S = 1.3;
 /** How far a bar swings at most, as a share of its own length */
-const JOSTLE_AMP = 0.38;
+const JOSTLE_AMP = 0.14;
 /** The longest any bar may reach while jostling, as a fraction of the frame from the bars' left edge */
 const JOSTLE_REACH = 0.9 - BAR_LEFT;
 
 /**
- * The bars, before they settle, as times their settled length: arriving on
- * their screen (once the zoom out is done), they grow and shrink against
- * each other, like a count still coming in, then come to rest on their
- * shares. Null once they're still.
+ * The bars, before they settle, as times their settled length. They move
+ * across the travel onto their screen, from the moment it starts (when the
+ * bars first come into view) to the moment it lands, and are still from
+ * then on: each grows and shrinks a little against the others, like a count
+ * still coming in, then rests on its share. Null while they're still.
  *
- * Each bar sways on two sines of its own, so no two move in step, under an
- * envelope that rises from and falls back to nothing with zero slope at both
- * ends: the bars leave and reach their lengths without a jolt in speed. The
- * swing is centred so a bar never grows past the frame; the longest has
- * little room, so it mostly dips and comes back.
+ * Each bar sways on one slow sine of its own, about one swing across the
+ * travel, so no two move in step, under a p²(1 − p)² envelope that rises
+ * from and falls back to nothing with zero slope at both ends: the bars
+ * leave and reach their lengths without a jolt in speed. The swing is
+ * centred so a bar never grows past the frame; the longest has no room, so
+ * it only dips and comes back.
  */
 export function jostleAt(project: Pick<Project, 'screens'>, layer: Layer, t: number, widths: number[]): number[] | null {
   if (!isBars(layer) || !layer.screen) return null;
-  const to = project.screens.find((x) => x.id === layer.screen);
-  if (!to) return null;
-  const s = t - to.t;
-  if (s <= 0 || s >= JOSTLE_S) return null;
-  const p = s / JOSTLE_S;
-  // p²(1 − p)³, peaking at p = 0.4, scaled so the peak is 1
-  const env = (p * p * (1 - p) ** 3) / 0.03456;
-  return widths.map((w, i) => {
-    const f = 1.15 + ((i * 0.37) % 0.6);
-    const a = i * 2.1 + 0.6, b = i * 1.3 + 2.4;
-    // −1 to 1, roughly
-    const sway = 0.72 * Math.sin(2 * Math.PI * f * s + a) + 0.28 * Math.sin(2 * Math.PI * f * 1.85 * s + b);
+  const screens = project.screens;
+  const i = screens.findIndex((x) => x.id === layer.screen);
+  const from = screens[i - 1], to = screens[i];
+  if (!from || !to) return null;
+  const start = from.t + from.hold;
+  if (t <= start || t >= to.t) return null;
+  const p = (t - start) / Math.max(1e-4, to.t - start);
+  const env = 16 * p * p * (1 - p) * (1 - p);
+  return widths.map((w, j) => {
+    // Between 0.8 and 1.4 swings across the travel, each bar starting at its own point in it
+    const cycles = 0.8 + ((j * 0.23) % 0.6);
+    const sway = Math.sin(2 * Math.PI * cycles * p + j * 1.9);
     const up = clamp(JOSTLE_REACH / Math.max(1e-6, w) - 1, 0, JOSTLE_AMP), down = JOSTLE_AMP;
     return 1 + env * ((up - down) / 2 + ((up + down) / 2) * sway);
   });
