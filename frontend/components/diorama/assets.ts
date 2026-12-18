@@ -241,7 +241,7 @@ export function pieceKey(layer: Layer, project: Pick<Project, 'cutouts' | 'sampl
   }
   if (src.kind === 'asset') return `a:${src.id}|${b}`;
   // Drawn live by the world, every frame
-  if (src.kind === 'windows') return `w:${src.w}x${src.h}:${src.paper ?? ''}`;
+  if (src.kind === 'windows') return `w:${src.w}x${src.h}:${src.paper ?? ''}:${src.scene ?? ''}`;
   if (src.kind === 'text') {
     const sample = sampleOf(project);
     // Only the values this text uses, so editing the sample rebuilds just what shows it

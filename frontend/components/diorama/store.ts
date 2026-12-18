@@ -80,8 +80,8 @@ type State = {
   record: boolean;
   leftTab: 'layers' | 'library';
   cut: CutTarget | null;
-  /** The genre windows tool is open over the studio */
-  windows: boolean;
+  /** The scene tool open over the studio, if any: the genre windows, or the archetype scenes (the same tool) */
+  windows: false | 'genres' | 'archetypes';
   present: boolean;
   /**
    * How Present runs: 'play' plays the whole book through like the timeline (← → jump between screens);

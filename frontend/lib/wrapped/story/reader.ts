@@ -8,8 +8,6 @@ import type { RatingMoment, WrappedBook, WrappedStats } from '../types';
  * lists and nulls where there's nothing to say. Pure, so it runs anywhere.
  */
 
-export const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-
 /** A page is about 0.06 mm thick, and each book adds about 3 mm of cover. */
 const CM_PER_PAGE = 0.006;
 const CM_PER_COVER = 0.3;
@@ -59,17 +57,6 @@ export interface Reader {
   pagesEstimated: boolean;
   heightCm: number;
 
-  // Months
-  months: number[];
-  busiest: number | null;
-  busiestCount: number;
-  /** Months tied for busiest, when more than one */
-  busiestTies: number[];
-  everyMonthSame: boolean;
-  activeMonths: number;
-  /** The longest run of two or more empty months between the first and last book */
-  quiet: [number, number] | null;
-
   // Ratings
   rated: number;
   avg: number;
@@ -113,21 +100,6 @@ export interface Reader {
 
 const day = (b: WrappedBook) => b.dateRead ?? '';
 const pickFrom = <T,>(list: T[], seed: number) => list[Math.abs(seed) % list.length];
-
-function quietOf(months: number[]): [number, number] | null {
-  const first = months.findIndex(Boolean);
-  const last = 11 - [...months].reverse().findIndex(Boolean);
-  if (first < 0) return null;
-  let best: [number, number] | null = null;
-  for (let i = first; i <= last; i++) {
-    if (months[i]) continue;
-    let j = i;
-    while (j + 1 <= last && !months[j + 1]) j++;
-    if (j - i >= 1 && (!best || j - i > best[1] - best[0])) best = [i, j];
-    i = j;
-  }
-  return best;
-}
 
 function favouritesOf(books: WrappedBook[], stats: WrappedStats) {
   if (stats.topBooks.length) return { favourites: stats.topBooks, favouritesBy: 'rating' as const };
@@ -178,12 +150,6 @@ export function readerOf(stats: WrappedStats): Reader {
   const pages = Math.round(stats.pages + (n - known.length) * perBook);
   const heightCm = n ? Math.max(1, Math.round(pages * CM_PER_PAGE + n * CM_PER_COVER)) : 0;
 
-  // Months
-  const months = stats.months;
-  const max = Math.max(0, ...months);
-  const busiestTies = max ? months.flatMap((c, i) => (c === max ? [i] : [])) : [];
-  const active = months.filter(Boolean);
-
   // Ratings
   const rated = stats.ratedCount;
   const fives = books.filter((b) => b.rating === 5).length;
@@ -229,13 +195,6 @@ export function readerOf(stats: WrappedStats): Reader {
     pages,
     pagesEstimated: n > 0 && (n - known.length) / n > 0.25,
     heightCm,
-    months,
-    busiest: stats.busiestMonth,
-    busiestCount: max,
-    busiestTies: busiestTies.length > 1 ? busiestTies : [],
-    everyMonthSame: active.length === 12 && active.every((c) => c === max),
-    activeMonths: active.length,
-    quiet: quietOf(months),
     rated,
     avg: stats.averageRating,
     stars: Math.round(stats.averageRating),

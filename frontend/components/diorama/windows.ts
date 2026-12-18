@@ -93,23 +93,7 @@ export function newTemplate(name: string, genres: string[], shape: WindowShape, 
   };
 }
 
-/* --------------------------------------------------------------- matching -- */
-
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-
-/**
- * The template for a genre: one that names it exactly, else one whose name
- * is part of it or holds it ("Historical fiction" finds "historical"), else
- * the fallback.
- */
-export function matchTemplate(kit: WindowKit, genre: string): WindowTemplate | null {
-  const g = norm(genre);
-  if (!g) return null;
-  const exact = kit.templates.find((t) => t.genres.some((x) => norm(x) === g));
-  if (exact) return exact;
-  const loose = kit.templates.find((t) => t.genres.some((x) => norm(x) && (g.includes(norm(x)) || norm(x).includes(g))));
-  return loose ?? kit.templates.find((t) => t.id === kit.fallback) ?? null;
-}
+export { matchTemplate, windowTemplates } from './match';
 
 /* ------------------------------------------------------------------ holes -- */
 
@@ -382,6 +366,8 @@ export type Scene = {
   page?: boolean;
   /** Leave every colour adjustment off, to compare */
   plain?: boolean;
+  /** What a missing template is called in its stand-in, "window" unless said */
+  noun?: string;
   /**
    * Where the eye has swung to, in frame px: each scene turns about its
    * middle depth, nearer layers shifting against it and further ones with
@@ -556,7 +542,7 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
       ctx.font = `italic ${16 * view.kp}px Georgia, serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(sv.genre ? `No window for “${sv.genre}”` : 'No genre', fx, fy);
+      ctx.fillText(sv.genre ? `No ${scene.noun ?? 'window'} for “${sv.genre}”` : 'No genre', fx, fy);
       ctx.restore();
       return;
     }

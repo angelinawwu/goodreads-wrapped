@@ -5,7 +5,8 @@ import { cameraAt, cuePose, lookAt, pageSheetHidden, poseAt, samplePath, turnPos
 import { buildPiece, pieceKey, sourceSize, type Piece } from './assets';
 import { coverBook, fillOf, passes, sampleOf } from './data';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
-import { bookFor, kitOf, matchTemplate, renderWindows, type SlotView } from './windows';
+import { bookFor, kitOf, renderWindows, windowTemplates, type SlotView } from './windows';
+import { nameOfArchetype, revealAt, sceneFor, sceneKitOf } from './archetypes';
 
 /**
  * The world, drawn with one WebGL context into one canvas that spans the
@@ -459,11 +460,9 @@ const WINDOWS_PX = 2;
 /** One window per top genre, as the reader's data gives them */
 function windowSlots(project: Project, sample: Record<string, string>): (SlotView | null)[] {
   const kit = kitOf(project);
-  return kit.slots.map((_, i) => {
-    const genre = sample[`genre${i + 1}`] ?? '';
-    if (!genre.trim()) return null;
-    return { template: matchTemplate(kit, genre), genre, book: bookFor(project, genre, sample[`genre${i + 1}Pct`] ?? '') };
-  });
+  const genres = kit.slots.map((_, i) => sample[`genre${i + 1}`] ?? '');
+  const templates = windowTemplates(kit, genres);
+  return genres.map((genre, i) => (genre.trim() ? { template: templates[i], genre, book: bookFor(project, genre, sample[`genre${i + 1}Pct`] ?? '') } : null));
 }
 
 export type PaneKind = 'screen' | 'orbit';
@@ -757,6 +756,7 @@ export class World {
   private drawLive(node: LayerNode, layer: Layer, project: Project, sample: Record<string, string>, t: number, idleT: number) {
     const live = node.live;
     if (!live || layer.source.kind !== 'windows') return;
+    if (layer.source.scene === 'archetype') return this.drawScene(live, layer, project, sample, t, idleT);
     const u = windowEnterAt(project, layer, t);
     const key = `${idleT}|${u}`;
     if (live.drawn === key) return;
@@ -772,6 +772,32 @@ export class World {
       u,
       time: idleT,
       px: live.canvas.width / w,
+      onReady: () => (live.drawn = ''),
+    });
+    live.tex.needsUpdate = true;
+  }
+
+  /** The reader's archetype scene, full frame with no page over it, pushing in as its screen arrives */
+  private drawScene(live: NonNullable<LayerNode['live']>, layer: Layer, project: Project, sample: Record<string, string>, t: number, idleT: number) {
+    if (layer.source.kind !== 'windows') return;
+    const kit = sceneKitOf(project);
+    const template = sceneFor(kit, sample.archetypeId ?? '');
+    const u = revealAt(project, layer, template, t);
+    const key = `scene|${template?.id ?? ''}|${idleT}|${u}`;
+    if (live.drawn === key) return;
+    live.drawn = key;
+    const { w, h } = layer.source;
+    renderWindows(live.ctx, {
+      W: w,
+      H: h,
+      kit: { ...kit, paper: template?.backdrop ?? kit.paper },
+      slots: [{ template, genre: nameOfArchetype(sample.archetypeId ?? ''), book: project }],
+      active: 0,
+      u,
+      time: idleT,
+      px: live.canvas.width / w,
+      page: false,
+      noun: 'scene',
       onReady: () => (live.drawn = ''),
     });
     live.tex.needsUpdate = true;

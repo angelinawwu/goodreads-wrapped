@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AppWindow, Copy, Eye, EyeOff, Hand, Pause, Play, Plus, Redo2, RotateCcw, ScanEye, Scissors, Trash2, Undo2, X } from 'lucide-react';
+import { AppWindow, Copy, Eye, EyeOff, Hand, Pause, Play, Plus, Redo2, RotateCcw, ScanEye, Scissors, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import type { ArchetypeId } from '@/lib/wrapped/archetype';
+import { ARCHETYPES, nameOfArchetype, newArchetypeScene, sceneFor, sceneKitOf } from './archetypes';
 import { AdjustSliders, PRESETS } from './Adjust';
 import { EASES } from './anim';
 import { buildPiece, sourceSize, thumbOf, usePlates } from './assets';
@@ -10,6 +12,7 @@ import { DialSlider, Folder } from './controls';
 import { sampleOf } from './data';
 import { INK_SWATCHES, newLayer, PAPER_SWATCHES, tidyAdjust, uid, type Adjust, type AdjustId, type Asset, type Idle, type InsideProp, type Layer, type Project, type ShapeId, type WindowKit, type WindowLayer, type WindowShape, type WindowTemplate } from './model';
 import { useLook } from './look';
+import { writeSample } from './mine';
 import { SHAPES, TEXT_DEFAULT } from './place';
 import { pastedImages, uploadAsset } from './Stage';
 import { useStudio } from './store';
@@ -19,13 +22,13 @@ import {
   easedEnter,
   hitTest,
   kitOf,
-  matchTemplate,
   newKit,
   newTemplate,
   renderWindows,
   SLOT_NAMES,
   viewInto,
   WINDOW_SHAPES,
+  windowTemplates,
   type Placement,
   type Scene,
   type SlotView,
@@ -38,6 +41,11 @@ import w from './windows.module.css';
  * torn window, and step through it to full screen. The move in is worked out
  * for you (the camera pushes through the hole until it covers the frame);
  * drag layers while Inside is on to give them a move of their own.
+ *
+ * The same tool makes the archetype scenes (archetypes.ts): one full-screen
+ * scene per archetype, where the window is the whole frame and stepping in
+ * is the reveal as the screen arrives. Which kit it edits is the store's
+ * `windows` ('genres' or 'archetypes').
  */
 
 type Tab = 'templates' | 'genres';
@@ -49,8 +57,14 @@ const IDLES: Idle[] = ['none', 'sway', 'float', 'breathe', 'drift', 'bob', 'flut
 
 const st = () => useStudio.getState();
 
+/** Editing the archetype scenes rather than the genre windows */
+const scenes = () => st().windows === 'archetypes';
+
+/** The kit being edited, in a book */
+const kitIn = (p: Project): WindowKit => (scenes() ? sceneKitOf(p) : (p.windows ?? newKit()));
+
 function editKit(fn: (k: WindowKit) => WindowKit, tag?: string) {
-  st().edit((p) => ({ ...p, windows: fn(p.windows ?? newKit()) }), tag);
+  st().edit((p) => (scenes() ? { ...p, archetypes: fn(sceneKitOf(p)) } : { ...p, windows: fn(p.windows ?? newKit()) }), tag);
 }
 function editTemplate(id: string, fn: (t: WindowTemplate) => WindowTemplate, tag?: string) {
   editKit((k) => ({ ...k, templates: k.templates.map((t) => (t.id === id ? fn(t) : t)) }), tag);
@@ -82,16 +96,13 @@ function addLayer(project: Project, template: WindowTemplate, slot: number, name
   const box = sourceSize(l, bookFor(project, genre, '34'));
   if (source.kind === 'text') l.scale = round(1 / depthScale(1, depth), 3);
   else if (size.cover) {
-    const kIn = depthScale(viewInto(kitOf(project), slot, template, 1, project.frame.w, project.frame.h).kp, depth);
+    const kIn = depthScale(viewInto(kitIn(project), slot, template, 1, project.frame.w, project.frame.h).kp, depth);
     l.scale = round(Math.max(project.frame.w / (box.w * kIn), project.frame.h / (box.h * kIn)) * 1.04, 3);
   } else l.scale = round((size.width ?? 160) / (box.w * depthScale(1, depth)), 3);
   st().edit((p) => {
-    const k = p.windows ?? newKit();
-    return {
-      ...p,
-      assets: assets.length ? [...p.assets, ...assets] : p.assets,
-      windows: { ...k, templates: k.templates.map((t) => (t.id === template.id ? { ...t, layers: [...t.layers, l] } : t)) },
-    };
+    const k = kitIn(p);
+    const next = { ...k, templates: k.templates.map((t) => (t.id === template.id ? { ...t, layers: [...t.layers, l] } : t)) };
+    return { ...p, assets: assets.length ? [...p.assets, ...assets] : p.assets, ...(scenes() ? { archetypes: next } : { windows: next }) };
   });
   return l.id;
 }
@@ -151,7 +162,8 @@ function useTween() {
 
 export default function GenreWindows() {
   const project = useStudio((x) => x.project);
-  const kit = kitOf(project);
+  const arch = useStudio((x) => x.windows === 'archetypes');
+  const kit = arch ? sceneKitOf(project) : kitOf(project);
   const sample = sampleOf(project);
   const [tab, setTab] = useState<Tab>('templates');
   const [tid, setTid] = useState<string | null>(kit.templates[0]?.id ?? null);
@@ -166,10 +178,12 @@ export default function GenreWindows() {
   const template = kit.templates.find((t) => t.id === tid) ?? kit.templates[0] ?? null;
   const layer = template?.layers.find((l) => l.id === lid) ?? null;
   const inside = raw >= 0.5;
+  // An archetype scene has one window, the whole frame
+  const at = arch ? 0 : slot;
 
-  // The top genres, as the reader's data gives them
-  const genres = [1, 2, 3].map((n) => ({ genre: sample[`genre${n}`] ?? '', pct: sample[`genre${n}Pct`] ?? '' }));
-  const matched = genres.map((g) => (g.genre.trim() ? matchTemplate(kit, g.genre) : null));
+  // The top genres, as the reader's data gives them; or the reader's archetype
+  const genres = arch ? [{ genre: nameOfArchetype(sample.archetypeId ?? ''), pct: '' }] : [1, 2, 3].map((n) => ({ genre: sample[`genre${n}`] ?? '', pct: sample[`genre${n}Pct`] ?? '' }));
+  const matched = arch ? [sceneFor(kit, sample.archetypeId ?? '')] : windowTemplates(kit, genres.map((g) => g.genre));
 
   const pick = (id: string | null) => {
     setTid(id);
@@ -184,7 +198,7 @@ export default function GenreWindows() {
   // Shadows used to start at 0 or ½; windows are lit as a diorama now, so bring every layer up to a full one, once
   useEffect(() => {
     const k = st().project.windows;
-    if (!k || k.fullShadow) return;
+    if (scenes() || !k || k.fullShadow) return;
     editKit((kit) => ({ ...kit, fullShadow: true, templates: kit.templates.map((t) => ({ ...t, layers: t.layers.map((l) => ({ ...l, shadow: 1 })) })) }));
   }, []);
 
@@ -192,7 +206,7 @@ export default function GenreWindows() {
   useEffect(() => {
     type Old = { insideLook?: Adjust; insideGrade?: Adjust };
     const k = st().project.windows;
-    if (!k?.templates.some((t) => (t as Old).insideGrade || t.layers.some((l) => (l as Old).insideLook))) return;
+    if (scenes() || !k?.templates.some((t) => (t as Old).insideGrade || t.layers.some((l) => (l as Old).insideLook))) return;
     editKit((kit) => ({
       ...kit,
       templates: kit.templates.map((t) => {
@@ -215,8 +229,14 @@ export default function GenreWindows() {
     const W = project.frame.w, H = project.frame.h;
     if (tab === 'templates') {
       const slots: (SlotView | null)[] = kit.slots.map(() => null);
-      if (template) slots[slot] = { template, genre: template.genres[0] ?? template.name, book: bookFor(project, template.genres[0] ?? template.name, genres[0].pct) };
-      return { W, H, kit, slots, active: template ? slot : null, u: easedEnter(template, raw), selected: lid, page: !xray, plain };
+      const label = arch ? template?.name ?? '' : (template?.genres[0] ?? template?.name ?? '');
+      if (template) slots[at] = { template, genre: label, book: bookFor(project, label, genres[0].pct) };
+      return { W, H, kit: arch ? { ...kit, paper: template?.backdrop ?? kit.paper } : kit, slots, active: template ? at : null, u: easedEnter(template, raw), selected: lid, page: !arch && !xray, plain, noun: arch ? 'scene' : undefined };
+    }
+    if (arch) {
+      const t = matched[0];
+      const slots: (SlotView | null)[] = [{ template: t, genre: genres[0].genre, book: project }];
+      return { W, H, kit: { ...kit, paper: t?.backdrop ?? kit.paper }, slots, active: 0, u: easedEnter(t, raw), selected: null, page: false, plain, noun: 'scene' };
     }
     const slots = kit.slots.map((_, i): SlotView | null => {
       const g = genres[i];
@@ -227,7 +247,7 @@ export default function GenreWindows() {
     return { W, H, kit, slots, active: raw > 0 && t ? enterSlot : null, u: easedEnter(t, raw), selected: null, page: true, plain };
     // genres and matched are rebuilt from project each render
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, kit, tab, template, slot, raw, lid, xray, enterSlot, plain]);
+  }, [project, kit, tab, template, slot, raw, lid, xray, enterSlot, plain, arch]);
 
   const duration = (tab === 'templates' ? template : matched[enterSlot])?.enter.duration ?? 1.2;
   const toggle = () => tween.play(raw >= 0.999 ? 0 : 1, duration);
@@ -235,6 +255,10 @@ export default function GenreWindows() {
   /* ----------------------------------------------- pointer on stage */
   // A press on the page that barely moves; one that moves looks around instead
   const onTap = (pt: Pt) => {
+    if (tab === 'genres' && arch) {
+      if (matched[0]) tween.play(raw >= 0.999 ? 0 : 1, matched[0].enter.duration);
+      return null;
+    }
     if (tab === 'genres') {
       if (raw > 0) {
         tween.play(0, duration);
@@ -276,10 +300,10 @@ export default function GenreWindows() {
       // Read fresh: the piece was saved a moment ago, after this render
       const book = st().project;
       const c = book.cutouts.find((x) => x.id === cutoutId);
-      const t = book.windows?.templates.find((x) => x.id === template?.id);
+      const t = kitIn(book).templates.find((x) => x.id === template?.id);
       if (!c || !t || tab !== 'templates') return;
       tween.set(0);
-      setLid(addLayer(book, t, slot, c.name, { kind: 'cutout', id: c.id }, 250, { width: 140 }));
+      setLid(addLayer(book, t, at, c.name, { kind: 'cutout', id: c.id }, 250, { width: 140 }));
     };
   });
   useEffect(() => {
@@ -304,13 +328,13 @@ export default function GenreWindows() {
         }
         // Read fresh: an upload takes a moment, and the book may have moved on
         const book = st().project;
-        const t = book.windows?.templates.find((x) => x.id === template?.id);
+        const t = kitIn(book).templates.find((x) => x.id === template?.id);
         if (!t) {
           st().edit((p) => ({ ...p, assets: [...p.assets, a] }));
-          toast.success(`Added ${a.name} to your plates`, { description: 'Make a template to put it in a window.' });
+          toast.success(`Added ${a.name} to your plates`, { description: scenes() ? 'Make a scene to put it in.' : 'Make a template to put it in a window.' });
           continue;
         }
-        last = addPlate(book, t, slot, a, true);
+        last = addPlate(book, t, at, a, true);
         toast.success(`Added ${a.name}`);
       }
       if (!last) return;
@@ -389,7 +413,7 @@ export default function GenreWindows() {
     <div
       className={w.root}
       role="dialog"
-      aria-label="Genre windows"
+      aria-label={arch ? 'Archetype scenes' : 'Genre windows'}
       // Anywhere in the tool takes a dropped image, rather than the browser opening it
       onDragOver={(e) => {
         if (!hasFiles(e) || st().cut) return;
@@ -410,14 +434,14 @@ export default function GenreWindows() {
       }}
     >
       <header className={w.bar}>
-        <AppWindow size={15} />
-        <span className={w.title}>Genre windows</span>
+        {arch ? <Sparkles size={15} /> : <AppWindow size={15} />}
+        <span className={w.title}>{arch ? 'Archetype scenes' : 'Genre windows'}</span>
         <div className={s.seg}>
           <button className={s.segItem} data-on={tab === 'templates'} onClick={() => switchTab('templates')}>
-            Templates
+            {arch ? 'Scenes' : 'Templates'}
           </button>
           <button className={s.segItem} data-on={tab === 'genres'} onClick={() => switchTab('genres')}>
-            Top genres
+            {arch ? 'The reader' : 'Top genres'}
           </button>
         </div>
         <div className={s.spacer} />
@@ -435,9 +459,11 @@ export default function GenreWindows() {
       <aside className={w.left}>
         {tab === 'templates' ? (
           <>
-            <TemplateList kit={kit} current={template?.id ?? null} onPick={pick} sample={sample} />
-            {template && <LayerList template={template} current={lid} onPick={setLid} project={project} slot={slot} />}
+            <TemplateList kit={kit} current={template?.id ?? null} onPick={pick} sample={sample} arch={arch} />
+            {template && <LayerList template={template} current={lid} onPick={setLid} project={project} slot={at} arch={arch} />}
           </>
+        ) : arch ? (
+          <ArchetypeData kit={kit} sample={sample} onEdit={(id) => (switchTab('templates'), pick(id))} onPick={() => tween.set(0)} />
         ) : (
           <GenreData genres={genres} matched={matched} kit={kit} onEdit={(id) => (switchTab('templates'), pick(id))} />
         )}
@@ -445,17 +471,18 @@ export default function GenreWindows() {
 
       <main className={w.center}>
         <WindowStage scene={scene} onDown={onDown} onTap={onTap} dropping={dropping} hint={tab === 'genres'} />
+        {arch && tab === 'templates' && !template && <p className={`${s.hint} ${w.pad}`}>No scenes yet: start one on the left.</p>}
         <div className={w.transport}>
-          <button className={`${s.btn} ${w.playBtn}`} onClick={toggle} disabled={tab === 'genres' && !matched[enterSlot]} title="Step in / out (Space)">
+          <button className={`${s.btn} ${w.playBtn}`} onClick={toggle} disabled={tab === 'genres' && !matched[arch ? 0 : enterSlot]} title={arch ? 'Play the reveal / back to its start (Space)' : 'Step in / out (Space)'}>
             {tween.moving ? <Pause size={13} /> : <Play size={13} />}
-            {raw >= 0.999 ? 'Step out' : 'Step in'}
+            {arch ? (raw >= 0.999 ? 'Back to start' : 'Play reveal') : raw >= 0.999 ? 'Step out' : 'Step in'}
           </button>
           <div className={s.seg}>
-            <button className={s.segItem} data-on={raw < 0.5} onClick={() => tween.set(0)} title="Edit the scene as it shows through the window">
-              Window
+            <button className={s.segItem} data-on={raw < 0.5} onClick={() => tween.set(0)} title={arch ? 'Edit the scene as it starts, the moment its screen arrives' : 'Edit the scene as it shows through the window'}>
+              {arch ? 'Start' : 'Window'}
             </button>
-            <button className={s.segItem} data-on={raw >= 0.5} onClick={() => tween.set(1)} title="Edit the scene once you're inside: anything you move here gets its own move in">
-              Inside
+            <button className={s.segItem} data-on={raw >= 0.5} onClick={() => tween.set(1)} title={arch ? 'Edit where the scene comes to rest: anything you move here gets its own move as it reveals' : "Edit the scene once you're inside: anything you move here gets its own move in"}>
+              {arch ? 'End' : 'Inside'}
             </button>
           </div>
           <input
@@ -470,8 +497,8 @@ export default function GenreWindows() {
           <span className={`${s.mono} ${w.time}`}>
             {(raw * duration).toFixed(2)}s / {duration.toFixed(1)}s
           </span>
-          <div className={s.divider} />
-          {tab === 'templates' ? (
+          {!arch && <div className={s.divider} />}
+          {arch ? null : tab === 'templates' ? (
             <>
               <span className={s.label}>In the</span>
               <div className={s.seg}>
@@ -504,12 +531,22 @@ export default function GenreWindows() {
         {tab === 'templates' ? (
           template ? (
             <>
-              {layer && <LayerInspector template={template} layer={layer} inside={inside} onGone={() => setLid(null)} onDuplicate={(id) => setLid(id)} onCompare={setPlain} />}
-              <TemplateInspector template={template} kit={kit} onGone={() => pick(null)} onCompare={setPlain} />
+              {layer && <LayerInspector template={template} layer={layer} inside={inside} onGone={() => setLid(null)} onDuplicate={(id) => setLid(id)} onCompare={setPlain} arch={arch} />}
+              <TemplateInspector template={template} kit={kit} onGone={() => pick(null)} onCompare={setPlain} arch={arch} />
             </>
           ) : (
-            <p className={`${s.hint} ${w.pad}`}>Make a template to start: each one is a scene for a kind of genre, seen through its own torn window.</p>
+            <p className={`${s.hint} ${w.pad}`}>
+              {arch
+                ? 'Make a scene to start: each one is a full-screen diorama for an archetype, shown on the “you are the ___” screen.'
+                : 'Make a template to start: each one is a scene for a kind of genre, seen through its own torn window.'}
+            </p>
           )
+        ) : arch ? (
+          <section className={s.section}>
+            <h3 className={s.sectionTitle}>The reader</h3>
+            <p className={s.hint}>Pick an archetype on the left to see the scene that reader gets, as it reveals on its screen. Tap the scene to play it again.</p>
+            <p className={s.hint}>To put it in the book, rest on a screen and choose Shape → Archetype scene.</p>
+          </section>
         ) : (
           <PageInspector kit={kit} />
         )}
@@ -636,7 +673,57 @@ function WindowStage({
 
 /* ============================================================ left: lists */
 
-function TemplateList({ kit, current, onPick, sample }: { kit: WindowKit; current: string | null; onPick: (id: string | null) => void; sample: Record<string, string> }) {
+function TemplateList({ kit, current, onPick, sample, arch }: { kit: WindowKit; current: string | null; onPick: (id: string | null) => void; sample: Record<string, string>; arch: boolean }) {
+  // Archetypes without a scene of their own yet
+  const missing = ARCHETYPES.filter((a) => !kit.templates.some((t) => t.genres.includes(a.id)));
+  const addScene = (id: ArchetypeId) => {
+    const t = newArchetypeScene(id);
+    editKit((k) => ({ ...k, templates: [...k.templates, t] }));
+    onPick(t.id);
+  };
+  const allScenes = () => {
+    const made = missing.map((a) => newArchetypeScene(a.id));
+    // Anyone whose archetype has no scene sees the Everyman's
+    const everyman = [...kit.templates, ...made].find((t) => t.genres.includes('everyman'));
+    editKit((k) => ({ ...k, templates: [...k.templates, ...made], fallback: k.fallback ?? everyman?.id }));
+    onPick(made[0]?.id ?? kit.templates[0]?.id ?? null);
+  };
+  if (arch)
+    return (
+      <section className={s.section}>
+        <h3 className={s.sectionTitle}>Scenes</h3>
+        {!kit.templates.length && <p className={s.hint}>One full-screen diorama per archetype. Each starts as a few paper shapes in depth, ready to dress with your own pieces.</p>}
+        {!!missing.length && (
+          <button className={s.btn} onClick={allScenes}>
+            <Plus size={13} /> {kit.templates.length ? `Start the other ${missing.length}` : 'Start a scene for every archetype'}
+          </button>
+        )}
+        <div className={w.list}>
+          {kit.templates.map((t) => (
+            <button key={t.id} className={w.item} data-on={t.id === current} onClick={() => onPick(t.id)}>
+              <ShapeGlyph shape="pane" color={t.backdrop} />
+              <span className={w.itemText}>
+                <span className={s.ellipsis}>{t.name}</span>
+                <span className={`${s.faint} ${s.ellipsis}`}>
+                  {[kit.fallback === t.id ? 'Also any archetype without a scene' : '', t.genres.length ? (t.genres.map(nameOfArchetype).join(', ') === t.name ? '' : t.genres.map(nameOfArchetype).join(', ')) : 'No archetype yet', `${t.layers.length} layer${t.layers.length === 1 ? '' : 's'}`]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+        {!!missing.length && !!kit.templates.length && (
+          <div className={w.chips}>
+            {missing.map((a) => (
+              <button key={a.id} className={w.chip} onClick={() => addScene(a.id)} title={`Start a scene for ${a.name}`}>
+                + {a.name.replace(/^The /, '')}
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+    );
   const add = () => {
     const shape = WINDOW_SHAPES[kit.templates.length % 3].id;
     const t = newTemplate('New genre', [], shape, kit.templates.length);
@@ -690,7 +777,7 @@ function ShapeGlyph({ shape, color }: { shape: WindowShape; color: string }) {
   );
 }
 
-function LayerList({ template, current, onPick, project, slot }: { template: WindowTemplate; current: string | null; onPick: (id: string) => void; project: Project; slot: number }) {
+function LayerList({ template, current, onPick, project, slot, arch }: { template: WindowTemplate; current: string | null; onPick: (id: string) => void; project: Project; slot: number; arch: boolean }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   // Front to back, as they stack
   const layers = [...template.layers].sort((a, b) => b.z - a.z);
@@ -710,7 +797,7 @@ function LayerList({ template, current, onPick, project, slot }: { template: Win
           >
             <Plus size={13} /> Add
           </button>
-          {menu && <AddMenu at={menu} template={template} project={project} slot={slot} onClose={() => setMenu(null)} onAdded={onPick} />}
+          {menu && <AddMenu at={menu} template={template} project={project} slot={slot} onClose={() => setMenu(null)} onAdded={onPick} arch={arch} />}
         </span>
       </h3>
       <div className={w.list}>
@@ -727,14 +814,14 @@ function LayerList({ template, current, onPick, project, slot }: { template: Win
           </div>
         ))}
       </div>
-      {!!layers.length && <p className={s.hint}>Front to back. The number is how far behind the page it stands: the further back, the less it grows as you step in.</p>}
+      {!!layers.length && <p className={s.hint}>{arch ? 'Front to back. The number is how far back it stands: the further back, the less it grows as the scene pushes in.' : 'Front to back. The number is how far behind the page it stands: the further back, the less it grows as you step in.'}</p>}
     </section>
   );
 }
 
 /* --------------------------------------------------------------- add menu */
 
-function AddMenu({ at, template, project, slot, onClose, onAdded }: { at: { x: number; y: number }; template: WindowTemplate; project: Project; slot: number; onClose: () => void; onAdded: (id: string) => void }) {
+function AddMenu({ at, template, project, slot, onClose, onAdded, arch }: { at: { x: number; y: number }; template: WindowTemplate; project: Project; slot: number; onClose: () => void; onAdded: (id: string) => void; arch: boolean }) {
   const plates = usePlates();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -779,12 +866,25 @@ function AddMenu({ at, template, project, slot, onClose, onAdded }: { at: { x: n
       </div>
       <div className={w.menuGroup}>Type</div>
       <div className={w.chips}>
-        <button className={w.chip} onClick={() => add('Genre', { ...TEXT_DEFAULT, text: '{genre}', size: 34, italic: true, width: 0 }, 120, { width: 200 })}>
-          Genre name
-        </button>
-        <button className={w.chip} onClick={() => add('Share', { ...TEXT_DEFAULT, text: '{genrePct}% of your year', size: 22, width: 0 }, 120, { width: 160 })}>
-          Share of the year
-        </button>
+        {arch ? (
+          <>
+            <button className={w.chip} onClick={() => add('Archetype', { ...TEXT_DEFAULT, text: '{archetype}', font: 'display', size: 40, weight: 700, color: '#f4ecdc', width: 0 }, 120, { width: 260 })}>
+              Archetype name
+            </button>
+            <button className={w.chip} onClick={() => add('Subtitle', { ...TEXT_DEFAULT, text: '{archetypeLine}', size: 18, color: '#f4ecdc', width: 300 }, 120, { width: 260 })}>
+              Subtitle
+            </button>
+          </>
+        ) : (
+          <>
+            <button className={w.chip} onClick={() => add('Genre', { ...TEXT_DEFAULT, text: '{genre}', size: 34, italic: true, width: 0 }, 120, { width: 200 })}>
+              Genre name
+            </button>
+            <button className={w.chip} onClick={() => add('Share', { ...TEXT_DEFAULT, text: '{genrePct}% of your year', size: 22, width: 0 }, 120, { width: 160 })}>
+              Share of the year
+            </button>
+          </>
+        )}
         <button className={w.chip} onClick={() => add('Text', { ...TEXT_DEFAULT, text: 'Words', width: 0 }, 120, { width: 120 })}>
           Text
         </button>
@@ -806,7 +906,7 @@ function AddMenu({ at, template, project, slot, onClose, onAdded }: { at: { x: n
           </div>
         </>
       )}
-      <div className={w.menuGroup}>Plates · ✂ cuts a piece out, a click adds it whole to fill the screen once inside. Drop or paste (⌘V) your own images to add them</div>
+      <div className={w.menuGroup}>{arch ? 'Plates · ✂ cuts a piece out, a click adds it whole to fill the screen. Drop or paste (⌘V) your own images to add them' : 'Plates · ✂ cuts a piece out, a click adds it whole to fill the screen once inside. Drop or paste (⌘V) your own images to add them'}</div>
       <div className={w.thumbs}>
         {[...own, ...plates].map((a: Asset) => (
           <div key={a.id} className={w.tile}>
@@ -850,11 +950,11 @@ function PieceThumb({ layer, project }: { layer: Layer; project: Project }) {
 /* ======================================================= left: top genres */
 
 function GenreData({ genres, matched, kit, onEdit }: { genres: { genre: string; pct: string }[]; matched: (WindowTemplate | null)[]; kit: WindowKit; onEdit: (id: string) => void }) {
-  const setSample = (key: string, v: string) => st().edit((p) => ({ ...p, sample: { ...p.sample, [key]: v } }), `wsample-${key}`);
+  const setSample = (key: string, v: string) => writeSample({ [key]: v }, `wsample-${key}`);
   return (
     <section className={s.section}>
       <h3 className={s.sectionTitle}>Top genres</h3>
-      <p className={s.hint}>The reader&rsquo;s top three, as the story will fill them in. Each finds the template that names it (or the one for any other genre). Leave one blank to see fewer windows.</p>
+      <p className={s.hint}>The reader&rsquo;s top three, as the story will fill them in. Each finds the template that names it, else one for a kindred genre (horror finds the thriller&rsquo;s), else the one for any other genre. At least two of the three always show a scene made for a genre: if too few find their own, the lower windows borrow one nothing else is showing. Leave one blank to see fewer windows.</p>
       {genres.map((g, i) => (
         <div key={i} className={w.genre}>
           <div className={w.genreHead}>
@@ -881,6 +981,45 @@ function GenreData({ genres, matched, kit, onEdit }: { genres: { genre: string; 
   );
 }
 
+function ArchetypeData({ kit, sample, onEdit, onPick }: { kit: WindowKit; sample: Record<string, string>; onEdit: (id: string) => void; onPick: () => void }) {
+  const current = sample.archetypeId ?? '';
+  // The reader becomes this archetype: its id picks the scene, its name fills {archetype}
+  const choose = (id: ArchetypeId) => {
+    writeSample({ archetypeId: id, archetype: nameOfArchetype(id) }, 'wsample-archetype');
+    onPick();
+  };
+  return (
+    <section className={s.section}>
+      <h3 className={s.sectionTitle}>The reader is…</h3>
+      <p className={s.hint}>Which archetype the sample reader gets. Each finds its own scene, or the one for any archetype without a scene.</p>
+      <div className={w.list}>
+        {ARCHETYPES.map((a) => {
+          const t = sceneFor(kit, a.id);
+          const own = !!t && t.id !== kit.fallback;
+          return (
+            <div key={a.id} className={w.genre}>
+              <div className={w.genreHead}>
+                <button className={w.item} data-on={current === a.id} onClick={() => choose(a.id)} aria-pressed={current === a.id}>
+                  <span className={w.itemText}>
+                    <span className={s.ellipsis}>{a.name}</span>
+                  </span>
+                </button>
+                {t ? (
+                  <button className={w.match} onClick={() => onEdit(t.id)} title="Edit this scene">
+                    <ShapeGlyph shape="pane" color={t.backdrop} /> {own ? 'Own' : t.name.replace(/^The /, '')}
+                  </button>
+                ) : (
+                  <span className={w.miss}>No scene</span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 /* ============================================================= inspectors */
 
 function Swatches({ value, colors, onChange }: { value: string; colors: string[]; onChange: (c: string) => void }) {
@@ -894,7 +1033,7 @@ function Swatches({ value, colors, onChange }: { value: string; colors: string[]
   );
 }
 
-function LayerInspector({ template, layer, inside, onGone, onDuplicate, onCompare }: { template: WindowTemplate; layer: WindowLayer; inside: boolean; onGone: () => void; onDuplicate: (id: string) => void; onCompare: (on: boolean) => void }) {
+function LayerInspector({ template, layer, inside, onGone, onDuplicate, onCompare, arch }: { template: WindowTemplate; layer: WindowLayer; inside: boolean; onGone: () => void; onDuplicate: (id: string) => void; onCompare: (on: boolean) => void; arch: boolean }) {
   const cutouts = useStudio((x) => x.project.cutouts);
   const set = (prop: InsideProp, v: number) => editLayer(template.id, layer.id, (l) => setValue(l, prop, v, inside), `wprop-${layer.id}-${prop}-${inside}`);
   const patch = (p: Partial<WindowLayer>, tag?: string) => editLayer(template.id, layer.id, (l) => ({ ...l, ...p }), tag);
@@ -935,7 +1074,7 @@ function LayerInspector({ template, layer, inside, onGone, onDuplicate, onCompar
         </button>
       )}
       <div className={w.state} data-inside={inside}>
-        {inside ? 'Inside: changes here give it a move of its own as you step in' : 'In the window'}
+        {arch ? (inside ? 'End: where it comes to rest. Changes here give it a move of its own as the scene reveals' : 'Start: as the screen arrives') : inside ? 'Inside: changes here give it a move of its own as you step in' : 'In the window'}
       </div>
       <DialSlider label="X" value={v('x')} min={-600} max={600} step={1} reset={inside ? layer.x : 0} onChange={(x) => set('x', x)} />
       <DialSlider label="Y" value={v('y')} min={-600} max={600} step={1} reset={inside ? layer.y : 0} onChange={(x) => set('y', x)} />
@@ -944,10 +1083,10 @@ function LayerInspector({ template, layer, inside, onGone, onDuplicate, onCompar
       <DialSlider label="Opacity" value={v('opacity')} min={0} max={1} step={0.01} reset={inside ? layer.opacity : 1} onChange={(x) => set('opacity', x)} />
       {inside && layer.inside && (
         <button className={s.btnGhost} onClick={() => patch({ inside: undefined })}>
-          Same as in the window
+          {arch ? 'Same as at the start' : 'Same as in the window'}
         </button>
       )}
-      <DialSlider label="Depth" value={depth} min={0} max={2500} step={10} title="How far behind the page. It keeps its look through the window; only how much it grows as you step in changes" onChange={setDepth} />
+      <DialSlider label="Depth" value={depth} min={0} max={2500} step={10} title={arch ? 'How far back it stands. It keeps its look at the start; only how much it grows as the scene pushes in changes' : 'How far behind the page. It keeps its look through the window; only how much it grows as you step in changes'} onChange={setDepth} />
       <DialSlider label="Shadow" value={layer.shadow} min={0} max={1} step={0.01} onChange={(x) => patch({ shadow: x }, `wshadow-${layer.id}`)} />
       <div className={s.row}>
         <span className={s.label}>Idle</span>
@@ -976,7 +1115,15 @@ function LayerInspector({ template, layer, inside, onGone, onDuplicate, onCompar
         <>
           <input className={s.fieldInput} value={src.text} onChange={(e) => patch({ source: { ...src, text: e.target.value } }, `wtext-${layer.id}`)} aria-label="Text" />
           <p className={s.hint}>
-            <code>{'{genre}'}</code> and <code>{'{genrePct}'}</code> become the window&rsquo;s genre and its share.
+            {arch ? (
+              <>
+                <code>{'{archetype}'}</code> and <code>{'{archetypeLine}'}</code> become the reader&rsquo;s archetype and its subtitle.
+              </>
+            ) : (
+              <>
+                <code>{'{genre}'}</code> and <code>{'{genrePct}'}</code> become the window&rsquo;s genre and its share.
+              </>
+            )}
           </p>
           <Swatches value={src.color} colors={INK_SWATCHES} onChange={(c) => patch({ source: { ...src, color: c } }, `wcolor-${layer.id}`)} />
         </>
@@ -985,7 +1132,7 @@ function LayerInspector({ template, layer, inside, onGone, onDuplicate, onCompar
   );
 }
 
-function TemplateInspector({ template, kit, onGone, onCompare }: { template: WindowTemplate; kit: WindowKit; onGone: () => void; onCompare: (on: boolean) => void }) {
+function TemplateInspector({ template, kit, onGone, onCompare, arch }: { template: WindowTemplate; kit: WindowKit; onGone: () => void; onCompare: (on: boolean) => void; arch: boolean }) {
   const patch = (p: Partial<WindowTemplate>, tag?: string) => editTemplate(template.id, (t) => ({ ...t, ...p }), tag);
   const enter = (p: Partial<WindowTemplate['enter']>, tag?: string) => editTemplate(template.id, (t) => ({ ...t, enter: { ...t.enter, ...p } }), tag);
   const fallback = kit.fallback === template.id;
@@ -993,9 +1140,9 @@ function TemplateInspector({ template, kit, onGone, onCompare }: { template: Win
     <>
       <section className={s.section}>
         <h3 className={s.sectionTitle}>
-          Window
+          {arch ? 'Scene' : 'Window'}
           <span className={s.iconRow}>
-            <button className={s.iconBtn} onClick={() => duplicateTemplate(template)} title="Duplicate template">
+            <button className={s.iconBtn} onClick={() => duplicateTemplate(template)} title={arch ? 'Duplicate scene' : 'Duplicate template'}>
               <Copy size={13} />
             </button>
             <button
@@ -1004,13 +1151,35 @@ function TemplateInspector({ template, kit, onGone, onCompare }: { template: Win
                 editKit((k) => ({ ...k, templates: k.templates.filter((t) => t.id !== template.id), fallback: k.fallback === template.id ? undefined : k.fallback }));
                 onGone();
               }}
-              title="Delete template"
+              title={arch ? 'Delete scene' : 'Delete template'}
             >
               <Trash2 size={13} />
             </button>
           </span>
         </h3>
-        <input className={s.fieldInput} value={template.name} onChange={(e) => patch({ name: e.target.value }, `wtname-${template.id}`)} aria-label="Template name" />
+        <input className={s.fieldInput} value={template.name} onChange={(e) => patch({ name: e.target.value }, `wtname-${template.id}`)} aria-label={arch ? 'Scene name' : 'Template name'} />
+        {arch ? (
+          <>
+            <label className={s.label} htmlFor={`arch-${template.id}`}>
+              Archetype it stands for
+            </label>
+            <select id={`arch-${template.id}`} className={s.select} value={template.genres[0] ?? ''} onChange={(e) => patch({ genres: e.target.value ? [e.target.value] : [] })}>
+              <option value="">None</option>
+              {ARCHETYPES.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                  {kit.templates.some((t) => t.id !== template.id && t.genres.includes(a.id)) ? ' (has a scene)' : ''}
+                </option>
+              ))}
+            </select>
+            <label className={s.toggle}>
+              <input type="checkbox" checked={fallback} onChange={(e) => editKit((k) => ({ ...k, fallback: e.target.checked ? template.id : undefined }))} />
+              <span className={s.toggleTrack} />
+              Use for any archetype without a scene
+            </label>
+          </>
+        ) : (
+          <>
         <label className={s.label} htmlFor={`genres-${template.id}`}>
           Genres it stands for
         </label>
@@ -1036,6 +1205,8 @@ function TemplateInspector({ template, kit, onGone, onCompare }: { template: Win
             </button>
           ))}
         </div>
+          </>
+        )}
         <span className={s.label}>Backdrop</span>
         <Swatches value={template.backdrop} colors={['#e9dfc7', '#f4ecdc', '#d8c7a3', '#b9c4c9', '#33476b', '#2b2620', '#7a2e2a']} onChange={(c) => patch({ backdrop: c }, `wbg-${template.id}`)} />
         <LookFolder
@@ -1046,9 +1217,13 @@ function TemplateInspector({ template, kit, onGone, onCompare }: { template: Win
         />
       </section>
       <section className={s.section}>
-        <h3 className={s.sectionTitle}>Stepping in</h3>
-        <p className={s.hint}>The camera pushes through the hole until it covers the screen. Things further back grow less, so the scene opens up behind the page.</p>
-        <DialSlider label="Duration" value={template.enter.duration} min={0.3} max={3} step={0.05} unit="s" reset={1.2} onChange={(x) => enter({ duration: x }, `wdur-${template.id}`)} />
+        <h3 className={s.sectionTitle}>{arch ? 'Reveal' : 'Stepping in'}</h3>
+        <p className={s.hint}>
+          {arch
+            ? 'As its screen arrives, the camera pushes slowly into the scene. Things further back grow less, so it opens up in depth. It finishes within the screen’s rest.'
+            : 'The camera pushes through the hole until it covers the screen. Things further back grow less, so the scene opens up behind the page.'}
+        </p>
+        <DialSlider label="Duration" value={template.enter.duration} min={0.3} max={arch ? 6 : 3} step={0.05} unit="s" reset={arch ? 2.4 : 1.2} onChange={(x) => enter({ duration: x }, `wdur-${template.id}`)} />
         <div className={s.row}>
           <span className={s.label}>Ease</span>
           <select className={s.select} value={template.enter.ease.id} onChange={(e) => enter({ ease: { id: e.target.value as WindowTemplate['enter']['ease']['id'] } })}>
@@ -1059,8 +1234,8 @@ function TemplateInspector({ template, kit, onGone, onCompare }: { template: Win
             ))}
           </select>
         </div>
-        <DialSlider label="Push past" value={template.enter.zoom} min={1} max={3} step={0.01} unit="×" origin={1} reset={1.12} title="How much further in than just covering the screen" onChange={(x) => enter({ zoom: x }, `wzoom-${template.id}`)} />
-        <DialSlider label="End X" value={template.enter.pan.x} min={-200} max={200} step={1} reset={0} title="Where the camera comes to rest, from the window's centre" onChange={(x) => enter({ pan: { ...template.enter.pan, x } }, `wpan-${template.id}`)} />
+        <DialSlider label={arch ? 'Push in' : 'Push past'} value={template.enter.zoom} min={1} max={3} step={0.01} unit="×" origin={1} reset={1.12} title={arch ? 'How far the camera pushes into the scene' : 'How much further in than just covering the screen'} onChange={(x) => enter({ zoom: x }, `wzoom-${template.id}`)} />
+        <DialSlider label="End X" value={template.enter.pan.x} min={-200} max={200} step={1} reset={0} title={arch ? "Where the camera comes to rest, from the scene's centre" : "Where the camera comes to rest, from the window's centre"} onChange={(x) => enter({ pan: { ...template.enter.pan, x } }, `wpan-${template.id}`)} />
         <DialSlider label="End Y" value={template.enter.pan.y} min={-200} max={200} step={1} reset={0} onChange={(y) => enter({ pan: { ...template.enter.pan, y } }, `wpan-${template.id}`)} />
       </section>
     </>
