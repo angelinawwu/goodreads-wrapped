@@ -426,6 +426,12 @@ export const CUE = {
 };
 
 /**
+ * Timing of text styled as a scroll (see unfurlAt): seconds it unfurls
+ * over coming in (shorter if the travel is), and rolls back up over going.
+ */
+export const SCROLL_CUE = { enter: 1, exit: 0.55 };
+
+/**
  * The screens text shows on, as indexes into `screens`: the one it was made
  * on and the span after it. It comes in as the camera arrives at the first
  * and goes as the camera leaves the last. Null when it isn't bound to its
@@ -466,6 +472,51 @@ function reframe(pose: Pose, from: CameraPose, to: CameraPose): Pose {
 
 const RISE: Easing = { id: 'out-quart' };
 const FADE: Easing = { id: 'out-cubic' };
+/** Unrolling slows as the roll it comes off thins; rolling back up gathers pace, then settles shut */
+const UNFURL: Easing = { id: 'out-cubic' };
+const REFURL: Easing = { id: 'in-out-cubic' };
+
+const isScroll = (layer: Layer) => layer.source.kind === 'text' && layer.source.style === 'scroll';
+const span01 = (u: number, a: number, b: number) => clamp((u - a) / (b - a), 0, 1);
+
+/**
+ * How far through its entrance (0 → 1) and its exit (0 → 1) text bound to
+ * its screens is at time t, and how it comes in. Null when it isn't bound.
+ */
+function cueProgress(project: Pick<Project, 'screens'>, layer: Layer, t: number) {
+  const screens = project.screens;
+  const c = cueOf(layer, screens);
+  if (!c) return null;
+  const s = screens[c.first], e = screens[c.last];
+  const prev = screens[c.first - 1], next = screens[c.last + 1];
+  const scroll = isScroll(layer);
+  const enter = layer.cue?.enter ?? 'rise', exit = layer.cue?.exit ?? 'fade';
+  let into = 1, out = 0;
+  if (prev) {
+    const start = prev.t + prev.hold;
+    const dur = enter === 'cut' ? 0 : Math.min(Math.max(0, layer.cue?.enterDur ?? (scroll ? SCROLL_CUE.enter : CUE.rise)), s.t - start);
+    into = dur > 1e-3 ? clamp((t - (s.t - dur)) / dur, 0, 1) : t >= s.t - 1e-4 ? 1 : 0;
+  }
+  if (next) {
+    const end = e.t + e.hold;
+    // A page turn carries it off printed on the leaving sheet, so it goes at once underneath
+    const dur = exit === 'cut' || next.travel.mode === 'page' ? 0 : Math.min(scroll ? SCROLL_CUE.exit : CUE.gone, next.t - end);
+    out = dur > 1e-3 ? clamp((t - end) / dur, 0, 1) : t > end ? 1 : 0;
+  }
+  return { c, enter, into, out, scroll };
+}
+
+/**
+ * How open text styled as a scroll is at time t: 0 rolled shut, 1 open.
+ * It unfurls through its entrance (after a beat to fade in rolled up) and
+ * rolls back up through its exit (then fades). Null for anything else.
+ */
+export function unfurlAt(project: Pick<Project, 'screens'>, layer: Layer, t: number): number | null {
+  if (!isScroll(layer)) return null;
+  const p = cueProgress(project, layer, t);
+  if (!p) return 1;
+  return ease(UNFURL, span01(p.into, 0.14, 1)) * (1 - ease(REFURL, span01(p.out, 0, 0.82)));
+}
 
 /**
  * A pose as it's shown, with its screens' entrance and exit (see cueOf),
@@ -475,26 +526,15 @@ const FADE: Easing = { id: 'out-cubic' };
  */
 export function cuePose(project: Pick<Project, 'screens' | 'focal'>, layer: Layer, pose: Pose, t: number): Pose {
   const screens = project.screens;
-  const c = cueOf(layer, screens);
-  if (!c) return pose;
-  const s = screens[c.first], e = screens[c.last];
-  const prev = screens[c.first - 1], next = screens[c.last + 1];
-  const enter = layer.cue?.enter ?? 'rise', exit = layer.cue?.exit ?? 'fade';
-  let opacity = 1, lift = 0;
-  if (prev) {
-    const start = prev.t + prev.hold;
-    const dur = enter === 'cut' ? 0 : Math.min(Math.max(0, layer.cue?.enterDur ?? CUE.rise), s.t - start);
-    const u = dur > 1e-3 ? clamp((t - (s.t - dur)) / dur, 0, 1) : t >= s.t - 1e-4 ? 1 : 0;
-    opacity *= ease(FADE, u);
-    if (enter === 'rise') lift = 1 - ease(RISE, u);
-  }
-  if (next) {
-    const end = e.t + e.hold;
-    // A page turn carries it off printed on the leaving sheet, so it goes at once underneath
-    const dur = exit === 'cut' || next.travel.mode === 'page' ? 0 : Math.min(CUE.gone, next.t - end);
-    const u = dur > 1e-3 ? clamp((t - end) / dur, 0, 1) : t > end ? 1 : 0;
-    opacity *= 1 - ease(FADE, u);
-  }
+  const p = cueProgress(project, layer, t);
+  if (!p) return pose;
+  const { c, enter, into } = p;
+  const s = screens[c.first];
+  // A scroll shows up rolled shut before it unfurls, and is rolled shut before it fades
+  const fadeIn = p.scroll ? span01(into, 0, 0.22) : into;
+  const fadeOut = p.scroll ? span01(p.out, 0.8, 1) : p.out;
+  const opacity = ease(FADE, fadeIn) * (1 - ease(FADE, fadeOut));
+  const lift = enter === 'rise' ? 1 - ease(RISE, p.scroll ? span01(into, 0, 0.6) : into) : 0;
   let out = pose;
   // Once its first screen is reached, the camera carries it along
   if (c.last > c.first && !layer.inScene && t > s.t) out = reframe(out, s.camera, cameraAt(project, t));

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { ChevronRight, Copy, Eye, EyeOff, Lock, LockOpen, Scissors, Trash2, Crosshair, Navigation } from 'lucide-react';
-import { bezierOf, CUE, EASES, ease, keyAt, keyEase, keyedLook, locate, poseAt } from './anim';
+import { bezierOf, CUE, EASES, SCROLL_CUE, ease, keyAt, keyEase, keyedLook, locate, poseAt } from './anim';
 import { clampAdjust, EASE_MATCH, EASE_TRAVEL, FRAMES, newPage, newTurn, PAPER_SWATCHES, type PageCurl, SOFTNESS, tidyAdjust, uid, type Adjust, type Advance, type Easing, type Idle, type Key, type Layer, type LookKey, type Pivot, type Prop, type Screen } from './model';
 import { Choice, CoverFields, DataFields, SampleReader, ShapeFields, TextFields } from './MakeFields';
 import { atDistance, placePageSheet, TEAR_SPOTS, tornHole } from './place';
@@ -343,6 +343,8 @@ function TextCueFields({ layer }: { layer: Layer }) {
   const span = Math.min(room, Math.max(1, Math.round(layer.span ?? 1)));
   const last = screens[first + span - 1];
   const cue = layer.cue ?? {};
+  // A scroll takes longer to unfurl than type takes to rise
+  const enterDefault = layer.source.kind === 'text' && layer.source.style === 'scroll' ? SCROLL_CUE.enter : CUE.rise;
   const setCue = (patch: Partial<NonNullable<Layer['cue']>>, tag?: string) => {
     const next = { ...cue, ...patch };
     for (const k of Object.keys(next) as (keyof typeof next)[]) if (next[k] === undefined) delete next[k];
@@ -371,7 +373,7 @@ function TextCueFields({ layer }: { layer: Layer }) {
             <>
               <Choice label="Comes in" value={cue.enter ?? 'rise'} options={[['rise', 'Rise'], ['fade', 'Fade'], ['cut', 'Cut']]} onChange={(v) => setCue({ enter: v === 'rise' ? undefined : v })} />
               {cue.enter !== 'cut' && (
-                <Slider label="Over" value={cue.enterDur ?? CUE.rise} min={0.1} max={3} step={0.05} unit="s" onChange={(v) => setCue({ enterDur: Math.abs(v - CUE.rise) < 1e-3 ? undefined : v }, `cuein-${layer.id}`)} />
+                <Slider label="Over" value={cue.enterDur ?? enterDefault} min={0.1} max={3} step={0.05} unit="s" onChange={(v) => setCue({ enterDur: Math.abs(v - enterDefault) < 1e-3 ? undefined : v }, `cuein-${layer.id}`)} />
               )}
             </>
           )}

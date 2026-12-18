@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { cameraAt, cuePose, lookAt, pageSheetHidden, poseAt, samplePath, turnPose, windowEnterAt, wipedAt, type PageTurn } from './anim';
+import { scrollRoll, rollRadius } from './parchment';
+import { cameraAt, cuePose, unfurlAt, lookAt, pageSheetHidden, poseAt, samplePath, turnPose, windowEnterAt, wipedAt, type PageTurn } from './anim';
 import { buildPiece, pieceKey, sourceSize, type Piece } from './assets';
 import { coverBook, fillOf, passes, sampleOf } from './data';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
@@ -19,11 +20,64 @@ const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(pr
  */
 
 const VERT = /* glsl */ `
+uniform float shadow;
+// A scroll's rolled ends (see scrollShape): on, then (sheet height, top curl's length, its radius, thickness ÷ π)
+// and (where the bottom roll meets the open sheet, measured down from the top edge, its radius)
+uniform float scrollOn;
+uniform vec4 scrollA;
+uniform vec2 scrollB;
 varying vec2 vUv;
 varying vec4 vClip;
+varying vec3 vNormal;
+varying float vOcc;
+varying float vCover;
+varying float vTurn;
+
+// Winds paper round a roll of outer radius R whose layers tighten inward (an area-true spiral):
+// a is how far along the paper is past where it leaves the flat sheet. Gives (along, out of the sheet, turn).
+vec3 wind(float a, float R, float k) {
+  float rho = sqrt(max(R * R - a * k, 1e-4));
+  float th = 2.0 * (R - rho) / max(k, 1e-5);
+  return vec3(rho * sin(th), R - rho * cos(th), th);
+}
+
 void main() {
   vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec3 p = position;
+  vec3 n = vec3(0.0, 0.0, 1.0);
+  vOcc = 0.0;
+  vCover = 0.0;
+  vTurn = 0.0;
+  if (scrollOn > 0.5 && shadow <= 0.0) {
+    float H = scrollA.x, top = scrollA.y, Rt = scrollA.z, k = scrollA.w;
+    float F = scrollB.x, Rb = scrollB.y;
+    float s = H * 0.5 - position.y;
+    if (s < top) {
+      // The top edge, curled over toward you
+      vec3 w = wind(top - s, Rt, k);
+      p.y = H * 0.5 - top + w.x;
+      p.z = w.y;
+      n = vec3(0.0, -sin(w.z), cos(w.z));
+      vTurn = w.z;
+      // Tucked under itself where it meets the sheet
+      vOcc = 0.5 * exp(-w.z * 1.6) * step(0.02, w.z);
+    } else if (s > F) {
+      // The rest, rolled up below
+      vec3 w = wind(s - F, Rb, k);
+      p.y = H * 0.5 - F - w.x;
+      p.z = w.y;
+      n = vec3(0.0, sin(w.z), cos(w.z));
+      vTurn = w.z;
+      vOcc = 0.5 * exp(-w.z * 1.6) * step(0.02, w.z);
+    } else {
+      // The open sheet: shaded where the curl above hangs over it and where it runs under the roll below
+      vOcc = 0.42 * exp(-(s - top) / (0.5 * Rt)) + 0.38 * exp(-(F - s) / (0.4 * Rb));
+      // Lying under a roll, out of sight
+      vCover = max(step(s, top + Rt * 0.98), step(F - Rb * 0.98, s));
+    }
+  }
+  vNormal = normalize(normalMatrix * n);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
   vClip = gl_Position;
 }`;
 
@@ -66,6 +120,17 @@ uniform float dim;
 // whether there is one, its paper, the camera it was drawn from (page px in the middle, scale), and its size
 uniform sampler2D pageMap;
 uniform float pageOn;
+// A scroll: its sheet's back, and for its shadow, the sheet's outline from the top edge down (top, bottom) and
+// the open stretch whose edge colours the rolls' shadow (as uv.y from the bottom: highest, lowest)
+uniform float scrollOn;
+uniform sampler2D backMap;
+uniform vec4 scrollSil;
+uniform vec4 scrollA;
+uniform float scrollW;
+varying vec3 vNormal;
+varying float vOcc;
+varying float vCover;
+varying float vTurn;
 uniform vec3 pagePaper;
 uniform vec3 pageView;
 uniform vec2 pageSize;
@@ -119,6 +184,12 @@ vec3 adjust(vec3 c, vec3 a, vec3 b, vec3 d) {
 // differently gets no usable derivatives, so along the piece's box it read a far-too-blurry mip and lit a hairline
 float alphaAt(vec2 uv, float bias) {
   vec2 inside = step(vec2(0.0), uv) * step(uv, vec2(1.0));
+  if (scrollOn > 0.5) {
+    // A scroll casts the outline it has now: the open sheet, and its rolls as bands as wide as the sheet's edge there
+    float s = (1.0 - uv.y) * scrollA.x;
+    float band = step(scrollSil.x, s) * step(s, scrollSil.y);
+    return texture2D(map, vec2(uv.x, clamp(uv.y, scrollSil.w, scrollSil.z)), bias).a * inside.x * band;
+  }
   return texture2D(map, uv, bias).a * inside.x * inside.y * shown(uv);
 }
 
@@ -174,6 +245,30 @@ void main() {
     gl_FragColor = vec4(p / max(a, 1e-4) * falloff(), a * opacity);
   } else {
     vec4 c = ready > 0.5 ? texture2D(map, vUv) : vec4(0.86, 0.82, 0.74, 0.25);
+    // Seen through while it fades, what a roll hides would show: the sheet it lies over, its own far half and its
+    // inner turns. Only a roll's near half (turned between a quarter and three quarters) is ever in sight.
+    if (scrollOn > 0.5 && opacity < 0.999 && (vCover > 0.5 || (vTurn > 0.0 && (vTurn < 1.5708 || vTurn > 4.7124)))) discard;
+    if (scrollOn > 0.5 && ready > 0.5) {
+      // Where it's rolled over you see the sheet's back; lit from the top left like the rest of the frame
+      vec3 nn = normalize(vNormal);
+      if (!gl_FrontFacing) {
+        c.rgb = texture2D(backMap, vUv).rgb;
+        nn = -nn;
+      }
+      // Parchment never lies flat: a slow cockle across the sheet, in world units
+      vec2 q = vUv * vec2(scrollW, scrollA.x);
+      vec2 g = vec2(
+        cos(q.x / 23.0 + sin(q.y / 31.0) * 1.8) / 23.0 + 0.6 * cos((q.x + q.y) / 17.0) / 17.0,
+        -sin(q.x / 23.0) * cos(q.y / 31.0) * 1.8 / 31.0 * cos(q.x / 23.0 + sin(q.y / 31.0) * 1.8) + 0.6 * cos((q.x + q.y) / 17.0) / 17.0 + cos(q.y / 13.0 + q.x / 61.0) * 0.5 / 13.0
+      );
+      nn = normalize(nn + vec3(-g.x, g.y, 0.0) * 1.1);
+      const vec3 L = vec3(-0.42, 0.5, 0.76) / 1.0;
+      vec3 l = normalize(L);
+      float diff = max(dot(nn, l), 0.0) / l.z;
+      // Paper takes light softly round its curve, and has a dull, waxy sheen
+      float lit = mix(0.34, 1.0, diff) + 0.08 * pow(max(dot(reflect(-l, nn), vec3(0.0, 0.0, 1.0)), 0.0), 10.0);
+      c.rgb = c.rgb * lit * (1.0 - vOcc);
+    }
     vec3 rgb = adjust(c.rgb, adjA, adjB, adjC);
     rgb = adjust(rgb, gradeA, gradeB, gradeC);
     rgb = mix(rgb, vec3(0.047, 0.031, 0.086), dim) * falloff();
@@ -483,6 +578,8 @@ type LayerNode = {
   pivot: Layer['pivot'];
   /** Text is picked anywhere in its block of words, not just on the strokes of its letters */
   text: boolean;
+  /** Text styled as a scroll: a finely divided sheet whose ends the vertex shader rolls up */
+  scroll: boolean;
   /** The genre windows, drawn into this canvas every frame they're in view */
   live: {
     canvas: HTMLCanvasElement;
@@ -547,6 +644,12 @@ function makeMaterial(shadow: number) {
       pagePaper: { value: new THREE.Color() },
       pageView: { value: new THREE.Vector3(0, 0, 1) },
       pageSize: { value: new THREE.Vector2(1, 1) },
+      scrollOn: { value: 0 },
+      scrollA: { value: new THREE.Vector4(1, 0, 1, 0) },
+      scrollB: { value: new THREE.Vector2(1, 1) },
+      scrollSil: { value: new THREE.Vector4(0, 1, 1, 0) },
+      backMap: { value: null },
+      scrollW: { value: 1 },
       ...FRAME_LIGHT,
     },
     transparent: true,
@@ -716,6 +819,14 @@ export class World {
         this.layers.set(layer.id, node);
       }
       node.text = layer.source.kind === 'text';
+      const scroll = layer.source.kind === 'text' && layer.source.style === 'scroll';
+      if (node.scroll !== scroll) {
+        node.scroll = scroll;
+        node.size = { w: 0, h: 0 };
+        // Its rolls overlap themselves, so it keeps its depth to hide the inner turns
+        node.mesh.material.depthWrite = scroll;
+        for (const m of [node.mesh.material, node.shadow.material]) m.uniforms.scrollOn.value = scroll ? 1 : 0;
+      }
       if (layer.source.kind === 'windows') {
         if (node.key !== key) {
           node.key = key;
@@ -756,6 +867,16 @@ export class World {
               m.uniforms.ready.value = 1;
             }
             old?.dispose();
+            const oldBack = node!.mesh.material.uniforms.backMap.value as THREE.Texture | null;
+            let back: THREE.CanvasTexture | null = null;
+            if (piece.back) {
+              back = new THREE.CanvasTexture(piece.back);
+              back.colorSpace = THREE.NoColorSpace;
+              back.anisotropy = tex.anisotropy;
+              back.minFilter = THREE.LinearMipmapLinearFilter;
+            }
+            node!.mesh.material.uniforms.backMap.value = back;
+            oldBack?.dispose();
             this.onPieceReady?.();
           })
           .catch(() => {});
@@ -767,6 +888,7 @@ export class World {
       node.mesh.geometry.dispose();
       node.shadow.geometry.dispose();
       (node.mesh.material.uniforms.map.value as THREE.Texture | null)?.dispose();
+      (node.mesh.material.uniforms.backMap.value as THREE.Texture | null)?.dispose();
       node.mesh.material.dispose();
       node.shadow.material.dispose();
       this.layers.delete(id);
@@ -951,13 +1073,14 @@ export class World {
     hinge.add(shadow, mesh, outline);
     root.add(hinge);
     this.scene.add(root);
-    return { id, root, hinge, mesh, shadow, outline, key: '', size: { w: 0, h: 0 }, piece: null, pivot: 'center', text: false, live: null };
+    return { id, root, hinge, mesh, shadow, outline, key: '', size: { w: 0, h: 0 }, piece: null, pivot: 'center', text: false, scroll: false, live: null };
   }
 
   private resize(node: LayerNode) {
     const { w, h } = node.size;
     node.mesh.geometry.dispose();
-    node.mesh.geometry = new THREE.PlaneGeometry(w, h);
+    // A scroll's sheet bends along its length, so it needs rows fine enough to wind round a tight roll
+    node.mesh.geometry = node.scroll ? new THREE.PlaneGeometry(w, h, 1, Math.min(900, Math.max(64, Math.ceil(h / 0.6)))) : new THREE.PlaneGeometry(w, h);
     node.outline.scale.set(w, h, 1);
     // Hinge sits at the pivot; the paper hangs off it
     const off = { center: [0, 0], bottom: [0, -h / 2], top: [0, h / 2], left: [-w / 2, 0], right: [w / 2, 0] }[node.pivot];
@@ -1078,6 +1201,7 @@ export class World {
         m.uniforms.haze.value = bg;
         m.uniforms.hazeAmt.value = hazeAmt;
       }
+      if (node.scroll) this.scrollShape(node, reducedMotion() ? 1 : (unfurlAt(project, layer, t) ?? 1));
       node.shadow.material.uniforms.shadow.value = layer.shadow;
       node.shadow.visible = layer.shadow > 0.01;
       if (node.root.visible) lit.push({ node, layer, z: p.z, rot: (p.rotation * Math.PI) / 180, scale: p.scale });
@@ -1087,6 +1211,32 @@ export class World {
       node.outline.visible = selected.includes(layer.id);
     }
     this.light(lit, project, eye);
+  }
+
+  /**
+   * Rolls a scroll's sheet `open` of the way open (0 shut, 1 open): its top
+   * edge stays curled over, and the rest winds into a roll below that
+   * thins as it lets out paper, still holding a turn or so when fully open.
+   * Both rolls lie toward you, showing the sheet's back.
+   */
+  private scrollShape(node: LayerNode, open: number) {
+    const { w, h } = node.size;
+    if (!w || !h) return;
+    const r = scrollRoll(w);
+    const k = r.thick / Math.PI;
+    const Rt = rollRadius(r, r.top);
+    // Shut, the roll sits just under the top curl, holding nearly all the sheet
+    let F0 = r.top + Rt + rollRadius(r, h - r.top);
+    F0 = r.top + Rt + rollRadius(r, h - F0);
+    const Fmax = Math.max(F0, h - r.rest);
+    const F = F0 + (Fmax - F0) * Math.min(1, Math.max(0, open));
+    const Rb = rollRadius(r, h - F);
+    const mu = node.mesh.material.uniforms, su = node.shadow.material.uniforms;
+    mu.scrollA.value.set(h, r.top, Rt, k);
+    mu.scrollB.value.set(F, Rb);
+    mu.scrollW.value = w;
+    su.scrollA.value.set(h, r.top, Rt, k);
+    su.scrollSil.value.set(r.top - Rt, F + Rb, 1 - r.top / h, 1 - F / h);
   }
 
   /**

@@ -152,6 +152,12 @@ export type TextSource = {
   initialColor: string;
   /** Printed flat, pressed into the paper, or raised out of it */
   finish: 'ink' | 'pressed' | 'raised';
+  /**
+   * scroll: written on a sheet of old parchment whose ends are rolled up,
+   * unfurling as it comes in and rolling back up as it goes (unfurlAt in
+   * anim.ts). Unset is bare type.
+   */
+  style?: 'scroll';
 };
 
 /** One of the reader's books, filled in by the story. The studio draws a sample cover from the sample reader. */

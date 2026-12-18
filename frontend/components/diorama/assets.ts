@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import type { Asset, Cutout, Layer, Project } from './model';
 import { sampleOf } from './data';
-import { COVER_SIZE, drawCover, drawPaper, drawText, layoutText, loadFaces, TEXT_PAD, withThread, type TextLayout } from './make';
+import { COVER_SIZE, drawCover, drawPaper, drawText, layoutText, loadFaces, resFor, TEXT_PAD, withThread, type TextLayout } from './make';
+import { drawParchment, scrollBox } from './parchment';
 
 /* ----------------------------------------------------------------- plates -- */
 
@@ -144,7 +145,16 @@ export function maskBounds(mask: Mask, pad = 2): Cutout['bbox'] | null {
 /* ------------------------------------------------------------ cut pieces -- */
 
 /** A piece ready to draw: its image, its canvas size, its size in world units, and a small alpha map for hit testing. */
-export type Piece = { canvas: HTMLCanvasElement; w: number; h: number; size: { w: number; h: number }; alpha: { data: Uint8ClampedArray; w: number; h: number }; key: string };
+export type Piece = {
+  canvas: HTMLCanvasElement;
+  w: number;
+  h: number;
+  size: { w: number; h: number };
+  alpha: { data: Uint8ClampedArray; w: number; h: number };
+  key: string;
+  /** The sheet's other face, for a scroll: what shows where it's rolled over */
+  back?: HTMLCanvasElement;
+};
 
 /** What the piece builder needs of a book */
 type Book = Pick<Project, 'cutouts' | 'assets' | 'sample'>;
@@ -216,7 +226,7 @@ function boxBlur(src: Float32Array, dst: Float32Array, len: number, lines: numbe
   }
 }
 
-function finish(canvas: HTMLCanvasElement, key: string, size: { w: number; h: number }): Piece {
+function finish(canvas: HTMLCanvasElement, key: string, size: { w: number; h: number }, back?: HTMLCanvasElement): Piece {
   const s = Math.min(1, 192 / Math.max(canvas.width, canvas.height));
   const small = makeCanvas(canvas.width * s, canvas.height * s);
   const sctx = small.getContext('2d', { willReadFrequently: true })!;
@@ -224,7 +234,7 @@ function finish(canvas: HTMLCanvasElement, key: string, size: { w: number; h: nu
   const px = sctx.getImageData(0, 0, small.width, small.height).data;
   const alpha = new Uint8ClampedArray(small.width * small.height);
   for (let i = 0; i < alpha.length; i++) alpha[i] = px[i * 4 + 3];
-  return { canvas, w: canvas.width, h: canvas.height, size, alpha: { data: alpha, w: small.width, h: small.height }, key };
+  return { canvas, w: canvas.width, h: canvas.height, size, alpha: { data: alpha, w: small.width, h: small.height }, key, ...(back ? { back } : {}) };
 }
 
 /** Max texture edge: keeps GPU memory sane with dozens of plates in a scene. */
@@ -283,7 +293,7 @@ export function buildPiece(layer: Layer, project: Book): Promise<Piece> {
   p = (async () => {
     const base = await buildBase(layer, project, key);
     const len = Math.max(0, layer.thread ?? 0);
-    if (len < 1) return finish(base.canvas, key, base.size);
+    if (len < 1) return finish(base.canvas, key, base.size, base.back);
     const R = base.canvas.width / base.size.w;
     return finish(withThread(base.canvas, len, R), key, { w: base.size.w, h: base.size.h + len });
   })();
@@ -293,7 +303,7 @@ export function buildPiece(layer: Layer, project: Book): Promise<Piece> {
 }
 
 /** The piece without its thread: its canvas and its size in world units. */
-async function buildBase(layer: Layer, project: Book, key: string): Promise<{ canvas: HTMLCanvasElement; size: { w: number; h: number } }> {
+async function buildBase(layer: Layer, project: Book, key: string): Promise<{ canvas: HTMLCanvasElement; size: { w: number; h: number }; back?: HTMLCanvasElement }> {
   const src = layer.source;
   const border = Math.max(0, layer.border);
   if (src.kind === 'paper') {
@@ -319,6 +329,13 @@ async function buildBase(layer: Layer, project: Book, key: string): Promise<{ ca
     // Measured again now its faces are in, so the size matches what's drawn
     const L = layoutText(src, sampleOf(project));
     layouts.set(key, L);
+    if (src.style === 'scroll') {
+      // Written on parchment: the type is laid into the sheet, which is the whole piece (no border or feather)
+      const box = scrollBox(src.size, L.w, L.h);
+      const ink = drawText(src, L, 0);
+      const sheet = drawParchment(box.w, box.h, resFor(box.w, box.h, 3), layer.id, ink, { x: box.x, y: box.y, w: L.w, h: L.h });
+      return { canvas: sheet.front, back: sheet.back, size: { w: box.w, h: box.h } };
+    }
     const pad = padOf(layer);
     const art = drawText(src, L, pad);
     const R = art.width / (L.w + pad * 2);
@@ -391,7 +408,10 @@ export function sourceSize(layer: Layer, project: Book): { w: number; h: number 
   else if (src.kind === 'cover') [w, h] = [COVER_SIZE.w, COVER_SIZE.h];
   else if (src.kind === 'text') {
     const L = textLayout(layer, project)!;
-    [w, h] = [L.w + pad, L.h + pad];
+    if (src.style === 'scroll') {
+      const box = scrollBox(src.size, L.w, L.h);
+      [w, h] = [box.w, box.h];
+    } else [w, h] = [L.w + pad, L.h + pad];
   } else if (src.kind === 'asset') {
     const a = findAsset(project, src.id);
     [w, h] = a ? [a.w + pad, a.h + pad] : [400, 400];
