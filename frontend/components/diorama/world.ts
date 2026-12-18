@@ -104,9 +104,11 @@ vec3 adjust(vec3 c, vec3 a, vec3 b, vec3 d) {
   return clamp(c, 0.0, 1.0);
 }
 
+// Sampled everywhere and masked after: a texture read behind a branch that neighbouring pixels take
+// differently gets no usable derivatives, so along the piece's box it read a far-too-blurry mip and lit a hairline
 float alphaAt(vec2 uv, float bias) {
-  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0;
-  return texture2D(map, uv, bias).a * shown(uv);
+  vec2 inside = step(vec2(0.0), uv) * step(uv, vec2(1.0));
+  return texture2D(map, uv, bias).a * inside.x * inside.y * shown(uv);
 }
 
 // A golden-angle disc of samples, read from a blurrier mip level the wider it is: soft, even falloff
