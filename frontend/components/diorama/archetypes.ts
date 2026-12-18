@@ -52,7 +52,7 @@ const STARTERS: Record<ArchetypeId, { backdrop: string; bits: Bit[] }> = {
     bits: [
       ['Spotlight', 'circle', 360, 360, '#fff3cf', 0, 120, -1400, rise(60)],
       ['Far hills', 'hill', 900, 360, '#c98b3a', 0, -260, -900],
-      ['Stage', 'rect', 700, 260, '#7a2e2a', 0, -420, -400, rise(90)],
+      ['Stage', 'rect', 760, 420, '#7a2e2a', 0, -510, -400, rise(90)],
       ['Star', 'star', 90, 86, '#fffaf0', 0, 40, -250, { idle: { type: 'float', amount: 0.5, period: 5 } }],
     ],
   },
@@ -62,7 +62,7 @@ const STARTERS: Record<ArchetypeId, { backdrop: string; bits: Bit[] }> = {
       ['Moon', 'circle', 300, 300, '#e8dcc8', 90, 260, -1500, rise(80)],
       ['Far crags', 'hill', 1000, 420, '#3b1a24', 0, -230, -1000],
       ['Tower', 'arch', 160, 520, '#120a10', -90, -160, -500, rise(120)],
-      ['Near crags', 'hill', 700, 260, '#0c0609', 60, -380, -260],
+      ['Near crags', 'hill', 760, 420, '#0c0609', 60, -470, -260],
     ],
   },
   rebel: {
@@ -71,7 +71,7 @@ const STARTERS: Record<ArchetypeId, { backdrop: string; bits: Bit[] }> = {
       ['Sun', 'circle', 260, 260, '#f4d58d', -80, 220, -1400],
       ['Far ridge', 'hill', 900, 380, '#8c2f20', 0, -250, -900],
       ['Spark', 'star', 120, 114, '#fffaf0', 70, 60, -500, { rotation: 18, idle: { type: 'flicker', amount: 0.5, period: 3 } }],
-      ['Near ridge', 'hill', 700, 260, '#2b1410', -40, -390, -300, rise(80)],
+      ['Near ridge', 'hill', 760, 420, '#2b1410', -40, -480, -300, rise(80)],
     ],
   },
   mentor: {
@@ -81,7 +81,7 @@ const STARTERS: Record<ArchetypeId, { backdrop: string; bits: Bit[] }> = {
       ['Star', 'star', 50, 48, '#c99b3b', 120, 200, -1300, { idle: { type: 'flicker', amount: 0.4, period: 5 } }],
       ['Far hills', 'hill', 900, 380, '#22304d', 0, -260, -900],
       ['Doorway', 'arch', 200, 320, '#f4d58d', 0, -170, -500, rise(70)],
-      ['Near hills', 'hill', 700, 260, '#141c2e', 50, -390, -280],
+      ['Near hills', 'hill', 760, 420, '#141c2e', 50, -480, -280],
     ],
   },
   'hopeless-romantic': {
@@ -90,7 +90,7 @@ const STARTERS: Record<ArchetypeId, { backdrop: string; bits: Bit[] }> = {
       ['Sun', 'circle', 280, 280, '#fbe3d6', 0, 180, -1400, rise(70)],
       ['Cloud', 'cloud', 300, 140, '#fffaf0', -110, 300, -900, { idle: { type: 'drift', amount: 0.5, period: 8 } }],
       ['Far hills', 'hill', 900, 360, '#c9737c', 0, -250, -800],
-      ['Near hills', 'hill', 700, 260, '#8e3b4a', -60, -390, -300, rise(70)],
+      ['Near hills', 'hill', 760, 420, '#8e3b4a', -60, -480, -300, rise(70)],
     ],
   },
   sidekick: {
@@ -99,7 +99,7 @@ const STARTERS: Record<ArchetypeId, { backdrop: string; bits: Bit[] }> = {
       ['Big moon', 'circle', 280, 280, '#f4ecdc', -60, 220, -1400],
       ['Little moon', 'circle', 120, 120, '#f4ecdc', 120, 300, -1200, { idle: { type: 'bob', amount: 0.5, period: 4 } }],
       ['Far hills', 'hill', 900, 360, '#7e9184', 0, -260, -900],
-      ['Near hills', 'hill', 700, 260, '#3f5243', 40, -390, -300, rise(70)],
+      ['Near hills', 'hill', 760, 420, '#3f5243', 40, -480, -300, rise(70)],
     ],
   },
   'comic-relief': {
@@ -108,7 +108,7 @@ const STARTERS: Record<ArchetypeId, { backdrop: string; bits: Bit[] }> = {
       ['Cloud', 'cloud', 300, 140, '#fffaf0', 90, 280, -1200, { idle: { type: 'bob', amount: 0.6, period: 3 } }],
       ['Star', 'star', 110, 104, '#c8553d', -90, 140, -800, { rotation: -14, idle: { type: 'sway', amount: 0.7, period: 2.5 } }],
       ['Far hills', 'hill', 900, 360, '#d39b3a', 0, -260, -900],
-      ['Waves', 'wave', 700, 200, '#33476b', 0, -400, -300, { ...rise(90), idle: { type: 'sway', amount: 0.4, period: 3 } }],
+      ['Waves', 'wave', 760, 360, '#33476b', 0, -490, -300, { ...rise(90), idle: { type: 'sway', amount: 0.4, period: 3 } }],
     ],
   },
   adventurer: {
@@ -117,7 +117,7 @@ const STARTERS: Record<ArchetypeId, { backdrop: string; bits: Bit[] }> = {
       ['Sun', 'circle', 220, 220, '#f4ecdc', 110, 260, -1400],
       ['Mountains', 'hill', 1000, 460, '#5f7d86', 0, -200, -1000],
       ['Cloud', 'cloud', 260, 120, '#fffaf0', -100, 120, -700, { idle: { type: 'drift', amount: 0.5, period: 9 } }],
-      ['Sea', 'wave', 700, 220, '#33476b', 0, -400, -300, { ...rise(80), idle: { type: 'sway', amount: 0.3, period: 5 } }],
+      ['Sea', 'wave', 760, 380, '#33476b', 0, -490, -300, { ...rise(80), idle: { type: 'sway', amount: 0.3, period: 5 } }],
     ],
   },
   narrator: {
@@ -126,7 +126,7 @@ const STARTERS: Record<ArchetypeId, { backdrop: string; bits: Bit[] }> = {
       ['Page', 'rect', 300, 400, '#fffaf0', -70, 90, -1200, { rotation: -6 }],
       ['Page', 'rect', 300, 400, '#f4ecdc', 60, 60, -800, { rotation: 5, ...rise(50) }],
       ['Quill', 'arch', 60, 300, '#1d1a16', 80, -90, -400, { rotation: 22, idle: { type: 'sway', amount: 0.4, period: 4 } }],
-      ['Desk', 'rect', 700, 220, '#7a5a3a', 0, -420, -280, rise(60)],
+      ['Desk', 'rect', 760, 380, '#7a5a3a', 0, -510, -280, rise(60)],
     ],
   },
   everyman: {
@@ -135,7 +135,7 @@ const STARTERS: Record<ArchetypeId, { backdrop: string; bits: Bit[] }> = {
       ['Sun', 'circle', 240, 240, '#fffaf0', -80, 230, -1400],
       ['Cloud', 'cloud', 260, 120, '#fffaf0', 100, 280, -1000, { idle: { type: 'drift', amount: 0.4, period: 10 } }],
       ['Far hills', 'hill', 900, 360, '#8c9670', 0, -260, -900],
-      ['Near hills', 'hill', 700, 260, '#55613f', 50, -390, -300, rise(70)],
+      ['Near hills', 'hill', 760, 420, '#55613f', 50, -480, -300, rise(70)],
     ],
   },
   'blank-page': {

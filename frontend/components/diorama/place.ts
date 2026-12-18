@@ -237,6 +237,8 @@ export function placeArchetypeLabels(project: Project, screen: Screen): Layer[] 
   const cam = screen.camera;
   const at = (y: number, i: number) => ({ screen: screen.id, x: cam.x, y: cam.y - y, z: cam.z - project.focal * (1 - 0.0015 * (i + 1)), rotation: cam.roll, shadow: 0 });
   return [
+    // A soft dark band, so cream type reads over a light scene too
+    newLayer({ name: 'Label band', source: { kind: 'paper', w: project.frame.w * 1.3, h: H * 0.3, color: '#1d1a16', shape: 'rect', edge: 'deckle' }, opacity: 0.6, feather: 40, ...at(H * 0.28, -0.5) }),
     newLayer({ name: 'You are the', source: { ...TEXT_DEFAULT, text: 'you are', size: 22, italic: true, color: '#f4ecdc', width: 0 }, ...at(H * 0.2, 0) }),
     newLayer({ name: 'Archetype', source: { ...TEXT_DEFAULT, text: '{archetype}', font: 'display', size: 44, weight: 700, color: '#f4ecdc', width: 330, leading: 1.05 }, ...at(H * 0.27, 1) }),
     newLayer({ name: 'Archetype subtitle', source: { ...TEXT_DEFAULT, text: '{archetypeLine}', size: 18, color: '#f4ecdc', width: 300 }, ...at(H * 0.36, 2) }),

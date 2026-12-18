@@ -705,7 +705,9 @@ function TemplateList({ kit, current, onPick, sample, arch }: { kit: WindowKit; 
               <span className={w.itemText}>
                 <span className={s.ellipsis}>{t.name}</span>
                 <span className={`${s.faint} ${s.ellipsis}`}>
-                  {[kit.fallback === t.id ? 'Any archetype without a scene' : '', t.genres.map(nameOfArchetype).join(', ')].filter(Boolean).join(' · ') || 'No archetype yet'}
+                  {[kit.fallback === t.id ? 'Also any archetype without a scene' : '', t.genres.length ? (t.genres.map(nameOfArchetype).join(', ') === t.name ? '' : t.genres.map(nameOfArchetype).join(', ')) : 'No archetype yet', `${t.layers.length} layer${t.layers.length === 1 ? '' : 's'}`]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </span>
               </span>
             </button>
@@ -1004,7 +1006,7 @@ function ArchetypeData({ kit, sample, onEdit, onPick }: { kit: WindowKit; sample
                 </button>
                 {t ? (
                   <button className={w.match} onClick={() => onEdit(t.id)} title="Edit this scene">
-                    <ShapeGlyph shape="pane" color={t.backdrop} /> {own ? 'Its own' : t.name}
+                    <ShapeGlyph shape="pane" color={t.backdrop} /> {own ? 'Own' : t.name.replace(/^The /, '')}
                   </button>
                 ) : (
                   <span className={w.miss}>No scene</span>
