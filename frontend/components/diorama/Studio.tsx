@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
-import { AppWindow, BookOpen, ChevronDown, Copy, FilePlus2, Pencil, Play, Redo2, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { AppWindow, BookOpen, ChevronDown, Copy, FilePlus2, LayoutList, Pencil, Play, Redo2, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { addPlaceholderScreens, missingBeats } from './placeholders';
 import { locate, poseAt } from './anim';
 import { InsertBar, insertCover, insertShape, insertText, ShortcutsButton } from './Insert';
 import { newProject, uid, type CameraPose, type Layer, type Project } from './model';
@@ -201,6 +202,17 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
             </button>
             <button className={s.menuItem} onClick={rename}>
               <Pencil size={13} /> Rename
+            </button>
+            <button
+              className={s.menuItem}
+              onClick={() => {
+                addPlaceholderScreens();
+                setOpen(false);
+              }}
+              title="A rough screen for each beat of the story this book doesn't have yet, bound to the reader's data"
+            >
+              <LayoutList size={13} /> Add placeholder screens
+              <span className={s.faint}>{missingBeats(project).length || 'none'} to make</span>
             </button>
             <button className={s.menuItem} data-danger onClick={remove}>
               <Trash2 size={13} /> Delete
