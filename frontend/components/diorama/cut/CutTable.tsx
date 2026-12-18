@@ -17,7 +17,7 @@ import {
   Scissors,
 } from 'lucide-react';
 import { decodeMask, encodeMask, findAssetAsync, loadImage, maskBounds, type Mask } from '../assets';
-import { uid, type Asset, type Cutout, type Key, type Layer } from '../model';
+import { uid, type Asset, type Cutout, type Key, type Layer, type WindowKit } from '../model';
 import { useStudio } from '../store';
 import { DialSlider } from '../controls';
 import s from '../diorama.module.css';
@@ -912,19 +912,22 @@ export default function CutTable() {
       }
       return l;
     };
+    const recutKit = (k: WindowKit | undefined) => k && { ...k, templates: k.templates.map((t) => ({ ...t, layers: t.layers.map(recut) })) };
     edit((p) => ({
       ...p,
       cutouts: existing ? p.cutouts.map((c) => (c.id === cutout.id ? cutout : c)) : [...p.cutouts, cutout],
       layers: p.layers.map(recut),
-      // The genre windows' scenes use the book's pieces too
-      windows: p.windows && { ...p.windows, templates: p.windows.templates.map((t) => ({ ...t, layers: t.layers.map(recut) })) },
+      // The genre windows' and archetype scenes' layers use the book's pieces too
+      windows: recutKit(p.windows),
+      archetypes: recutKit(p.archetypes),
     }));
     setCutoutId(cutout.id);
     historyRef.current.past = [];
     rerender();
+    const kitLayers = (k: WindowKit | undefined) => k?.templates.flatMap((t) => t.layers) ?? [];
     const swapped =
       !!target?.layerId &&
-      [...project.layers, ...(project.windows?.templates.flatMap((t) => t.layers) ?? [])].some((l) => l.id === target.layerId && l.source.kind === 'asset');
+      [...project.layers, ...kitLayers(project.windows), ...kitLayers(project.archetypes)].some((l) => l.id === target.layerId && l.source.kind === 'asset');
     toast.success(existing ? 'Piece updated' : 'Piece saved', {
       description: swapped ? 'The layer now shows the cut piece.' : existing ? 'Every layer using it has been re-cut.' : 'Find it under Library → Pieces.',
     });
