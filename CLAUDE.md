@@ -5,6 +5,7 @@ A Next.js (App Router, React 19) app in `frontend/` that turns a Goodreads libra
 - Commands (run from repo root): `npm run dev`, `npm run build`, `npm run lint`. Run `npm run lint` (and `npm run build` for larger changes) before committing.
 - The story backend (`frontend/lib/wrapped/story/`, see `docs/story-backend.md`) turns stats into branched copy and Diorama Studio tokens. After changing it, run `npm run story:check` (and `-- --write` to refresh the Studio's sample readers).
 - Animation libraries in use: `motion` / `framer-motion`. Follow the Animations Guidelines below.
+- Data sources: the library export (CSV) is the only one that works. Goodreads RSS feeds are gone (404) and PirateReads is down; see the table in `docs/story-backend.md` before proposing another source.
 - Never commit `goodreads_library_export*.csv` or any other personal reading data.
 - Commit style here: plain imperative subjects, no conventional-commit prefixes (e.g. "Tighten motion after an animation audit").
 - Default branch is `main`; open PRs against it.

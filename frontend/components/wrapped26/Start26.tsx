@@ -16,6 +16,9 @@ import styles from './start26.module.css';
  * the reading and building themselves stay in app/make/page.tsx.
  */
 
+/** Where the reader is in getting their library in: the export steps, or the profile link. */
+export type GuideStep = 'start' | 'exporting' | 'profile';
+
 export type StartPhase =
   | { name: 'idle'; error?: string }
   | { name: 'fetching'; count: number }
@@ -28,6 +31,12 @@ type Props = {
   onSubmit: () => void;
   onChooseFile: () => void;
   dragging: boolean;
+  step: GuideStep;
+  onStep: (step: GuideStep) => void;
+  /** Opens Goodreads' export page beside this one. */
+  onOpenGoodreads: () => void;
+  /** They came back from Goodreads: the file is probably in Downloads now. */
+  back: boolean;
   /** Links and the export fallback, under the paper. */
   fine: ReactNode;
 };
@@ -46,11 +55,23 @@ export default function Start26(props: Props) {
   );
 }
 
-function Table({ phase, profile, onProfile, onSubmit, dragging, fine }: Props) {
+/** The slip's printed label, from the design. It named the profile form; the export leads now. */
+const LABEL = { from: 'YOUR GOODREADS PROFILE', to: 'YOUR GOODREADS LIBRARY' };
+
+function relabel(screen: Screen): Screen {
+  return {
+    ...screen,
+    sheets: screen.sheets.map((sh) =>
+      sh.id === 'g26-start-slip' ? { ...sh, marks: sh.marks?.map((m) => ('text' in m && m.text === LABEL.from ? { ...m, text: LABEL.to } : m)) } : sh
+    ),
+  };
+}
+
+function Table({ fine, ...props }: Props) {
   const frame = useFrame();
   // The paper lays itself down once: from an empty table of the same colour
   const step = useMemo<Step>(() => {
-    const screen = template('gw26-start');
+    const screen = relabel(template('gw26-start'));
     return { screen, from: { ...screen, id: 'gw26-blank', sheets: [] }, dir: 1, n: 1 };
   }, []);
   if (!frame) return null;
@@ -65,7 +86,7 @@ function Table({ phase, profile, onProfile, onSubmit, dragging, fine }: Props) {
           w={frame.w}
           h={frame.h}
           viewport={frame.w}
-          overlay={(screen) => <Slip screen={screen} zoom={zoom} phase={phase} profile={profile} onProfile={onProfile} onSubmit={onSubmit} dragging={dragging} />}
+          overlay={(screen) => <Slip screen={screen} zoom={zoom} {...props} />}
         />
         <div className={styles.fine}>{fine}</div>
       </div>
@@ -73,7 +94,20 @@ function Table({ phase, profile, onProfile, onSubmit, dragging, fine }: Props) {
   );
 }
 
-function Slip({ screen, zoom, phase, profile, onProfile, onSubmit, dragging }: Pick<Props, 'phase' | 'profile' | 'onProfile' | 'onSubmit' | 'dragging'> & { screen: Screen; zoom: number }) {
+function Slip({
+  screen,
+  zoom,
+  phase,
+  profile,
+  onProfile,
+  onSubmit,
+  onChooseFile,
+  dragging,
+  step,
+  onStep,
+  onOpenGoodreads,
+  back,
+}: Omit<Props, 'fine'> & { screen: Screen; zoom: number }) {
   const s = screen.sheets.find((x) => x.id === 'g26-start-slip');
   if (!s) return null;
   const box: CSSProperties = {
@@ -89,7 +123,7 @@ function Slip({ screen, zoom, phase, profile, onProfile, onSubmit, dragging }: P
   return (
     <div className={styles.slip} style={box}>
       {/* Each state rises in on the paper, so the swap reads as a step forward */}
-      <div key={dragging ? 'drop' : phase.name} className={styles.state}>
+      <div key={dragging ? 'drop' : phase.name === 'idle' ? step : phase.name} className={styles.state}>
         {dragging ? (
           <p className={styles.big}>Let go to start</p>
         ) : phase.name === 'fetching' ? (
@@ -101,6 +135,53 @@ function Slip({ screen, zoom, phase, profile, onProfile, onSubmit, dragging }: P
           <div aria-live="polite">
             <p className={styles.big}>{phase.shelved < phase.total ? `Shelving ${phase.shelved + 1} of ${phase.total}` : 'Opening your year…'}</p>
             <p className={styles.small}>{phase.shelved < phase.total ? phase.current ?? 'Looking up covers and genres.' : `All ${phase.total} books shelved.`}</p>
+          </div>
+        ) : step === 'start' ? (
+          <div>
+            {/* An error says what to do next, so it takes the heading's place rather than crowding the buttons off the paper */}
+            {phase.error ? (
+              <p role="alert" className={styles.error}>
+                {phase.error}
+              </p>
+            ) : (
+              <>
+                <p className={styles.big}>Start with your export</p>
+                <p className={styles.small}>It takes two clicks on Goodreads.</p>
+              </>
+            )}
+            <div className={styles.actions}>
+              <button type="button" className={styles.go} onClick={onOpenGoodreads}>
+                Open Goodreads
+              </button>
+              <button type="button" className={styles.quiet} onClick={onChooseFile}>
+                I have the file
+              </button>
+            </div>
+          </div>
+        ) : step === 'exporting' ? (
+          <div>
+            {phase.error ? (
+              <p role="alert" className={styles.error}>
+                {phase.error}
+              </p>
+            ) : (
+              <ol className={styles.steps}>
+                <li>
+                  Click <b>Export Library</b>.
+                </li>
+                <li>Wait for “Your export from…”, or refresh.</li>
+                <li>Click it, then drop the file here.</li>
+              </ol>
+            )}
+            <div className={styles.actions}>
+              {/* Back from Goodreads: the file is the next thing, so its button nudges once */}
+              <button key={back ? 'back' : 'away'} type="button" className={`${styles.go} ${back ? styles.nudge : ''}`} onClick={onChooseFile}>
+                Choose the file
+              </button>
+              <button type="button" className={styles.quiet} onClick={onOpenGoodreads}>
+                Reopen Goodreads
+              </button>
+            </div>
           </div>
         ) : (
           <form
@@ -135,7 +216,12 @@ function Slip({ screen, zoom, phase, profile, onProfile, onSubmit, dragging }: P
                 {phase.error}
               </p>
             ) : (
-              <p className={styles.small}>Copy the link from your Goodreads profile. It has to be public.</p>
+              <p className={styles.small}>
+                Public profiles only, and often down.{' '}
+                <button type="button" className={styles.link} onClick={() => onStep('start')}>
+                  Use the export
+                </button>
+              </p>
             )}
           </form>
         )}
