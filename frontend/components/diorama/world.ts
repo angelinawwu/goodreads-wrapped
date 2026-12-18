@@ -34,10 +34,18 @@ uniform vec3 adjC;
 uniform vec3 gradeA;
 uniform vec3 gradeB;
 uniform vec3 gradeC;
-// Soft shadow: the shadow plane is padded by padUv around the piece and blurred by blurUv
+// Cut-paper light, as the genre windows draw it: the shadow plane is padded by padUv around the piece,
+// and carries a wide soft falloff, under a near-black, nearly hard cast, under a thin rim of light
+// up and left. Offsets and blur radii are in the piece's uv; alphas are each tier's strength.
 uniform vec2 padUv;
-uniform vec2 blurUv;
-uniform float blurBias;
+uniform vec2 fallOff;
+uniform vec2 fallBlur;
+uniform float fallA;
+uniform vec2 castOff;
+uniform vec2 castBlur;
+uniform float castA;
+uniform vec2 rimOff;
+uniform float rimA;
 // How much shows (0–1) and from where: 0 left, 1 right, 2 bottom, 3 top, 4 out from the middle
 uniform float reveal;
 uniform float revealFrom;
@@ -76,28 +84,46 @@ vec3 adjust(vec3 c, vec3 a, vec3 b, vec3 d) {
   return clamp(c, 0.0, 1.0);
 }
 
-float alphaAt(vec2 uv) {
+float alphaAt(vec2 uv, float bias) {
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0;
-  return texture2D(map, uv, blurBias).a * shown(uv);
+  return texture2D(map, uv, bias).a * shown(uv);
+}
+
+// A golden-angle disc of samples, read from a blurrier mip level the wider it is: soft, even falloff
+float wide(vec2 uv, vec2 r) {
+  float a = 0.0;
+  for (int i = 0; i < 24; i++) {
+    float fi = float(i);
+    float th = fi * 2.39996;
+    a += alphaAt(uv + vec2(cos(th), sin(th)) * sqrt((fi + 0.5) / 24.0) * r, 2.5);
+  }
+  return a / 24.0;
+}
+float tight(vec2 uv, vec2 r) {
+  float a = 0.0;
+  for (int i = 0; i < 10; i++) {
+    float fi = float(i);
+    float th = fi * 2.39996;
+    a += alphaAt(uv + vec2(cos(th), sin(th)) * sqrt((fi + 0.5) / 10.0) * r, 0.0);
+  }
+  return a / 10.0;
 }
 
 void main() {
   if (shadow > 0.0) {
+    if (ready < 0.5) discard;
     vec2 uv = vUv * (1.0 + 2.0 * padUv) - padUv;
-    float a = 0.0;
-    if (ready < 0.5) a = 0.0;
-    else if (blurUv.x <= 0.0) a = alphaAt(uv);
-    else {
-      // A golden-angle disc of samples from a blurrier mip level: soft, even falloff
-      for (int i = 0; i < 28; i++) {
-        float fi = float(i);
-        float r = sqrt((fi + 0.5) / 28.0);
-        float th = fi * 2.39996;
-        a += alphaAt(uv + vec2(cos(th), sin(th)) * r * blurUv);
-      }
-      a /= 28.0;
-    }
-    gl_FragColor = vec4(0.07, 0.045, 0.03, a * shadow * opacity);
+    float f = wide(uv - fallOff, fallBlur) * fallA;
+    float c = tight(uv - castOff, castBlur) * castA;
+    float r = alphaAt(uv - rimOff, 0.0) * rimA;
+    // Each tier over the last, premultiplied, then back out
+    vec3 p = vec3(0.024, 0.012, 0.047) * f;
+    float a = f;
+    p = vec3(0.012, 0.008, 0.031) * c + p * (1.0 - c);
+    a = c + a * (1.0 - c);
+    p = vec3(1.0, 0.98, 0.933) * r + p * (1.0 - r);
+    a = r + a * (1.0 - r);
+    gl_FragColor = vec4(p / max(a, 1e-4), a * opacity);
   } else {
     vec4 c = ready > 0.5 ? texture2D(map, vUv) : vec4(0.86, 0.82, 0.74, 0.25);
     vec3 rgb = adjust(c.rgb, adjA, adjB, adjC);
@@ -349,7 +375,15 @@ const LIGHT = new THREE.Vector3(-0.42, 0.5, 0.76);
 const rawColor = (hex: string) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace);
 const FLIP = { br: [1, 1], bl: [-1, 1], tr: [1, -1], tl: [-1, -1] } as const;
 
-const SHADOW_PAD = 0.1;
+/**
+ * How far a layer's shadow falls, in world units (frame px at the frame), as
+ * the genre windows light theirs: further the more it stands off the layer
+ * behind, up to a cap, and a layer with nothing close behind falls as one over
+ * a window's backdrop.
+ */
+const CAST = { base: 14, perGap: 0.06, max: 40, openGap: 160 };
+/** Width of the rim of light along a piece's top-left cut edges, world units */
+const RIM = 0.9;
 /** Just behind its piece: layers on one page sit 1.5 apart, so the shadow must land in front of the next one back */
 const SHADOW_Z = -0.25;
 
@@ -430,8 +464,14 @@ function makeMaterial(shadow: number) {
       gradeB: { value: new THREE.Vector3() },
       gradeC: { value: new THREE.Vector3() },
       padUv: { value: new THREE.Vector2() },
-      blurUv: { value: new THREE.Vector2() },
-      blurBias: { value: 0 },
+      fallOff: { value: new THREE.Vector2() },
+      fallBlur: { value: new THREE.Vector2() },
+      fallA: { value: 0 },
+      castOff: { value: new THREE.Vector2() },
+      castBlur: { value: new THREE.Vector2() },
+      castA: { value: 0 },
+      rimOff: { value: new THREE.Vector2() },
+      rimA: { value: 0 },
       reveal: { value: 1 },
       revealFrom: { value: 4 },
     },
@@ -729,13 +769,8 @@ export class World {
 
   private resize(node: LayerNode) {
     const { w, h } = node.size;
-    // The shadow plane is bigger than the piece, so its blur has room to fall off
-    const pad = Math.max(w, h) * SHADOW_PAD;
     node.mesh.geometry.dispose();
     node.mesh.geometry = new THREE.PlaneGeometry(w, h);
-    node.shadow.geometry.dispose();
-    node.shadow.geometry = new THREE.PlaneGeometry(w + pad * 2, h + pad * 2);
-    node.shadow.material.uniforms.padUv.value.set(pad / w, pad / h);
     node.outline.scale.set(w, h, 1);
     // Hinge sits at the pivot; the paper hangs off it
     const off = { center: [0, 0], bottom: [0, -h / 2], top: [0, h / 2], left: [-w / 2, 0], right: [w / 2, 0] }[node.pivot];
@@ -827,6 +862,7 @@ export class World {
     const bg = this.wiped.paper ? rawColor(this.wiped.paper) : new THREE.Color(project.background);
     const grade = this.compare ? undefined : lookAt(project.gradeKeys, project.grade, project.screens, t);
     const sample = sampleOf(project);
+    const lit: { node: LayerNode; layer: Layer; z: number; rot: number; scale: number }[] = [];
     for (const layer of project.layers) {
       const node = this.layers.get(layer.id);
       if (!node) continue;
@@ -855,23 +891,58 @@ export class World {
         m.uniforms.haze.value = bg;
         m.uniforms.hazeAmt.value = hazeAmt;
       }
-      const sm = node.shadow.material.uniforms;
-      sm.shadow.value = layer.shadow;
+      node.shadow.material.uniforms.shadow.value = layer.shadow;
       node.shadow.visible = layer.shadow > 0.01;
-      if (node.size.w) {
-        // Softer shadows fall further: the paper is lifted higher off the page
-        const soft = layer.softness ?? SOFTNESS;
-        const m = Math.max(node.size.w, node.size.h);
-        const r = m * 0.075 * soft;
-        sm.blurUv.value.set(r / node.size.w, r / node.size.h);
-        sm.blurBias.value = soft * 2.5;
-        const off = { center: [0, 0], bottom: [0, -node.size.h / 2], top: [0, node.size.h / 2], left: [-node.size.w / 2, 0], right: [node.size.w / 2, 0] }[node.pivot];
-        node.shadow.position.set(-off[0] + m * (0.01 + 0.012 * soft), -off[1] - m * (0.014 + 0.02 * soft), SHADOW_Z);
-      }
+      if (node.root.visible) lit.push({ node, layer, z: p.z, rot: (p.rotation * Math.PI) / 180, scale: p.scale });
       const mm = node.mesh.material.uniforms;
       packAdjust(this.compare ? undefined : lookAt(layer.looks, layer.adjust, project.screens, t), [mm.adjA.value, mm.adjB.value, mm.adjC.value]);
       packAdjust(grade, [mm.gradeA.value, mm.gradeB.value, mm.gradeC.value]);
       node.outline.visible = selected.includes(layer.id);
+    }
+    this.light(lit);
+  }
+
+  /**
+   * Lights each layer as the genre windows do (lightLayer in windows.ts): a
+   * wide dark falloff under a long, near-black, nearly hard cast down and
+   * right, as far as the layer stands off the one behind, and a thin rim of
+   * light up and left. The light is fixed in the world, so the offsets undo
+   * the piece's own turn and scale.
+   */
+  private light(lit: { node: LayerNode; layer: Layer; z: number; rot: number; scale: number }[]) {
+    const zs = lit.map((l) => l.z).sort((a, b) => a - b);
+    for (const { node, layer, z, rot, scale } of lit) {
+      const { w, h } = node.size;
+      const amt = layer.shadow;
+      if (!w || amt <= 0.01) continue;
+      // The nearest layer behind (zs is ascending, so the last one below z)
+      let behind = -Infinity;
+      for (const b of zs) if (b < z - 0.01) behind = b;
+      const gap = Math.min(CAST.openGap, z - behind);
+      const on = Math.min(1, amt * 2);
+      const off = Math.min(CAST.max, CAST.base + gap * CAST.perGap) * (0.3 + amt * 0.7);
+      // Softness only loosens the cast; at the default it's the windows' nearly hard edge
+      const soft = layer.softness ?? SOFTNESS;
+      const castBlur = Math.max(0.6, off * (0.07 + 0.73 * soft * soft));
+      const fallBlur = off * 1.2;
+      // World offsets (x right, y up) to the piece's uv
+      const c = Math.cos(-rot), s = Math.sin(-rot);
+      const uvOf = (out: THREE.Vector2, dx: number, dy: number) => out.set((dx * c - dy * s) / scale / w, (dx * s + dy * c) / scale / h);
+      const u = node.shadow.material.uniforms;
+      uvOf(u.fallOff.value, off * 0.45, -off * 0.8);
+      uvOf(u.castOff.value, off * 0.55, -off);
+      uvOf(u.rimOff.value, -RIM * 0.7, RIM);
+      u.fallBlur.value.set(fallBlur / scale / w, fallBlur / scale / h);
+      u.castBlur.value.set(castBlur / scale / w, castBlur / scale / h);
+      u.fallA.value = 0.65 * on;
+      u.castA.value = Math.min(0.97, 0.5 + amt * 0.47);
+      u.rimA.value = 0.5 * on;
+      // The plane reaches past the piece far enough for the furthest tier to land and fall off
+      const pad = (off + fallBlur) / scale + 2;
+      u.padUv.value.set(pad / w, pad / h);
+      const pv = { center: [0, 0], bottom: [0, -h / 2], top: [0, h / 2], left: [-w / 2, 0], right: [w / 2, 0] }[node.pivot];
+      node.shadow.scale.set(w + pad * 2, h + pad * 2, 1);
+      node.shadow.position.set(-pv[0], -pv[1], SHADOW_Z);
     }
   }
 

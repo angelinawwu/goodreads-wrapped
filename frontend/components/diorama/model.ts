@@ -201,7 +201,7 @@ export type Layer = {
   fill?: FillFrom;
   /** Drop shadow onto whatever is behind, 0–1 */
   shadow: number;
-  /** How far the shadow blurs, 0 (hard cut paper) – 1 (very soft). Unset means the soft default. */
+  /** How far the shadow's cast blurs, 0 (hard cut paper) – 1 (very soft). Unset means SOFTNESS, nearly hard. */
   softness?: number;
   /** Colour adjustments that always apply, added on top of whatever its colour keys give (slider units, see ADJUSTMENTS) */
   adjust?: Adjust;
@@ -428,7 +428,8 @@ export function clampAdjust(a: Adjust): Adjust {
   }
   return out;
 }
-export const SOFTNESS = 0.6;
+/** Unset softness: the genre windows' nearly hard cast */
+export const SOFTNESS = 0.2;
 
 export const uid = (p = '') => `${p}${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`;
 
