@@ -366,6 +366,8 @@ export type Scene = {
   page?: boolean;
   /** Leave every colour adjustment off, to compare */
   plain?: boolean;
+  /** What a missing template is called in its stand-in, "window" unless said */
+  noun?: string;
   /**
    * Where the eye has swung to, in frame px: each scene turns about its
    * middle depth, nearer layers shifting against it and further ones with
@@ -540,7 +542,7 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
       ctx.font = `italic ${16 * view.kp}px Georgia, serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(sv.genre ? `No window for “${sv.genre}”` : 'No genre', fx, fy);
+      ctx.fillText(sv.genre ? `No ${scene.noun ?? 'window'} for “${sv.genre}”` : 'No genre', fx, fy);
       ctx.restore();
       return;
     }

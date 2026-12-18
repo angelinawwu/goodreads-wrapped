@@ -152,6 +152,8 @@ export type WindowsSource = {
   h: number;
   /** The page's paper, to match the blank page its screen turns to. Unset is the window kit's. */
   paper?: string;
+  /** Shows the reader's archetype scene full frame instead (archetypes.ts), revealing as its screen arrives */
+  scene?: 'archetype';
 };
 
 /** Only drawn while the reader's value passes, e.g. the fourth star when avgRating ≥ 3.5 */
@@ -328,6 +330,8 @@ export type Project = {
   sample?: Record<string, string>;
   /** The Top genres windows: one scene per kind of genre, see windows.ts */
   windows?: WindowKit;
+  /** The archetype scenes: one per archetype, each a full-frame window template, see archetypes.ts */
+  archetypes?: WindowKit;
   createdAt: number;
   updatedAt: number;
 };

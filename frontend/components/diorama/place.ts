@@ -223,6 +223,27 @@ export function placeWindowLabels(project: Project, screen: Screen): Layer[] {
 }
 
 /**
+ * The reader's archetype scene on a screen: placed like its page sheet,
+ * filling the frame, showing whichever archetype scene the reader gets.
+ */
+export function placeArchetypeScene(project: Project, screen: Screen): Layer {
+  const { w, h } = project.frame;
+  return { ...placePageSheet(project, screen, ''), name: 'Archetype scene', source: { kind: 'windows', w, h, scene: 'archetype' }, shadow: 0 };
+}
+
+/** The archetype's name and subtitle over its scene, low on the screen */
+export function placeArchetypeLabels(project: Project, screen: Screen): Layer[] {
+  const { h: H } = project.frame;
+  const cam = screen.camera;
+  const at = (y: number, i: number) => ({ screen: screen.id, x: cam.x, y: cam.y - y, z: cam.z - project.focal * (1 - 0.0015 * (i + 1)), rotation: cam.roll, shadow: 0 });
+  return [
+    newLayer({ name: 'You are the', source: { ...TEXT_DEFAULT, text: 'you are', size: 22, italic: true, color: '#f4ecdc', width: 0 }, ...at(H * 0.2, 0) }),
+    newLayer({ name: 'Archetype', source: { ...TEXT_DEFAULT, text: '{archetype}', font: 'display', size: 44, weight: 700, color: '#f4ecdc', width: 330, leading: 1.05 }, ...at(H * 0.27, 1) }),
+    newLayer({ name: 'Archetype subtitle', source: { ...TEXT_DEFAULT, text: '{archetypeLine}', size: 18, color: '#f4ecdc', width: 300 }, ...at(H * 0.36, 2) }),
+  ];
+}
+
+/**
  * The page a screen sits on, as a sheet you can tear holes in. It fills the
  * frame exactly, in the page turn's paper, a hair behind everything already
  * on the screen's page plane, so at rest it looks just like the blank page. Anything

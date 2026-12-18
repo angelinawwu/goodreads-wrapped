@@ -220,7 +220,7 @@ export function pageSheetHidden(project: Pick<Project, 'screens'>, layer: Layer,
  * that travel is a window, and all the way in from then on.
  */
 export function windowEnterAt(project: Pick<Project, 'screens'>, layer: Layer, t: number) {
-  if (layer.source.kind !== 'windows' || !layer.screen) return 0;
+  if (layer.source.kind !== 'windows' || layer.source.scene || !layer.screen) return 0;
   const screens = project.screens;
   const i = screens.findIndex((x) => x.id === layer.screen);
   const from = screens[i], to = screens[i + 1];

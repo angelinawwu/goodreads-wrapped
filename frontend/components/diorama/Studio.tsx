@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
-import { AppWindow, BookOpen, ChevronDown, Copy, FilePlus2, Pencil, Play, Redo2, Trash2, Undo2, X } from 'lucide-react';
+import { AppWindow, BookOpen, ChevronDown, Copy, FilePlus2, Pencil, Play, Redo2, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import { locate, poseAt } from './anim';
 import { InsertBar, insertCover, insertShape, insertText, ShortcutsButton } from './Insert';
 import { newProject, uid, type CameraPose, type Layer, type Project } from './model';
@@ -212,8 +212,11 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
       <div className={s.spacer} />
       <InsertBar />
       <div className={s.spacer} />
-      <button className={s.btn} onClick={() => st.set('windows', true)} title="Genre windows: a scene for each kind of genre, for the Top genres page">
+      <button className={s.btn} onClick={() => st.set('windows', 'genres')} title="Genre windows: a scene for each kind of genre, for the Top genres page">
         <AppWindow size={13} /> Windows
+      </button>
+      <button className={s.btn} onClick={() => st.set('windows', 'archetypes')} title="Archetype scenes: a full-screen diorama for each archetype, for the “you are the ___” screen">
+        <Sparkles size={13} /> Archetypes
       </button>
       <div className={s.iconRow}>
         <button className={s.iconBtn} disabled={!canUndo} onClick={() => st.undo()} title="Undo (⌘Z)">

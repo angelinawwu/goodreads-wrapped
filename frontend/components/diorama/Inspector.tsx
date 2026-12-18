@@ -636,7 +636,7 @@ function TravelPanel({ id, embedded }: { id: string; embedded?: boolean }) {
         <button className={s.segItem} data-on={to.travel.mode === 'page'} onClick={() => setTravel({ mode: 'page', twist: 0 })} title="The screen before curls up from its bottom right corner and turns over like a page, showing this one underneath">
           Page
         </button>
-        {(to.travel.mode === 'window' || st.project.layers.some((l) => l.screen === from.id && l.source.kind === 'windows')) && (
+        {(to.travel.mode === 'window' || st.project.layers.some((l) => l.screen === from.id && l.source.kind === 'windows' && !l.source.scene)) && (
           <button
             className={s.segItem}
             data-on={to.travel.mode === 'window'}
