@@ -15,9 +15,11 @@ import { bookFor, kitOf, matchTemplate, renderWindows, type SlotView } from './w
 
 const VERT = /* glsl */ `
 varying vec2 vUv;
+varying vec4 vClip;
 void main() {
   vUv = uv;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vClip = gl_Position;
 }`;
 
 const FRAG = /* glsl */ `
@@ -49,7 +51,24 @@ uniform float rimA;
 // How much shows (0–1) and from where: 0 left, 1 right, 2 bottom, 3 top, 4 out from the middle
 uniform float reveal;
 uniform float revealFrom;
+// Light across the frame, as over a genre window: the frame's centre and half size in NDC, its size in px, and whether it's on
+uniform vec4 lightFrame;
+uniform vec2 lightSize;
+uniform float lightOn;
+// How far the layer has dimmed for standing toward the back of its scene
+uniform float dim;
 varying vec2 vUv;
+varying vec4 vClip;
+
+// The windows' light: from the top left of the frame, falling off toward the far corner (multiplied over everything)
+vec3 falloff() {
+  if (lightOn < 0.5) return vec3(1.0);
+  vec2 f = ((vClip.xy / vClip.w) - lightFrame.xy) / lightFrame.zw * 0.5 + 0.5;
+  vec2 px = vec2(f.x, 1.0 - f.y) * lightSize;
+  float d = length(px - vec2(0.2, 0.0) * lightSize) / length(lightSize);
+  vec3 a = vec3(1.0), b = vec3(0.925, 0.910, 0.925), c = vec3(0.502, 0.471, 0.525);
+  return d < 0.45 ? mix(a, b, d / 0.45) : mix(b, c, min(1.0, (d - 0.45) / 0.55));
+}
 
 // 1 where a point of the piece (uv) has been revealed, with a hairline of softening
 float shown(vec2 uv) {
@@ -123,11 +142,12 @@ void main() {
     a = c + a * (1.0 - c);
     p = vec3(1.0, 0.98, 0.933) * r + p * (1.0 - r);
     a = r + a * (1.0 - r);
-    gl_FragColor = vec4(p / max(a, 1e-4), a * opacity);
+    gl_FragColor = vec4(p / max(a, 1e-4) * falloff(), a * opacity);
   } else {
     vec4 c = ready > 0.5 ? texture2D(map, vUv) : vec4(0.86, 0.82, 0.74, 0.25);
     vec3 rgb = adjust(c.rgb, adjA, adjB, adjC);
     rgb = adjust(rgb, gradeA, gradeB, gradeC);
+    rgb = mix(rgb, vec3(0.047, 0.031, 0.086), dim) * falloff();
     gl_FragColor = vec4(mix(rgb, haze, hazeAmt), c.a * opacity * shown(vUv));
   }
   if (gl_FragColor.a < 0.004) discard;
@@ -382,8 +402,15 @@ const FLIP = { br: [1, 1], bl: [-1, 1], tr: [1, -1], tl: [-1, -1] } as const;
  * a window's backdrop.
  */
 const CAST = { base: 14, perGap: 0.06, max: 40, openGap: 160 };
-/** Width of the rim of light along a piece's top-left cut edges, world units */
-const RIM = 0.9;
+/**
+ * The windows' casts are frame px at the window; a scene filling the frame is
+ * a window stepped into, which has grown about this much, shadows with it
+ */
+const INSIDE = 2;
+/** Width of the rim of light along a piece's top-left cut edges, frame px (the windows' 0.9, grown inside, capped at 2) */
+const RIM = 1.8;
+/** Light across the frame, shared by every material: set when the story camera is aimed, off in the 3D view */
+const FRAME_LIGHT = { lightFrame: { value: new THREE.Vector4(0, 0, 1, 1) }, lightSize: { value: new THREE.Vector2(390, 844) }, lightOn: { value: 0 } };
 /** Just behind its piece: layers on one page sit 1.5 apart, so the shadow must land in front of the next one back */
 const SHADOW_Z = -0.25;
 
@@ -474,6 +501,8 @@ function makeMaterial(shadow: number) {
       rimA: { value: 0 },
       reveal: { value: 1 },
       revealFrom: { value: 4 },
+      dim: { value: 0 },
+      ...FRAME_LIGHT,
     },
     transparent: true,
     depthWrite: false,
@@ -899,46 +928,66 @@ export class World {
       packAdjust(grade, [mm.gradeA.value, mm.gradeB.value, mm.gradeC.value]);
       node.outline.visible = selected.includes(layer.id);
     }
-    this.light(lit);
+    this.light(lit, project, eye);
   }
 
   /**
    * Lights each layer as the genre windows do (lightLayer in windows.ts): a
    * wide dark falloff under a long, near-black, nearly hard cast down and
-   * right, as far as the layer stands off the one behind, and a thin rim of
-   * light up and left. The light is fixed in the world, so the offsets undo
-   * the piece's own turn and scale.
+   * right, as far as the layer stands off the one behind, a thin rim of light
+   * up and left, and a dimming the further back in its scene it stands.
+   *
+   * The windows draw all of this in frame px, so it's sized here as frame px
+   * seen from the layer's own screen camera (world units per frame px grow
+   * with distance), and still grows as the camera flies in. The light is
+   * fixed in the world, so the offsets undo the piece's own turn and scale.
    */
-  private light(lit: { node: LayerNode; layer: Layer; z: number; rot: number; scale: number }[]) {
+  private light(lit: { node: LayerNode; layer: Layer; z: number; rot: number; scale: number }[], project: Project, eye: CameraPose) {
+    const F = project.focal;
     const zs = lit.map((l) => l.z).sort((a, b) => a - b);
+    // Each screen's scene runs from its front layer to its back one
+    const span = new Map<string | null, { front: number; back: number }>();
+    for (const { layer, z } of lit) {
+      const sp = span.get(layer.screen) ?? { front: -Infinity, back: Infinity };
+      span.set(layer.screen, { front: Math.max(sp.front, z), back: Math.min(sp.back, z) });
+    }
     for (const { node, layer, z, rot, scale } of lit) {
       const { w, h } = node.size;
+      if (!w) continue;
+      const sp = span.get(layer.screen)!;
+      node.mesh.material.uniforms.dim.value = layer.screen != null && sp.front > sp.back ? (0.2 * (sp.front - z)) / (sp.front - sp.back) : 0;
       const amt = layer.shadow;
-      if (!w || amt <= 0.01) continue;
+      if (amt <= 0.01) continue;
+      // World units per frame px, from the camera the layer was placed for (or the one in front of it, or the eye)
+      const own = project.screens.find((sc) => sc.id === layer.screen)?.camera;
+      const cam = own ?? project.screens.map((sc) => sc.camera).filter((c) => c.z > z).sort((a, b) => a.z - b.z)[0] ?? eye;
+      const unit = Math.max(0.05, (cam.z - z) / F);
       // The nearest layer behind (zs is ascending, so the last one below z)
       let behind = -Infinity;
       for (const b of zs) if (b < z - 0.01) behind = b;
       const gap = Math.min(CAST.openGap, z - behind);
       const on = Math.min(1, amt * 2);
-      const off = Math.min(CAST.max, CAST.base + gap * CAST.perGap) * (0.3 + amt * 0.7);
+      const off = Math.min(CAST.max, CAST.base + gap * CAST.perGap) * (0.3 + amt * 0.7) * INSIDE * unit;
       // Softness only loosens the cast; at the default it's the windows' nearly hard edge
       const soft = layer.softness ?? SOFTNESS;
-      const castBlur = Math.max(0.6, off * (0.07 + 0.73 * soft * soft));
+      const castBlur = Math.max(0.6 * unit, off * (0.07 + 0.73 * soft * soft));
       const fallBlur = off * 1.2;
+      const rim = RIM * unit;
       // World offsets (x right, y up) to the piece's uv
       const c = Math.cos(-rot), s = Math.sin(-rot);
       const uvOf = (out: THREE.Vector2, dx: number, dy: number) => out.set((dx * c - dy * s) / scale / w, (dx * s + dy * c) / scale / h);
       const u = node.shadow.material.uniforms;
       uvOf(u.fallOff.value, off * 0.45, -off * 0.8);
       uvOf(u.castOff.value, off * 0.55, -off);
-      uvOf(u.rimOff.value, -RIM * 0.7, RIM);
+      uvOf(u.rimOff.value, -rim * 0.7, rim);
       u.fallBlur.value.set(fallBlur / scale / w, fallBlur / scale / h);
       u.castBlur.value.set(castBlur / scale / w, castBlur / scale / h);
       u.fallA.value = 0.65 * on;
       u.castA.value = Math.min(0.97, 0.5 + amt * 0.47);
       u.rimA.value = 0.5 * on;
+      u.dim.value = 0;
       // The plane reaches past the piece far enough for the furthest tier to land and fall off
-      const pad = (off + fallBlur) / scale + 2;
+      const pad = (off + fallBlur + rim) / scale + 2;
       u.padUv.value.set(pad / w, pad / h);
       const pv = { center: [0, 0], bottom: [0, -h / 2], top: [0, h / 2], left: [-w / 2, 0], right: [w / 2, 0] }[node.pivot];
       node.shadow.scale.set(w + pad * 2, h + pad * 2, 1);
@@ -966,6 +1015,11 @@ export class World {
     const bottom = (-(pane.h / 2 - board.y) / k) * (n / F);
     c.projectionMatrix.makePerspective(left, right, top, bottom, n, c.far);
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    // Where the frame lands, in NDC, for the light that falls across it
+    const fw = (project.frame.w / 2) * (n / F), fh = (project.frame.h / 2) * (n / F);
+    FRAME_LIGHT.lightFrame.value.set(-(left + right) / (right - left), -(top + bottom) / (top - bottom), (2 * fw) / (right - left), (2 * fh) / (top - bottom));
+    FRAME_LIGHT.lightSize.value.set(project.frame.w, project.frame.h);
+    FRAME_LIGHT.lightOn.value = 1;
   }
 
   render(kind: PaneKind, pane: Rect, canvasH: number, opts: { showHelpers: boolean; eye: CameraPose; gizmoOn: boolean }) {
@@ -987,8 +1041,10 @@ export class World {
       this.orbitCam.aspect = pane.w / pane.h;
       this.orbitCam.updateProjectionMatrix();
       this.orbit?.update();
+      FRAME_LIGHT.lightOn.value = 0;
       r.render(this.scene, this.orbitCam);
     } else {
+      FRAME_LIGHT.lightOn.value = 1;
       r.render(this.scene, this.screenCam);
     }
   }
