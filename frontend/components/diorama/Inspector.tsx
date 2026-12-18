@@ -7,6 +7,7 @@ import { clampAdjust, EASE_MATCH, EASE_TRAVEL, FRAMES, newPage, newTurn, PAPER_S
 import { Choice, CoverFields, DataFields, SampleReader, ShapeFields, TextFields } from './MakeFields';
 import { atDistance, placePageSheet, TEAR_SPOTS, tornHole } from './place';
 import { eyeOf } from './Stage';
+import { isBars } from './bars';
 import { looksOf, selectedLayerIds, useStudio, type KeyRef } from './store';
 import { Slider, Toggle } from './cut/CutTable';
 import ColourFolder, { LookKeyPanel } from './Adjust';
@@ -602,6 +603,8 @@ function TravelPanel({ id, embedded }: { id: string; embedded?: boolean }) {
   if (!from) return embedded ? null : <ScreenPanel id={id} />;
   const dur = to.t - from.t - from.hold;
   const setTravel = (patch: Partial<Screen['travel']>, tag?: string) => st.updateScreen(id, { travel: { ...to.travel, ...patch } }, tag);
+  // This screen's genre bars can zoom out of the top genre's scene
+  const zoomsOut = st.project.layers.some((l) => l.screen === id && isBars(l));
   return (
     <Section title={embedded ? 'Getting here' : `Travel · ${from.name} → ${to.name}`}>
       <NumberField
@@ -636,13 +639,13 @@ function TravelPanel({ id, embedded }: { id: string; embedded?: boolean }) {
         <button className={s.segItem} data-on={to.travel.mode === 'page'} onClick={() => setTravel({ mode: 'page', twist: 0 })} title="The screen before curls up from its bottom right corner and turns over like a page, showing this one underneath">
           Page
         </button>
-        {(to.travel.mode === 'window' || st.project.layers.some((l) => l.screen === from.id && l.source.kind === 'windows' && !l.source.scene)) && (
+        {(to.travel.mode === 'window' || st.project.layers.some((l) => l.screen === from.id && l.source.kind === 'windows' && !l.source.scene) || zoomsOut) && (
           <button
             className={s.segItem}
             data-on={to.travel.mode === 'window'}
             // The windows page does the moving: this screen keeps the one before it's framing
             onClick={() => st.updateScreen(id, { camera: { ...from.camera }, travel: { ...to.travel, mode: 'window', twist: 0 } })}
-            title="Step through the top genre's window on the screen before until its scene fills the frame"
+            title={zoomsOut ? "Zoom out of the top genre's scene on the screen before to this screen's genre bars" : "Step through the top genre's window on the screen before until its scene fills the frame"}
           >
             Window
           </button>

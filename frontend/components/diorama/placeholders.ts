@@ -2,7 +2,8 @@
 
 import { toast } from 'sonner';
 import { newLayer, newPage, newScreen, sortScreens, type Advance, type Layer, type Project, type Screen, type TextSource } from './model';
-import { placeArchetypeLabels, placeArchetypeScene, TEXT_DEFAULT } from './place';
+import { placeArchetypeLabels, placeArchetypeScene, placeBarLabels, placeBars, TEXT_DEFAULT } from './place';
+import { isBars } from './bars';
 import { useStudio } from './store';
 
 /**
@@ -53,26 +54,8 @@ const BEATS: Beat[] = [
     marks: ['genresLine', 'genre4', 'genre5'],
     ink: 'light',
     show: 'showGenres',
-    bits: (c) => [
-      ...lines('genresLine', undefined, -250)(c),
-      // A bar per genre, filled by its share (a third of the year fills it)
-      ...[1, 2, 3, 4, 5].flatMap((n) => {
-        const y = -110 + (n - 1) * 78;
-        return [
-          text(`Genre ${n}`, `{genre${n}}`, { size: 18, align: 'left', width: 260 }, c.ink, c.at(-20, y - 22, 10 + n), ''),
-          newLayer({
-            name: `Genre ${n} bar`,
-            source: { kind: 'paper', w: 280, h: 22, color: ['#7a2e2a', '#33476b', '#5a6b3a', '#c99b3b', '#8c6d8f'][n - 1], shape: 'rect', edge: 'deckle' },
-            pivot: 'left',
-            fill: { token: `genre${n}Pct`, max: 34 },
-            shadow: 0.6,
-            screen: '',
-            ...c.at(0, y + 8, 20 + n),
-          }),
-          text(`Genre ${n} %`, `{genre${n}Pct}%`, { size: 14, font: 'mono', width: 0 }, c.ink, c.at(165, y - 22, 30 + n), ''),
-        ];
-      }),
-    ],
+    // The bars page and its type are placed by place.ts (see build)
+    bits: () => [],
   },
   { name: '12 · Darker turn', marks: ['darkerLine'], ink: 'dark', show: 'showDarker', bits: lines('darkerLine') },
   {
@@ -136,6 +119,7 @@ const BEATS: Beat[] = [
 function made(project: Project, beat: Beat) {
   if (project.screens.some((s) => s.name === beat.name)) return true;
   if (beat.name.startsWith('17') && project.layers.some((l) => l.source.kind === 'windows' && l.source.scene === 'archetype')) return true;
+  if (beat.name.startsWith('11') && project.layers.some(isBars)) return true;
   return project.layers.some((l) => l.source.kind === 'text' && beat.marks.some((m) => (l.source as TextSource).text.includes(`{${m}}`)));
 }
 
@@ -178,6 +162,7 @@ export function addPlaceholderScreens() {
     // A beat this reader doesn't get stays a blank page (with its caption), until screens can be skipped
     const own: Layer[] = beat.bits({ cam, F, ink, at }).map((l) => ({ ...l, screen: screen.id, ...(beat.show ? { when: { token: beat.show, op: '>=' as const, value: 1 } } : {}) }));
     if (beat.name.startsWith('17')) own.push(placeArchetypeScene(project, screen), ...placeArchetypeLabels(project, screen));
+    if (beat.name.startsWith('11')) own.push(placeBars(project, screen, PAPER[beat.ink]), ...placeBarLabels(project, screen, ink).map((l) => ({ ...l, when: l.when ?? { token: beat.show!, op: '>=' as const, value: 1 } })));
     // Says what it stands in for, small and faint at the top
     own.push(text('Placeholder', `placeholder · ${beat.name}${beat.show ? ` · ${beat.show} = {${beat.show}}` : ''}`, { size: 12, font: 'mono', width: 340, tracking: 80 }, ink, at(0, -project.frame.h / 2 + 40, 50), screen.id, { opacity: 0.45 }));
     layers.push(...own);

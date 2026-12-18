@@ -152,8 +152,12 @@ export type WindowsSource = {
   h: number;
   /** The page's paper, to match the blank page its screen turns to. Unset is the window kit's. */
   paper?: string;
-  /** Shows the reader's archetype scene full frame instead (archetypes.ts), revealing as its screen arrives */
-  scene?: 'archetype';
+  /**
+   * archetype: the reader's archetype scene full frame instead (archetypes.ts), revealing as its screen arrives.
+   * bars: the top genres as bars torn through the page, each showing its genre's window scene (bars.ts),
+   * zooming out of the top genre's scene when its screen's travel is a window.
+   */
+  scene?: 'archetype' | 'bars';
 };
 
 /** Only drawn while the reader's value passes, e.g. the fourth star when avgRating ≥ 3.5 */
