@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AppWindow, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Hand, Pause, Play, Plus, Redo2, RotateCcw, ScanEye, Scissors, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { AppWindow, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Hand, Lock, LockOpen, Pause, Play, Plus, Redo2, RotateCcw, ScanEye, Scissors, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { ArchetypeId } from '@/lib/wrapped/archetype';
 import { ARCHETYPES, nameOfArchetype, newArchetypeScene, sceneFor, sceneKitOf } from './archetypes';
 import { AdjustSliders, PRESETS } from './Adjust';
@@ -1086,6 +1086,9 @@ function LayerInspector({ template, layer, inside, onGone, onDuplicate, onCompar
           <button className={s.iconBtn} data-on={!!layer.flipY} aria-pressed={!!layer.flipY} onClick={() => patch({ flipY: layer.flipY ? undefined : true })} title="Flip vertically">
             <FlipVertical2 size={13} />
           </button>
+          <button className={s.iconBtn} data-on={!!layer.locked} aria-pressed={!!layer.locked} onClick={() => patch({ locked: !layer.locked })} title={layer.locked ? 'Unlock: drag it on the stage again' : 'Lock: clicks still pick it, but drags look around'}>
+            {layer.locked ? <Lock size={13} /> : <LockOpen size={13} />}
+          </button>
           <button className={s.iconBtn} onClick={() => onDuplicate(duplicateLayer(template, layer))} title="Duplicate (⌘D)">
             <Copy size={13} />
           </button>
@@ -1114,6 +1117,24 @@ function LayerInspector({ template, layer, inside, onGone, onDuplicate, onCompar
       )}
       <DialSlider label="Depth" value={depth} min={0} max={2500} step={10} title={arch ? 'How far back it stands. It keeps its look at the start; only how much it grows as the scene pushes in changes' : 'How far behind the page. It keeps its look through the window; only how much it grows as you step in changes'} onChange={setDepth} />
       <DialSlider label="Shadow" value={layer.shadow} min={0} max={1} step={0.01} onChange={(x) => patch({ shadow: x }, `wshadow-${layer.id}`)} />
+      {/* Paper, as in the studio: baked into the piece, the same at the start and the end */}
+      {src.kind !== 'paper' && (
+        <>
+          <DialSlider label="Die-cut margin" value={layer.border} min={0} max={60} step={1} reset={0} title="A paper margin cut round the piece" onChange={(x) => patch({ border: x }, `wborder-${layer.id}`)} />
+          {layer.border > 0 && <Swatches value={layer.borderColor} colors={PAPER_SWATCHES} onChange={(c) => patch({ borderColor: c }, `wbc-${layer.id}`)} />}
+        </>
+      )}
+      <DialSlider label="Soft edge" value={layer.feather ?? 0} min={0} max={60} step={1} reset={0} title="Fades it out inward from its edge, rather than a crisp cut" onChange={(x) => patch({ feather: x || undefined }, `wfeather-${layer.id}`)} />
+      <DialSlider
+        label="Thread"
+        value={layer.thread ?? 0}
+        min={0}
+        max={900}
+        step={10}
+        reset={0}
+        title="A thread it hangs from, drawn up from its top edge"
+        onChange={(x) => patch({ thread: x || undefined }, `wthread-${layer.id}`)}
+      />
       <div className={s.row}>
         <span className={s.label}>Idle</span>
         <select className={s.select} value={layer.idle.type} onChange={(e) => patch({ idle: { ...layer.idle, type: e.target.value as Idle } })}>
