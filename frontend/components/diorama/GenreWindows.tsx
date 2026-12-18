@@ -19,13 +19,13 @@ import {
   easedEnter,
   hitTest,
   kitOf,
-  matchTemplate,
   newKit,
   newTemplate,
   renderWindows,
   SLOT_NAMES,
   viewInto,
   WINDOW_SHAPES,
+  windowTemplates,
   type Placement,
   type Scene,
   type SlotView,
@@ -169,7 +169,7 @@ export default function GenreWindows() {
 
   // The top genres, as the reader's data gives them
   const genres = [1, 2, 3].map((n) => ({ genre: sample[`genre${n}`] ?? '', pct: sample[`genre${n}Pct`] ?? '' }));
-  const matched = genres.map((g) => (g.genre.trim() ? matchTemplate(kit, g.genre) : null));
+  const matched = windowTemplates(kit, genres.map((g) => g.genre));
 
   const pick = (id: string | null) => {
     setTid(id);
@@ -854,7 +854,7 @@ function GenreData({ genres, matched, kit, onEdit }: { genres: { genre: string; 
   return (
     <section className={s.section}>
       <h3 className={s.sectionTitle}>Top genres</h3>
-      <p className={s.hint}>The reader&rsquo;s top three, as the story will fill them in. Each finds the template that names it (or the one for any other genre). Leave one blank to see fewer windows.</p>
+      <p className={s.hint}>The reader&rsquo;s top three, as the story will fill them in. Each finds the template that names it, else one for a kindred genre (horror finds the thriller&rsquo;s), else the one for any other genre. At least two of the three always show a scene made for a genre: if too few find their own, the lower windows borrow one nothing else is showing. Leave one blank to see fewer windows.</p>
       {genres.map((g, i) => (
         <div key={i} className={w.genre}>
           <div className={w.genreHead}>

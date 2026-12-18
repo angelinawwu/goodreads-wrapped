@@ -5,7 +5,7 @@ import { cameraAt, cuePose, lookAt, pageSheetHidden, poseAt, samplePath, turnPos
 import { buildPiece, pieceKey, sourceSize, type Piece } from './assets';
 import { coverBook, fillOf, passes, sampleOf } from './data';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
-import { bookFor, kitOf, matchTemplate, renderWindows, type SlotView } from './windows';
+import { bookFor, kitOf, renderWindows, windowTemplates, type SlotView } from './windows';
 
 /**
  * The world, drawn with one WebGL context into one canvas that spans the
@@ -398,11 +398,9 @@ const WINDOWS_PX = 2;
 /** One window per top genre, as the reader's data gives them */
 function windowSlots(project: Project, sample: Record<string, string>): (SlotView | null)[] {
   const kit = kitOf(project);
-  return kit.slots.map((_, i) => {
-    const genre = sample[`genre${i + 1}`] ?? '';
-    if (!genre.trim()) return null;
-    return { template: matchTemplate(kit, genre), genre, book: bookFor(project, genre, sample[`genre${i + 1}Pct`] ?? '') };
-  });
+  const genres = kit.slots.map((_, i) => sample[`genre${i + 1}`] ?? '');
+  const templates = windowTemplates(kit, genres);
+  return genres.map((genre, i) => (genre.trim() ? { template: templates[i], genre, book: bookFor(project, genre, sample[`genre${i + 1}Pct`] ?? '') } : null));
 }
 
 export type PaneKind = 'screen' | 'orbit';
