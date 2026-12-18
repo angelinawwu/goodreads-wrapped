@@ -217,6 +217,9 @@ export type Layer = {
   /** Hinge angles, degrees: tiltX folds it back like a pop-up flap, tiltY turns it like a door */
   tiltX: number;
   tiltY: number;
+  /** Mirrored left to right / top to bottom, baked into its piece (a thread still hangs from the top) */
+  flipX?: true;
+  flipY?: true;
   opacity: number;
   /** How much shows, 0–1, wiped in from the hinge side (centre wipes out from the middle) */
   reveal: number;

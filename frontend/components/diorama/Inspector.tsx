@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ChevronRight, Copy, Eye, EyeOff, Lock, LockOpen, Scissors, Trash2, Crosshair, Navigation } from 'lucide-react';
+import { ChevronRight, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Lock, LockOpen, Scissors, Trash2, Crosshair, Navigation } from 'lucide-react';
 import { bezierOf, CUE, EASES, SCROLL_CUE, ease, keyAt, keyEase, keyedLook, locate, poseAt } from './anim';
 import { clampAdjust, EASE_MATCH, EASE_TRAVEL, FRAMES, newPage, newTurn, PAPER_SWATCHES, type PageCurl, SOFTNESS, tidyAdjust, uid, type Adjust, type Advance, type Easing, type Idle, type Key, type Layer, type LookKey, type Pivot, type Prop, type Screen } from './model';
 import { Choice, CoverFields, DataFields, SampleReader, ShapeFields, TextFields } from './MakeFields';
@@ -214,6 +214,28 @@ function LayerPanel({ layer }: { layer: Layer }) {
           <button className={s.iconBtn} onClick={() => stage3dFocus(layer)} title="Show it in the 3D view">
             <Crosshair size={14} />
           </button>
+          {layer.source.kind !== 'windows' && (
+            <>
+              <button
+                className={s.iconBtn}
+                data-on={!!layer.flipX}
+                aria-pressed={!!layer.flipX}
+                onClick={() => st.updateLayer(layer.id, { flipX: layer.flipX ? undefined : true })}
+                title="Flip horizontally"
+              >
+                <FlipHorizontal2 size={14} />
+              </button>
+              <button
+                className={s.iconBtn}
+                data-on={!!layer.flipY}
+                aria-pressed={!!layer.flipY}
+                onClick={() => st.updateLayer(layer.id, { flipY: layer.flipY ? undefined : true })}
+                title="Flip vertically"
+              >
+                <FlipVertical2 size={14} />
+              </button>
+            </>
+          )}
           <div className={s.spacer} />
           <button className={s.iconBtn} onClick={() => st.removeLayers([layer.id])} title="Delete (⌫)">
             <Trash2 size={14} />

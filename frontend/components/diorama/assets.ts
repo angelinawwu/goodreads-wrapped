@@ -241,6 +241,13 @@ function finish(canvas: HTMLCanvasElement, key: string, size: { w: number; h: nu
 const MAX_EDGE = 2048;
 
 export function pieceKey(layer: Layer, project: Pick<Project, 'cutouts' | 'sample'>) {
+  const key = unflippedKey(layer, project);
+  // The windows are drawn live, unmirrored
+  if (layer.source.kind === 'windows' || (!layer.flipX && !layer.flipY)) return key;
+  return `${key}|m${layer.flipX ? 'x' : ''}${layer.flipY ? 'y' : ''}`;
+}
+
+function unflippedKey(layer: Layer, project: Pick<Project, 'cutouts' | 'sample'>) {
   const src = layer.source;
   const f = Math.round(Math.max(0, layer.feather ?? 0));
   const t = Math.round(Math.max(0, layer.thread ?? 0));
@@ -292,6 +299,11 @@ export function buildPiece(layer: Layer, project: Book): Promise<Piece> {
   if (p) return p;
   p = (async () => {
     const base = await buildBase(layer, project, key);
+    // Mirrored before the thread goes on, so it still hangs from the top
+    if (layer.source.kind !== 'windows' && (layer.flipX || layer.flipY)) {
+      base.canvas = mirror(base.canvas, !!layer.flipX, !!layer.flipY);
+      if (base.back) base.back = mirror(base.back, !!layer.flipX, !!layer.flipY);
+    }
     const len = Math.max(0, layer.thread ?? 0);
     if (len < 1) return finish(base.canvas, key, base.size, base.back);
     const R = base.canvas.width / base.size.w;
@@ -300,6 +312,16 @@ export function buildPiece(layer: Layer, project: Book): Promise<Piece> {
   pieces.set(key, p);
   p.catch(() => pieces.delete(key));
   return p;
+}
+
+/** A mirrored copy of a canvas */
+function mirror(src: HTMLCanvasElement, x: boolean, y: boolean): HTMLCanvasElement {
+  const c = makeCanvas(src.width, src.height);
+  const ctx = c.getContext('2d')!;
+  ctx.translate(x ? c.width : 0, y ? c.height : 0);
+  ctx.scale(x ? -1 : 1, y ? -1 : 1);
+  ctx.drawImage(src, 0, 0);
+  return c;
 }
 
 /** The piece without its thread: its canvas and its size in world units. */
