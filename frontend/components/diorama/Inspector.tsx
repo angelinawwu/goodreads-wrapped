@@ -657,7 +657,10 @@ function TravelPanel({ id, embedded }: { id: string; embedded?: boolean }) {
       ) : to.travel.mode === 'page' ? (
         <PageFields to={to} />
       ) : to.travel.mode === 'window' ? null : (
-        <NumberField label="Twist" value={to.travel.twist} suffix="°" onChange={(v, tag) => setTravel({ twist: v }, tag ?? `twist-${id}`)} title="Rolls the camera on the way and back out, like turning a page" />
+        <>
+          <Toggle label="Straight path" value={!!to.travel.straight} onChange={(v) => setTravel({ straight: v || undefined })} />
+          <NumberField label="Twist" value={to.travel.twist} suffix="°" onChange={(v, tag) => setTravel({ twist: v }, tag ?? `twist-${id}`)} title="Rolls the camera on the way and back out, like turning a page" />
+        </>
       )}
     </Section>
   );

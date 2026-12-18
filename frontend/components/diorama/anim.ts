@@ -78,6 +78,7 @@ export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.ma
 /* ----------------------------------------------------------------- camera -- */
 
 type P3 = { x: number; y: number; z: number };
+const lerp3 = (a: P3, b: P3, s: number): P3 => ({ x: lerp(a.x, b.x, s), y: lerp(a.y, b.y, s), z: lerp(a.z, b.z, s) });
 
 /** Centripetal Catmull-Rom between p1 and p2, so tight corners don't overshoot or loop. */
 function catmull(p0: P3, p1: P3, p2: P3, p3: P3, s: number): P3 {
@@ -135,10 +136,10 @@ function segmentPose(screens: Screen[], seg: Segment, u: number, focal: number):
   } else if (travel.mode === 'zoom' && d0 > 1 && Math.abs(d0 - d1) > 1) {
     const dist = Math.pow(d0, 1 - e) * Math.pow(d1, e);
     const p = (d0 - dist) / (d0 - d1);
-    const c = catmull(p0, p1, p2, p3, p);
+    const c = travel.straight ? lerp3(a, b, p) : catmull(p0, p1, p2, p3, p);
     pos = { x: c.x, y: c.y, z: target + dist };
   } else {
-    pos = catmull(p0, p1, p2, p3, e);
+    pos = travel.straight ? lerp3(a, b, e) : catmull(p0, p1, p2, p3, e);
   }
   const twist = travel.twist * Math.sin(Math.PI * e);
   return { ...pos, roll: lerp(a.roll, b.roll, e) + twist };

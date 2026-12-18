@@ -282,6 +282,12 @@ export type Travel = {
   mode: 'zoom' | 'glide' | 'turn' | 'page' | 'window';
   /** Extra roll added along the way, degrees */
   twist: number;
+  /**
+   * Dive and glide: a straight line between the two framings instead of the
+   * spline through the screens around them, which bends the path toward
+   * their framings. Unset is the spline.
+   */
+  straight?: boolean;
   /** What swings, when mode is turn */
   turn?: Turn;
   /** How the page turns, when mode is page. Unset means newPage(). */
