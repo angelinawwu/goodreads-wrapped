@@ -24,7 +24,33 @@ export const SAMPLE_READERS: { id: string; label: string; values: Record<string,
   { id: 'zero', label: samples.zero.label, values: samples.zero.values },
 ];
 
-export const sampleOf = (p: Pick<Project, 'sample'>): Record<string, string> => ({ ...TYPICAL, ...p.sample });
+/**
+ * Your own reader, made from your Goodreads export (mine.ts): kept in this
+ * browser only and laid over the book's sample, never saved into the book,
+ * so your reading never ends up in designs/diorama or a commit.
+ */
+const MINE = 'diorama-my-reader';
+let mine: { values: Record<string, string>; label: string } | null | undefined;
+
+export function myReader() {
+  if (mine === undefined) {
+    mine = null;
+    try {
+      if (typeof window !== 'undefined') mine = JSON.parse(window.localStorage.getItem(MINE) ?? 'null');
+    } catch {}
+  }
+  return mine;
+}
+
+export function setMyReader(next: { values: Record<string, string>; label: string } | null) {
+  mine = next;
+  try {
+    if (next) window.localStorage.setItem(MINE, JSON.stringify(next));
+    else window.localStorage.removeItem(MINE);
+  } catch {}
+}
+
+export const sampleOf = (p: Pick<Project, 'sample'>): Record<string, string> => ({ ...TYPICAL, ...p.sample, ...myReader()?.values });
 
 /** {tokens} filled from the sample. Unknown tokens stay as typed, so a typo shows. */
 export function fillText(text: string, sample: Record<string, string>) {

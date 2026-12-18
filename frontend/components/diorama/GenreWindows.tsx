@@ -12,6 +12,7 @@ import { DialSlider, Folder } from './controls';
 import { sampleOf } from './data';
 import { INK_SWATCHES, newLayer, PAPER_SWATCHES, tidyAdjust, uid, type Adjust, type AdjustId, type Asset, type Idle, type InsideProp, type Layer, type Project, type ShapeId, type WindowKit, type WindowLayer, type WindowShape, type WindowTemplate } from './model';
 import { useLook } from './look';
+import { writeSample } from './mine';
 import { SHAPES, TEXT_DEFAULT } from './place';
 import { pastedImages, uploadAsset } from './Stage';
 import { useStudio } from './store';
@@ -947,7 +948,7 @@ function PieceThumb({ layer, project }: { layer: Layer; project: Project }) {
 /* ======================================================= left: top genres */
 
 function GenreData({ genres, matched, kit, onEdit }: { genres: { genre: string; pct: string }[]; matched: (WindowTemplate | null)[]; kit: WindowKit; onEdit: (id: string) => void }) {
-  const setSample = (key: string, v: string) => st().edit((p) => ({ ...p, sample: { ...p.sample, [key]: v } }), `wsample-${key}`);
+  const setSample = (key: string, v: string) => writeSample({ [key]: v }, `wsample-${key}`);
   return (
     <section className={s.section}>
       <h3 className={s.sectionTitle}>Top genres</h3>
@@ -982,7 +983,7 @@ function ArchetypeData({ kit, sample, onEdit, onPick }: { kit: WindowKit; sample
   const current = sample.archetypeId ?? '';
   // The reader becomes this archetype: its id picks the scene, its name fills {archetype}
   const choose = (id: ArchetypeId) => {
-    st().edit((p) => ({ ...p, sample: { ...p.sample, archetypeId: id, archetype: nameOfArchetype(id) } }), 'wsample-archetype');
+    writeSample({ archetypeId: id, archetype: nameOfArchetype(id) }, 'wsample-archetype');
     onPick();
   };
   return (
