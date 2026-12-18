@@ -778,7 +778,7 @@ function ShapeGlyph({ shape, color }: { shape: WindowShape; color: string }) {
 }
 
 function LayerList({ template, current, onPick, project, slot, arch }: { template: WindowTemplate; current: string | null; onPick: (id: string) => void; project: Project; slot: number; arch: boolean }) {
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<MenuPlace | null>(null);
   // Front to back, as they stack
   const layers = [...template.layers].sort((a, b) => b.z - a.z);
   return (
@@ -791,7 +791,7 @@ function LayerList({ template, current, onPick, project, slot, arch }: { templat
             onClick={(e) => {
               // Fixed to the button, so the panel's scrolling doesn't clip it
               const r = e.currentTarget.getBoundingClientRect();
-              setMenu((m) => (m ? null : { x: r.left, y: r.bottom + 6 }));
+              setMenu((m) => (m ? null : placeMenu(r)));
             }}
             aria-expanded={!!menu}
           >
@@ -821,7 +821,27 @@ function LayerList({ template, current, onPick, project, slot, arch }: { templat
 
 /* --------------------------------------------------------------- add menu */
 
-function AddMenu({ at, template, project, slot, onClose, onAdded, arch }: { at: { x: number; y: number }; template: WindowTemplate; project: Project; slot: number; onClose: () => void; onAdded: (id: string) => void; arch: boolean }) {
+type MenuPlace = { x: number; top?: number; bottom?: number; maxHeight: number; up: boolean };
+const MENU_W = 320;
+const MENU_H = 520;
+const GAP = 6;
+const EDGE = 8;
+
+/** Opens below the button, or above it when the panel sits too low to fit. */
+function placeMenu(r: DOMRect): MenuPlace {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const want = Math.min(MENU_H, vh * 0.7);
+  const below = vh - r.bottom - GAP - EDGE;
+  const above = r.top - GAP - EDGE;
+  const up = below < want && above > below;
+  const x = Math.max(EDGE, Math.min(r.left, vw - MENU_W - EDGE));
+  return up
+    ? { x, bottom: vh - r.top + GAP, maxHeight: Math.min(want, above), up }
+    : { x, top: r.bottom + GAP, maxHeight: Math.min(want, below), up };
+}
+
+function AddMenu({ at, template, project, slot, onClose, onAdded, arch }: { at: MenuPlace; template: WindowTemplate; project: Project; slot: number; onClose: () => void; onAdded: (id: string) => void; arch: boolean }) {
   const plates = usePlates();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -848,7 +868,7 @@ function AddMenu({ at, template, project, slot, onClose, onAdded, arch }: { at: 
   const scenery: ShapeId[] = ['hill', 'wave', 'cloud', 'star', 'arch', 'circle', 'rounded', 'rect'];
   const own = project.assets;
   return (
-    <div className={w.menu} ref={ref} role="menu" style={{ top: at.y, left: at.x }}>
+    <div className={w.menu} ref={ref} role="menu" data-up={at.up} style={{ top: at.top, bottom: at.bottom, left: at.x, maxHeight: at.maxHeight }}>
       <div className={w.menuGroup}>Scenery</div>
       <div className={w.chips}>
         {scenery.map((id) => {
