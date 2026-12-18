@@ -8,8 +8,7 @@
  */
 export type Token = { id: string; label: string; group: string; numeric?: boolean };
 
-const BEATS = ['Intro', 'Books', 'Favourites', 'Height', 'Month', 'Rating', 'Authors', 'TopAuthor', 'Guess', 'Genre', 'Genres', 'Darker', 'Pile', 'Dnf', 'HotTake', 'Role', 'Drumroll', 'Archetype', 'Summary'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const BEATS = ['Intro', 'Books', 'Favourites', 'Height', 'Rating', 'Authors', 'TopAuthor', 'Guess', 'Genre', 'Genres', 'Darker', 'Pile', 'Dnf', 'HotTake', 'Role', 'Drumroll', 'Archetype', 'Summary'];
 
 export const TOKENS: Token[] = [
   { id: 'year', label: 'Year', group: 'Reading', numeric: true },
@@ -20,9 +19,6 @@ export const TOKENS: Token[] = [
   { id: 'heightCm', label: 'Stack height, cm', group: 'Reading', numeric: true },
   { id: 'height', label: 'Stack height (number)', group: 'Reading' },
   { id: 'heightUnit', label: 'Stack height unit', group: 'Reading' },
-  { id: 'busiestMonth', label: 'Busiest month', group: 'Reading' },
-  { id: 'busiestMonthBooks', label: 'Books that month', group: 'Reading', numeric: true },
-  ...MONTHS.map((m, i) => ({ id: `month${i + 1}`, label: `Books in ${m}`, group: 'Months', numeric: true })),
   { id: 'avgRating', label: 'Average rating', group: 'Reading', numeric: true },
   { id: 'stars', label: 'Stars (average, rounded)', group: 'Reading', numeric: true },
   { id: 'authors', label: 'Authors', group: 'Authors', numeric: true },
@@ -65,8 +61,6 @@ export const TOKENS: Token[] = [
     ['favouritesLine', '3 Favourites'],
     ['heightLine', '4 Height'],
     ['heightAside', '4 Height, aside'],
-    ['monthLine', '5 Top month'],
-    ['monthAside', '5 Top month, aside'],
     ['ratingLine', '6 Rating'],
     ['ratingAside', '6 Rating, aside'],
     ['authorsLine', '7 Authors'],

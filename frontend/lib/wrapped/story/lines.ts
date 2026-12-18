@@ -1,4 +1,4 @@
-import { LEGENDARY_GAP, MONTHS, type Reader } from './reader';
+import { LEGENDARY_GAP, type Reader } from './reader';
 
 /**
  * The story's copy, as branch tables: each line is a list of rules, and the first rule
@@ -24,7 +24,6 @@ export const pl = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n =
 /** "a", "a and b", "a, b and c" */
 export const list = (items: string[]) => (items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 const stars = (n: number) => (Number.isInteger(n) ? pl(n, 'star') : `${n.toFixed(1)} stars`);
-const month = (i: number | null) => (i === null ? '' : MONTHS[i]);
 const avg = (r: Reader) => r.avg.toFixed(1);
 const lower = (s: string) => s.toLowerCase();
 
@@ -95,29 +94,6 @@ export const LINES = {
     { id: 'giraffe', when: (r) => r.heightCm < 600, say: 'taller than a giraffe. rapunzel could actually use this.' },
     { id: 'building', when: (r) => r.heightCm < 9300, say: "that's a building. you read a building." },
     { id: 'liberty', when: always, say: 'taller than the statue of liberty. please put some books down.' },
-  ],
-
-  /* 5 · Top month */
-  monthLine: [
-    { id: 'none', when: (r) => r.n === 0, say: '' },
-    { id: 'robot', when: (r) => r.everyMonthSame, say: (r) => `exactly ${pl(r.busiestCount, 'book')} a month, every single month.` },
-    { id: 'slow', when: (r) => r.busiestCount === 1, say: 'no month ever got more than one book out of you.' },
-    { id: 'many-way-tie', when: (r) => r.busiestTies.length >= 4, say: (r) => `${[8, 11].includes(r.busiestTies.length) ? 'an' : 'a'} ${r.busiestTies.length}-way tie for your busiest month, at ${pl(r.busiestCount, 'book')} each.` },
-    { id: 'tie', when: (r) => r.busiestTies.length > 1, say: (r) => `${list(r.busiestTies.map((i) => MONTHS[i]))} tied for your busiest month.` },
-    { id: 'default', when: always, say: (r) => `your busiest month was ${month(r.busiest)}.` },
-  ],
-  monthAside: [
-    { id: 'none', when: (r) => r.n === 0, say: '' },
-    { id: 'backfill', when: (r) => !!r.backfill, say: (r) => `${fmt(r.backfill!.count)} of those on one day, which is either an import or a miracle.` },
-    { id: 'robot', when: (r) => r.everyMonthSame, say: 'are you a robot? blink twice.' },
-    { id: 'slow', when: (r) => r.busiestCount === 1, say: 'slow and steady. very tortoise.' },
-    { id: 'one-month', when: (r) => r.activeMonths === 1, say: (r) => `every book this year was a ${month(r.busiest)} book. a seasonal reader.` },
-    { id: 'december', when: (r) => r.busiest === 11 && r.busiestTies.length === 0, say: 'cramming for the reading challenge like it’s finals week.' },
-    { id: 'resolution', when: (r) => r.busiest === 0 && !!r.quiet, say: (r) => `new year, new you. by ${month(r.quiet![0])}, old you was back.` },
-    { id: 'binge', when: (r) => r.n >= 5 && r.busiestCount >= r.n * 0.4, say: (r) => `${pl(r.busiestCount, 'book')}. what happened? (we don't need to know.)` },
-    { id: 'drought', when: (r) => !!r.quiet, say: (r) => `then ${month(r.quiet![0])} to ${month(r.quiet![1])}: nothing. we've all been there.` },
-    { id: 'steady', when: (r) => r.activeMonths === 12, say: 'and not a single empty month. freakishly consistent.' },
-    { id: 'default', when: always, say: (r) => `${pl(r.busiestCount, 'book')}. something happened, and we respect it.` },
   ],
 
   /* 6 · Average rating */

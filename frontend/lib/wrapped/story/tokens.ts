@@ -9,7 +9,6 @@ import type { Story } from './storyboard';
  * nothing shows as "{token}", "undefined" or "NaN".
  */
 
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const num = (n: number | null | undefined, digits = 0) => (n === null || n === undefined || !Number.isFinite(n) ? '0' : digits ? n.toFixed(digits) : fmt(n));
 /** A book's cover: Open Library's, else Goodreads' */
@@ -28,10 +27,6 @@ export function tokensFor(story: Story): Record<string, string> {
   const h = heightOf(r.heightCm);
   t.height = h.value;
   t.heightUnit = h.unit;
-
-  t.busiestMonth = r.busiest === null ? '' : MONTH_NAMES[r.busiest];
-  t.busiestMonthBooks = num(r.busiestCount);
-  r.months.forEach((c, i) => (t[`month${i + 1}`] = num(c)));
 
   t.avgRating = num(r.avg, 1);
   t.stars = num(r.stars);
