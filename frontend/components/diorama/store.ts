@@ -3,19 +3,15 @@
 import { create } from 'zustand';
 import { cameraAt, keyAt, keyedLook, locate, poseAt } from './anim';
 import { sourceSize } from './assets';
-import { linkReaderData } from './link';
+import { upgradeBook } from './link';
 import {
   ANIMATABLE,
   duration,
   EASE_MATCH,
-  matchTravelEases,
-  explicitTextCues,
-  fullShadows,
   newLayer,
   newProject,
   newScreen,
   sortScreens,
-  upgradeLayers,
   tidyAdjust,
   uid,
   type Adjust,
@@ -199,7 +195,7 @@ export const useStudio = create<State & Actions>((set, get) => ({
   hydrated: false,
 
   load(project) {
-    project = linkReaderData(upgradeLayers(explicitTextCues(fullShadows(matchTravelEases(project)))));
+    project = upgradeBook(project);
     set({ project, past: [], future: [], selection: { kind: 'none' }, time: 0, fly: null, reframe: null, hydrated: true });
   },
 

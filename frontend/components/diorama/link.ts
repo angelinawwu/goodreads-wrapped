@@ -1,4 +1,4 @@
-import type { Layer, Project, ShowWhen } from './model';
+import { explicitTextCues, fullShadows, matchTravelEases, upgradeLayers, type Layer, type Project, type ShowWhen } from './model';
 
 /**
  * Ties the 2026 book to the reader's data, once, where it was drawn with
@@ -147,3 +147,6 @@ export function linkReaderData(p: Project): Project {
 
   return { ...p, screens, layers, readerLinked: true };
 }
+
+/** Brings a book saved by any older Studio up to date, as the Studio and the player both load it */
+export const upgradeBook = (p: Project) => linkReaderData(upgradeLayers(explicitTextCues(fullShadows(matchTravelEases(p)))));

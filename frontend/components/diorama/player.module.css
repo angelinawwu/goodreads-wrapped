@@ -1,0 +1,157 @@
+/* A Diorama book played for one reader: the frame, as big as the screen lets it be */
+
+.root {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.frame {
+  position: relative;
+  height: min(100dvh, calc(100vw / var(--frame-ratio)));
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font: italic 400 15px var(--font-serif), Georgia, serif;
+  color: rgba(244, 236, 220, 0.6);
+  animation: fadeIn 0.3s ease 0.4s both;
+}
+
+/* Story-style: one bar per screen this reader sees */
+.progress {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: 10px;
+  right: 10px;
+  display: flex;
+  gap: 3px;
+  pointer-events: none;
+  animation: fadeIn 0.3s ease both;
+}
+.progress span {
+  flex: 1;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.22);
+  transition: background-color 0.2s ease;
+}
+.progress span[data-on='true'] {
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.hold {
+  position: absolute;
+  translate: -50% -50%;
+  rotate: -90deg;
+  pointer-events: none;
+  animation: ringIn 0.2s cubic-bezier(0.215, 0.61, 0.355, 1) both;
+}
+.holdTrack,
+.holdFill {
+  fill: none;
+  stroke-width: 2;
+}
+.holdTrack {
+  stroke: rgba(255, 255, 255, 0.22);
+}
+.holdFill {
+  stroke: #fff;
+  stroke-linecap: round;
+}
+
+.end {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  animation: rise 0.3s cubic-bezier(0.215, 0.61, 0.355, 1) 0.6s both;
+}
+.end button {
+  appearance: none;
+  border: 1px solid rgba(244, 236, 220, 0.35);
+  border-radius: 999px;
+  padding: 9px 16px;
+  background: rgba(27, 25, 21, 0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #f4ecdc;
+  font: 500 13px var(--font-sans), system-ui, sans-serif;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+.end button:active {
+  scale: 0.97;
+}
+.end button:focus-visible {
+  outline: 2px solid #f4ecdc;
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .end button:hover {
+    background: rgba(27, 25, 21, 0.8);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ringIn {
+  from {
+    opacity: 0;
+    scale: 0.8;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .end {
+    animation-name: fadeIn;
+  }
+  .end button:active {
+    scale: none;
+  }
+  .hold {
+    animation-name: fadeIn;
+  }
+}

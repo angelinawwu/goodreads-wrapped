@@ -1,9 +1,14 @@
 'use client';
 
 import { useEffect, useSyncExternalStore } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import Story26 from '@/components/wrapped26/Story26';
 import { loadStats } from '@/lib/wrapped/store';
+
+const blank = <div className="min-h-dvh bg-[#141210]" />;
+
+// The book draws with WebGL and the browser's fonts: nothing to render on the server
+const BookStory = dynamic(() => import('@/components/diorama/BookStory'), { ssr: false, loading: () => blank });
 
 const subscribe = () => () => {};
 
@@ -17,5 +22,5 @@ export default function WrappedPage() {
     if (!loadStats()) router.replace('/make');
   }, [router]);
 
-  return stats ? <Story26 stats={stats} /> : <div className="min-h-dvh bg-[#141210]" />;
+  return stats ? <BookStory stats={stats} /> : blank;
 }
