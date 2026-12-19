@@ -51,7 +51,7 @@ a real reader's story, hand those same functions `tokens` instead of
 | A number in big type | `{books}`, `{height}` + `{heightUnit}`, `{avgRating}`, `{wantToRead}`, … |
 | A layer only for readers who get the beat | Show when `showTopAuthor ≥ 1` (group **Show beat**) |
 | A screen to skip for some readers | Skip the screen when its `show<Beat>` is `0`. A skipped beat's lines may be `''`. |
-| "That many stars dangle" (beat 6) | Star *k* shows when `stars ≥ k` |
+| "That many stars dangle" (beat 6) | Star *k* shows when `halfStars ≥ 2k`; a half star in its place when `halfStars ≥ 2k − 1` |
 | Genre bar graph (beat 11) | Fill from `genre1Pct`…`genre5Pct`, max 100; names in `{genre1}`… |
 | Wall of doors (beat 9) | Labels `{guess1}`…`{guess4}`; the right door is `guessAnswer` (1–4). After the pick, show `{guessRight}`, `{guessClose}`, `{guessWrong}` or `{guessSkip}`. The beat's `interaction` is `'choose'`. |
 | Double doors (beat 16) | `interaction: 'hold'` |

@@ -1,5 +1,5 @@
 import type { WrappedBook } from '../types';
-import { fmt, heightOf, LINES, type LineId } from './lines';
+import { fmt, heightOf, LINES, pl, type LineId } from './lines';
 import type { Story } from './storyboard';
 
 /**
@@ -30,6 +30,8 @@ export function tokensFor(story: Story): Record<string, string> {
 
   t.avgRating = num(r.avg, 1);
   t.stars = num(r.stars);
+  // The average to the nearest half star, counted in halves: 4.3 → 9 (four and a half stars)
+  t.halfStars = num(r.rated ? Math.round(r.avg * 2) : 0);
 
   t.authors = num(r.authors);
   t.topAuthor = r.topAuthor?.name ?? '';
@@ -56,6 +58,7 @@ export function tokensFor(story: Story): Record<string, string> {
   t.hotTake = take?.book.shortTitle ?? '';
   t.hotTakeAuthor = take?.book.author ?? '';
   t.hotTakeRating = num(take?.book.rating ?? 0);
+  t.hotTakeStars = take?.book.rating ? pl(take.book.rating, 'star') : '';
   t.hotTakeAvg = num(take?.community ?? 0, 1);
   t.isVillain = r.take.kind === 'villain' ? '1' : '0';
   t.hotTakeCover = coverOf(take?.book);
