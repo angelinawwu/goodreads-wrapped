@@ -403,6 +403,11 @@ export type Scene = {
    * context, so the world knows where the page is.
    */
   pageTo?: CanvasRenderingContext2D;
+  /**
+   * Drawn over what the canvas already holds: no clearing, no paper and no
+   * backdrop, only the layers (an end card's layout over its scene)
+   */
+  over?: boolean;
   /** Told the camera the page was drawn from, so the world's paper moves with it */
   onView?: (view: View) => void;
   onReady: () => void;
@@ -520,9 +525,11 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
   }
 
   ctx.setTransform(px, 0, 0, px, 0, 0);
-  ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = kit.paper;
-  ctx.fillRect(0, 0, W, H);
+  if (!scene.over) {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = kit.paper;
+    ctx.fillRect(0, 0, W, H);
+  }
 
   const holes: Hole[] = [];
   scene.slots.forEach((sv, i) => {
@@ -576,7 +583,7 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
     // Colour is the same in the window and inside: only the camera and the layers' own moves change
     const grade = t && !scene.plain ? t.grade : undefined;
     ctx.fillStyle = adjustColor(t?.backdrop ?? '#2b2620', grade);
-    ctx.fill();
+    if (!scene.over) ctx.fill();
     if (!t) {
       // No template stands for this genre yet
       const [fx, fy] = toFrame(hx, hy, view.kp);
