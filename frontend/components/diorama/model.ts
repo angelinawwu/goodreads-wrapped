@@ -412,6 +412,8 @@ export type Project = {
   fullShadow?: true;
   /** Set once text says which screens it shows on, instead of its keys deciding (see explicitTextCues) */
   textCues?: true;
+  /** Set once the 2026 book's stand-ins were tied to the reader's data (link.ts) */
+  readerLinked?: true;
   /** The sample reader's values, over the defaults in data.ts */
   sample?: Record<string, string>;
   /** The Top genres windows: one scene per kind of genre, see windows.ts */

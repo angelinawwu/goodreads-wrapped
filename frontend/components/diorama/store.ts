@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import { cameraAt, keyAt, keyedLook, locate, poseAt } from './anim';
 import { sourceSize } from './assets';
+import { linkReaderData } from './link';
 import {
   ANIMATABLE,
   duration,
@@ -198,7 +199,7 @@ export const useStudio = create<State & Actions>((set, get) => ({
   hydrated: false,
 
   load(project) {
-    project = upgradeLayers(explicitTextCues(fullShadows(matchTravelEases(project))));
+    project = linkReaderData(upgradeLayers(explicitTextCues(fullShadows(matchTravelEases(project)))));
     set({ project, past: [], future: [], selection: { kind: 'none' }, time: 0, fly: null, reframe: null, hydrated: true });
   },
 
