@@ -23,8 +23,9 @@ const under = (token: string, value: number): ShowWhen => ({ token, op: '<', val
 const PLAYS_WHEN: Record<string, ShowWhen> = {
   s_umo0yg821z: at('showFavourites', 1), // top 5 books
   s_diuvu3vqiu: at('showHeight', 1), // how tall
-  s_u3mmgzq1o6: at('showRating', 1), // night, turning to the stars
-  s_wrlojwx7wl: at('showRating', 1), // stars
+  // The stars need an average to hang: two ratings or more (the rating beat also talks to readers who never rate)
+  s_u3mmgzq1o6: at('halfStars', 1), // night, turning to the stars
+  s_wrlojwx7wl: at('halfStars', 1), // stars
   s_8nnf21mta6: at('showTopAuthor', 1), // "…you've got one to thank"
   s_snxqr7x4nd: at('showTopAuthor', 1), // their name
   s_rhnhh4jfta: at('showGenre', 1), // genre doorways

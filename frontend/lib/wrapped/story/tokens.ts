@@ -30,8 +30,9 @@ export function tokensFor(story: Story): Record<string, string> {
 
   t.avgRating = num(r.avg, 1);
   t.stars = num(r.stars);
-  // The average to the nearest half star, counted in halves: 4.3 → 9 (four and a half stars)
-  t.halfStars = num(r.rated ? Math.round(r.avg * 2) : 0);
+  // The average to the nearest half star, counted in halves: 4.3 → 9 (four and a half stars).
+  // 0 without an average to show: one rating is a sample, not an average
+  t.halfStars = num(r.rated >= 2 ? Math.round(r.avg * 2) : 0);
 
   t.authors = num(r.authors);
   t.topAuthor = r.topAuthor?.name ?? '';

@@ -21,7 +21,7 @@ export const TOKENS: Token[] = [
   { id: 'heightUnit', label: 'Stack height unit', group: 'Reading' },
   { id: 'avgRating', label: 'Average rating', group: 'Reading', numeric: true },
   { id: 'stars', label: 'Stars (average, rounded)', group: 'Reading', numeric: true },
-  { id: 'halfStars', label: 'Half stars (average to the nearest half, ×2)', group: 'Reading', numeric: true },
+  { id: 'halfStars', label: 'Half stars (average to the nearest half, ×2; 0 under two ratings)', group: 'Reading', numeric: true },
   { id: 'authors', label: 'Authors', group: 'Authors', numeric: true },
   { id: 'topAuthor', label: 'Top author', group: 'Authors' },
   { id: 'topAuthorBooks', label: 'Books by them', group: 'Authors', numeric: true },
