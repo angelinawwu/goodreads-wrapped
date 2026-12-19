@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
-import { AppWindow, BookOpen, ChevronDown, Copy, FilePlus2, LayoutList, Pencil, Play, Redo2, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { AppWindow, BookOpen, ChevronDown, Copy, FilePlus2, LayoutList, PanelsTopLeft, Pencil, Play, Redo2, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import { addPlaceholderScreens, missingBeats } from './placeholders';
 import { atRest, locate, poseAt, reopened, SCROLL_CUE } from './anim';
 import { InsertBar, insertCover, insertShape, insertText, ShortcutsButton } from './Insert';
@@ -20,6 +20,7 @@ import LayersPanel from './LayersPanel';
 import Library from './Library';
 import CutTable from './cut/CutTable';
 import GenreWindows from './GenreWindows';
+import EndCards from './EndCards';
 import { fontVariables } from '../cutout/fonts';
 import s from './diorama.module.css';
 
@@ -116,7 +117,7 @@ export default function Studio() {
         {!present && <Inspector />}
       </div>
       {!present && <Timeline />}
-      {windows && <GenreWindows />}
+      {windows === 'ends' ? <EndCards /> : windows && <GenreWindows />}
       {/* After the windows tool, so the cutting table opens over it */}
       {cut && <CutTable />}
       <Toaster theme="dark" position="bottom-center" toastOptions={{ className: s.toast }} />
@@ -229,6 +230,9 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
       </button>
       <button className={s.btn} onClick={() => st.set('windows', 'archetypes')} title="Archetype scenes: a full-screen diorama for each archetype, for the “you are the ___” screen">
         <Sparkles size={13} /> Archetypes
+      </button>
+      <button className={s.btn} onClick={() => st.set('windows', 'ends')} title="End cards: the summaries a reader picks from and saves at the end">
+        <PanelsTopLeft size={13} /> End cards
       </button>
       <div className={s.iconRow}>
         <button className={s.iconBtn} disabled={!canUndo} onClick={() => st.undo()} title="Undo (⌘Z)">

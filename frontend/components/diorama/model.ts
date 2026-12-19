@@ -420,6 +420,8 @@ export type Project = {
   windows?: WindowKit;
   /** The archetype scenes: one per archetype, each a full-frame window template, see archetypes.ts */
   archetypes?: WindowKit;
+  /** The end cards: the summaries a reader picks from and saves at the end, see ends.ts */
+  ends?: EndKit;
   createdAt: number;
   updatedAt: number;
 };
@@ -480,6 +482,45 @@ export type WindowKit = {
   fallback?: string;
   /** Layers were brought up to a full shadow, the default since windows were lit as a diorama */
   fullShadow?: boolean;
+};
+
+/* -------------------------------------------------------------- end cards -- */
+
+/** Which reader a card is for: everyone, an archetype, or a top genre */
+export type EndKind = 'classic' | 'archetype' | 'genre';
+
+/**
+ * Where the words and books always go on an end card, whatever is behind
+ * them: text, covers and paper bands, in frame px from the frame's centre
+ * (y up), drawn over the card's scene, in order (the last on top).
+ */
+export type EndLayout = {
+  id: string;
+  name: string;
+  layers: WindowLayer[];
+};
+
+/**
+ * One end card: a full-frame scene (a window template, seen whole, at rest)
+ * with a layout over it. `genres` holds the archetype ids or genres it stands
+ * for, matched as the archetype scenes and genre windows are; a classic card
+ * stands for everyone.
+ */
+export type EndCard = WindowTemplate & {
+  kind: EndKind;
+  /** The layout over it; unset has none */
+  layout?: string;
+  /** Every type in its layout printed in this colour instead, for a dark scene */
+  ink?: string;
+  /** Layout layers this card leaves out */
+  hide?: string[];
+};
+
+export type EndKit = {
+  layouts: EndLayout[];
+  cards: EndCard[];
+  /** The card for an archetype or a genre no card stands for */
+  fallback?: Partial<Record<EndKind, string>>;
 };
 
 /** Colour adjustments. Values are slider units: −100…100, hue in degrees, fade 0…100. 0 is untouched. */
