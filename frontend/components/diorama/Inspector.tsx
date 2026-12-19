@@ -366,7 +366,8 @@ function TextCueFields({ layer }: { layer: Layer }) {
   const last = screens[first + span - 1];
   const cue = layer.cue ?? {};
   // A scroll takes longer to unfurl than type takes to rise
-  const enterDefault = layer.source.kind === 'text' && layer.source.style === 'scroll' ? SCROLL_CUE.enter : CUE.rise;
+  const isScrollText = layer.source.kind === 'text' && layer.source.style === 'scroll';
+  const enterDefault = isScrollText ? SCROLL_CUE.enter : CUE.rise;
   const setCue = (patch: Partial<NonNullable<Layer['cue']>>, tag?: string) => {
     const next = { ...cue, ...patch };
     for (const k of Object.keys(next) as (keyof typeof next)[]) if (next[k] === undefined) delete next[k];
@@ -396,6 +397,23 @@ function TextCueFields({ layer }: { layer: Layer }) {
               <Choice label="Comes in" value={cue.enter ?? 'rise'} options={[['rise', 'Rise'], ['fade', 'Fade'], ['cut', 'Cut']]} onChange={(v) => setCue({ enter: v === 'rise' ? undefined : v })} />
               {cue.enter !== 'cut' && (
                 <Slider label="Over" value={cue.enterDur ?? enterDefault} min={0.1} max={3} step={0.05} unit="s" onChange={(v) => setCue({ enterDur: Math.abs(v - enterDefault) < 1e-3 ? undefined : v }, `cuein-${layer.id}`)} />
+              )}
+            </>
+          )}
+          {isScrollText && (
+            <>
+              <Choice label="Once read" value={cue.rest ?? 'stay'} options={[['stay', 'Stays open'], ['roll', 'Rolls away']]} onChange={(v) => setCue({ rest: v === 'roll' ? 'roll' : undefined, restAfter: v === 'roll' ? cue.restAfter : undefined })} />
+              {cue.rest === 'roll' && (
+                <>
+                  <Slider label="After" value={cue.restAfter ?? SCROLL_CUE.restAfter} min={0.5} max={10} step={0.1} unit="s" onChange={(v) => setCue({ restAfter: Math.abs(v - SCROLL_CUE.restAfter) < 1e-3 ? undefined : v }, `restafter-${layer.id}`)} />
+                  {screens[first] && screens[first].hold < (cue.restAfter ?? SCROLL_CUE.restAfter) + SCROLL_CUE.roll + SCROLL_CUE.settle ? (
+                    <p className={s.hint}>
+                      Its screen holds {screens[first].hold.toFixed(1)}s, so it can’t finish rolling away before the camera moves on. Hold the screen at least {((cue.restAfter ?? SCROLL_CUE.restAfter) + SCROLL_CUE.roll + SCROLL_CUE.settle).toFixed(1)}s.
+                    </p>
+                  ) : (
+                    <p className={s.hint}>Rolls itself shut and lies at the foot of the page, so the whole picture shows. In Present, tapping the roll opens it again.</p>
+                  )}
+                </>
               )}
             </>
           )}

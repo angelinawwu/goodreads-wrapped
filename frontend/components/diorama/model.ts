@@ -201,6 +201,14 @@ export type TextCue = {
   /** Seconds the entrance takes, ending as the camera arrives (shorter if the travel is) */
   enterDur?: number;
   exit?: 'fade' | 'cut';
+  /**
+   * roll: a scroll that, read, rolls itself shut and comes to rest lying at
+   * the foot of the frame, so the whole picture shows (see restAt in
+   * anim.ts). Tapping the roll in Present unrolls it again.
+   */
+  rest?: 'roll';
+  /** Seconds after the camera arrives that it starts rolling away. Unset is SCROLL_CUE.restAfter. */
+  restAfter?: number;
 };
 
 /** Only drawn while the reader's value passes, e.g. the fourth star when avgRating ≥ 3.5 */

@@ -428,8 +428,18 @@ export const CUE = {
 /**
  * Timing of text styled as a scroll (see unfurlAt): seconds it unfurls
  * over coming in (shorter if the travel is), and rolls back up over going.
+ * One that rolls away (cue.rest) starts restAfter seconds after the camera
+ * arrives, rolls shut over `roll`, then lies down over `settle`, coming to
+ * rest `foot` frame px above the bottom edge.
  */
-export const SCROLL_CUE = { enter: 1, exit: 0.55 };
+export const SCROLL_CUE = { enter: 1, exit: 0.55, restAfter: 3, roll: 0.55, settle: 0.45, foot: 46 };
+
+/**
+ * Scrolls a reader has tapped open again from rest in Present, by layer id:
+ * the moment (performance.now()) they tapped. Their roll-away plays back the
+ * other way from there. Cleared whenever the story moves on.
+ */
+export const reopened = new Map<string, number>();
 
 /**
  * The screens text shows on, as indexes into `screens`: the one it was made
@@ -475,6 +485,7 @@ const FADE: Easing = { id: 'out-cubic' };
 /** Unrolling slows as it lays flat; rolling back up gathers pace, then settles shut */
 const UNFURL: Easing = { id: 'out-cubic' };
 const REFURL: Easing = { id: 'in-out-cubic' };
+const SETTLE: Easing = { id: 'in-out-cubic' };
 
 const isScroll = (layer: Layer) => layer.source.kind === 'text' && layer.source.style === 'scroll';
 const span01 = (u: number, a: number, b: number) => clamp((u - a) / (b - a), 0, 1);
@@ -507,15 +518,51 @@ function cueProgress(project: Pick<Project, 'screens'>, layer: Layer, t: number)
 }
 
 /**
+ * How far a scroll that rolls away (cue.rest) is through it at time t, in
+ * seconds: 0 still open, up to roll + settle lying at rest at the foot of
+ * the frame. Tapped open again in Present, it runs back down to 0.
+ */
+function restElapsed(project: Pick<Project, 'screens'>, layer: Layer, t: number) {
+  if (!isScroll(layer) || layer.cue?.rest !== 'roll') return 0;
+  const c = cueOf(layer, project.screens);
+  if (!c) return 0;
+  const s = project.screens[c.first];
+  let e = clamp(t - (s.t + (layer.cue.restAfter ?? SCROLL_CUE.restAfter)), 0, SCROLL_CUE.roll + SCROLL_CUE.settle);
+  const back = reopened.get(layer.id);
+  if (back != null && typeof performance !== 'undefined') e = Math.max(0, e - (performance.now() - back) / 1000);
+  return e;
+}
+
+/** Whether a scroll that rolls away is lying at rest at the foot of the frame at time t (so a tap can unroll it) */
+export const atRest = (project: Pick<Project, 'screens'>, layer: Layer, t: number) => restElapsed(project, layer, t) >= SCROLL_CUE.roll + SCROLL_CUE.settle - 1e-3;
+
+/**
  * How open text styled as a scroll is at time t: 0 rolled shut, 1 flat.
- * It unfurls through its entrance (after a beat to fade in rolled up) and
- * rolls back up through its exit (then fades). Null for anything else.
+ * It unfurls through its entrance (after a beat to fade in rolled up),
+ * rolls shut to rest if it rolls away, and rolls back up through its exit
+ * (then fades). Null for anything else.
  */
 export function unfurlAt(project: Pick<Project, 'screens'>, layer: Layer, t: number): number | null {
   if (!isScroll(layer)) return null;
   const p = cueProgress(project, layer, t);
   if (!p) return 1;
-  return ease(UNFURL, span01(p.into, 0.14, 1)) * (1 - ease(REFURL, span01(p.out, 0, 0.82)));
+  const rest = ease(REFURL, clamp(restElapsed(project, layer, t) / SCROLL_CUE.roll, 0, 1));
+  return ease(UNFURL, span01(p.into, 0.14, 1)) * (1 - ease(REFURL, span01(p.out, 0, 0.82))) * (1 - rest);
+}
+
+/**
+ * A rolled-shut scroll lying down (u 0 → 1) at the foot of its screen's
+ * frame: turned a quarter so the roll lies across, a little smaller, its
+ * middle FOOT px above the bottom edge.
+ */
+function settle(project: Pick<Project, 'focal' | 'frame'>, pose: Pose, cam: CameraPose, u: number): Pose {
+  if (u <= 0) return pose;
+  const d = Math.max(0, cam.z - pose.z) / project.focal;
+  const r = (cam.roll * Math.PI) / 180;
+  // Frame px down from the middle, along the screen's own up
+  const down = (project.frame.h / 2 - SCROLL_CUE.foot) * d;
+  const x = cam.x + Math.sin(r) * down, y = cam.y - Math.cos(r) * down;
+  return { ...pose, x: pose.x + (x - pose.x) * u, y: pose.y + (y - pose.y) * u, rotation: pose.rotation + 90 * u, scale: pose.scale * (1 - 0.12 * u) };
 }
 
 /**
@@ -524,7 +571,7 @@ export function unfurlAt(project: Pick<Project, 'screens'>, layer: Layer, t: num
  * (unless it's set to stay in the scene). Kept out of poseAt, like
  * turnPose, so editing values never bakes it into keys.
  */
-export function cuePose(project: Pick<Project, 'screens' | 'focal'>, layer: Layer, pose: Pose, t: number): Pose {
+export function cuePose(project: Pick<Project, 'screens' | 'focal' | 'frame'>, layer: Layer, pose: Pose, t: number): Pose {
   const screens = project.screens;
   const p = cueProgress(project, layer, t);
   if (!p) return pose;
@@ -538,6 +585,9 @@ export function cuePose(project: Pick<Project, 'screens' | 'focal'>, layer: Laye
   let out = pose;
   // Once its first screen is reached, the camera carries it along
   if (c.last > c.first && !layer.inScene && t > s.t) out = reframe(out, s.camera, cameraAt(project, t));
+  // Rolled away, it lies down at the foot of the frame
+  const rest = restElapsed(project, layer, t) - SCROLL_CUE.roll;
+  if (rest > 0) out = settle(project, out, s.camera, ease(SETTLE, rest / SCROLL_CUE.settle));
   if (opacity >= 1 && !lift) return out;
   // Frame px to world units at its depth, along the screen's own up
   const d = Math.max(0, s.camera.z - pose.z) / project.focal;
