@@ -520,7 +520,9 @@ function cueProgress(project: Pick<Project, 'screens'>, layer: Layer, t: number)
 /**
  * How far a scroll that rolls away (cue.rest) is through it at time t, in
  * seconds: 0 still open, up to roll + settle lying at rest at the foot of
- * the frame. Tapped open again in Present, it runs back down to 0.
+ * the frame. t is the rest clock: in Present it keeps running while a
+ * screen waits for a tap, so it rolls away even if the screen's hold is
+ * short. Tapped open again in Present, it runs back down to 0.
  */
 function restElapsed(project: Pick<Project, 'screens'>, layer: Layer, t: number) {
   if (!isScroll(layer) || layer.cue?.rest !== 'roll') return 0;
@@ -533,7 +535,7 @@ function restElapsed(project: Pick<Project, 'screens'>, layer: Layer, t: number)
   return e;
 }
 
-/** Whether a scroll that rolls away is lying at rest at the foot of the frame at time t (so a tap can unroll it) */
+/** Whether a scroll that rolls away is lying at rest at the foot of the frame at rest-clock time t (so a tap can unroll it) */
 export const atRest = (project: Pick<Project, 'screens'>, layer: Layer, t: number) => restElapsed(project, layer, t) >= SCROLL_CUE.roll + SCROLL_CUE.settle - 1e-3;
 
 /**
@@ -542,11 +544,11 @@ export const atRest = (project: Pick<Project, 'screens'>, layer: Layer, t: numbe
  * rolls shut to rest if it rolls away, and rolls back up through its exit
  * (then fades). Null for anything else.
  */
-export function unfurlAt(project: Pick<Project, 'screens'>, layer: Layer, t: number): number | null {
+export function unfurlAt(project: Pick<Project, 'screens'>, layer: Layer, t: number, restT = t): number | null {
   if (!isScroll(layer)) return null;
   const p = cueProgress(project, layer, t);
   if (!p) return 1;
-  const rest = ease(REFURL, clamp(restElapsed(project, layer, t) / SCROLL_CUE.roll, 0, 1));
+  const rest = ease(REFURL, clamp(restElapsed(project, layer, restT) / SCROLL_CUE.roll, 0, 1));
   return ease(UNFURL, span01(p.into, 0.14, 1)) * (1 - ease(REFURL, span01(p.out, 0, 0.82))) * (1 - rest);
 }
 
@@ -571,7 +573,7 @@ function settle(project: Pick<Project, 'focal' | 'frame'>, pose: Pose, cam: Came
  * (unless it's set to stay in the scene). Kept out of poseAt, like
  * turnPose, so editing values never bakes it into keys.
  */
-export function cuePose(project: Pick<Project, 'screens' | 'focal' | 'frame'>, layer: Layer, pose: Pose, t: number): Pose {
+export function cuePose(project: Pick<Project, 'screens' | 'focal' | 'frame'>, layer: Layer, pose: Pose, t: number, restT = t): Pose {
   const screens = project.screens;
   const p = cueProgress(project, layer, t);
   if (!p) return pose;
@@ -586,7 +588,7 @@ export function cuePose(project: Pick<Project, 'screens' | 'focal' | 'frame'>, l
   // Once its first screen is reached, the camera carries it along
   if (c.last > c.first && !layer.inScene && t > s.t) out = reframe(out, s.camera, cameraAt(project, t));
   // Rolled away, it lies down at the foot of the frame
-  const rest = restElapsed(project, layer, t) - SCROLL_CUE.roll;
+  const rest = restElapsed(project, layer, restT) - SCROLL_CUE.roll;
   if (rest > 0) out = settle(project, out, s.camera, ease(SETTLE, rest / SCROLL_CUE.settle));
   if (opacity >= 1 && !lift) return out;
   // Frame px to world units at its depth, along the screen's own up

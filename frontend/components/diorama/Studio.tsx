@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import { AppWindow, BookOpen, ChevronDown, Copy, FilePlus2, LayoutList, Pencil, Play, Redo2, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import { addPlaceholderScreens, missingBeats } from './placeholders';
-import { locate, poseAt } from './anim';
+import { atRest, locate, poseAt, reopened, SCROLL_CUE } from './anim';
 import { InsertBar, insertCover, insertShape, insertText, ShortcutsButton } from './Insert';
 import { newProject, uid, type CameraPose, type Layer, type Project } from './model';
 import { disk, loadBooks, local } from './persist';
@@ -313,6 +313,7 @@ function startPresent() {
 }
 
 function stopPresent() {
+  reopened.clear();
   useStudio.setState({ present: false, playing: false, ...before });
   before = null;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -367,7 +368,28 @@ function holdEnd() {
   rewind = requestAnimationFrame(back);
 }
 
-/** Tap-through: click, → or Space travel to the next screen; ← goes back; A plays it all; Esc leaves. Hold screens take a press-and-hold. */
+/**
+ * A tap on a scroll lying rolled up at the foot of the frame (see cue.rest)
+ * unrolls it again instead of moving on. True when it did.
+ */
+function reopenRestingScroll(x: number, y: number) {
+  // With reduced motion scrolls never roll away (see World.pose), so every tap moves on
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+  const st = useStudio.getState();
+  const frame = document.querySelector(`.${s.frameMask}`)?.getBoundingClientRect();
+  if (!frame) return false;
+  const resting = st.project.layers.filter((l) => !l.hidden && l.cue?.rest === 'roll' && atRest(st.project, l, stage.restT()));
+  if (!resting.length) return false;
+  // The roll lies across the middle, SCROLL_CUE.foot frame px above the bottom edge; a generous band round it
+  const k = frame.height / st.project.frame.h;
+  const near = Math.abs(x - (frame.left + frame.width / 2)) < frame.width * 0.38 && Math.abs(y - (frame.bottom - SCROLL_CUE.foot * k)) < Math.max(26, 46 * k);
+  if (!near) return false;
+  const now = performance.now();
+  for (const l of resting) reopened.set(l.id, now);
+  return true;
+}
+
+/** Tap-through: click, → or Space travel to the next screen; ← goes back; A plays it all; Esc leaves. Hold screens take a press-and-hold. A rolled-away scroll takes a tap to unroll. */
 function PresentChrome() {
   const playThrough = useStudio((st) => st.presentMode === 'play');
   useEffect(() => {
@@ -383,8 +405,9 @@ function PresentChrome() {
         pressedOnHold = !!holdScreen();
         holdStart();
       }}
-      onPointerUp={() => {
+      onPointerUp={(e) => {
         if (playMode()) return skip(1);
+        if (!holding && !pressedOnHold && reopenRestingScroll(e.clientX, e.clientY)) return;
         // A press that started a hold never also taps on, even once the hold has arrived
         if (holding) holdEnd();
         else if (!pressedOnHold) step(1);
@@ -439,6 +462,7 @@ function skip(dir: 1 | -1) {
   const cur = Math.max(0, screens.findLastIndex((x) => x.t <= st.time + 1e-3));
   const target = screens[Math.max(0, Math.min(screens.length - 1, cur + dir))];
   if (dir > 0 && target === screens[cur]) return;
+  reopened.clear();
   useStudio.setState({ time: target.t, playing: true, loop: false });
 }
 
@@ -462,6 +486,7 @@ let resting: (() => void) | null = null;
  */
 function playRest(from: number, index: number) {
   resting?.();
+  reopened.clear();
   const screens = useStudio.getState().project.screens;
   let last = index;
   while (screens[last]?.advance === 'auto' && last < screens.length - 1) last++;

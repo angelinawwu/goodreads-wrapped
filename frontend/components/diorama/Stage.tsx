@@ -31,7 +31,7 @@ const useFrame = () =>
   );
 
 /** The world the editor draws; other components ask it for snapshots and picks. */
-export const stage: { world: World | null; screenRect: () => DOMRect | null } = { world: null, screenRect: () => null };
+export const stage: { world: World | null; screenRect: () => DOMRect | null; restT: () => number } = { world: null, screenRect: () => null, restT: () => useStudio.getState().time };
 
 export function boardFor(st: { board: Board; project: Project }, rect: { w: number; h: number }): Board {
   if (st.board.zoom > 0) return st.board;
@@ -78,6 +78,8 @@ export default function Stage() {
     let last = performance.now();
     // Present keeps idle loops (sway, float…) going while it rests on a screen: they run on the time plus however long it has rested
     let rested = 0;
+    // How long Present has been waiting on this screen for a tap
+    let waited = 0;
     let synced: Project | null = null;
     let size = { w: 0, h: 0 };
 
@@ -115,6 +117,11 @@ export default function Stage() {
       if (!st.present) rested = 0;
       else if (!st.playing) rested += dt * st.speed;
       const idleT = st.time + rested;
+      // A scroll's roll-away (cue.rest) runs on the time plus only this wait, so one rest never carries into the next screen
+      if (!st.present || st.playing) waited = 0;
+      else waited += dt * st.speed;
+      const restT = st.time + waited;
+      stage.restT = () => restT;
       const W = host.clientWidth, H = host.clientHeight;
       if (W !== size.w || H !== size.h) {
         size = { w: W, h: H };
@@ -134,7 +141,7 @@ export default function Stage() {
       };
       const sr = st.view !== '3d' ? rel(screenRef.current) : null;
       const or = st.view !== 'screen' ? rel(orbitRef.current) : null;
-      world.pose(st.time, eye, sel, true, idleT);
+      world.pose(st.time, eye, sel, true, idleT, restT);
       if (sr && sr.w > 0) {
         const board = boardFor(st, sr);
         world.aimScreen(eye, sr, board);

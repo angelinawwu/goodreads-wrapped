@@ -408,7 +408,7 @@ function TextCueFields({ layer }: { layer: Layer }) {
                   <Slider label="After" value={cue.restAfter ?? SCROLL_CUE.restAfter} min={0.5} max={10} step={0.1} unit="s" onChange={(v) => setCue({ restAfter: Math.abs(v - SCROLL_CUE.restAfter) < 1e-3 ? undefined : v }, `restafter-${layer.id}`)} />
                   {screens[first] && screens[first].hold < (cue.restAfter ?? SCROLL_CUE.restAfter) + SCROLL_CUE.roll + SCROLL_CUE.settle ? (
                     <p className={s.hint}>
-                      Its screen holds {screens[first].hold.toFixed(1)}s, so it can’t finish rolling away before the camera moves on. Hold the screen at least {((cue.restAfter ?? SCROLL_CUE.restAfter) + SCROLL_CUE.roll + SCROLL_CUE.settle).toFixed(1)}s.
+                      Its screen holds {screens[first].hold.toFixed(1)}s. Tapping through, it still rolls away while the screen waits; playing straight through moves on first unless the screen holds at least {((cue.restAfter ?? SCROLL_CUE.restAfter) + SCROLL_CUE.roll + SCROLL_CUE.settle).toFixed(1)}s.
                     </p>
                   ) : (
                     <p className={s.hint}>Rolls itself shut and lies at the foot of the page, so the whole picture shows. In Present, tapping the roll opens it again.</p>

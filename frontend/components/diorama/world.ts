@@ -1157,10 +1157,12 @@ export class World {
   /* -------------------------------------------------------------- render -- */
 
   /** Poses every layer for time t, seen from `eye` (for haze and fly-through fades). Idle loops run on `idleT`, t unless told otherwise. */
-  pose(t: number, eye: CameraPose, selected: string[], fadeNear: boolean, idleT = t) {
+  pose(t: number, eye: CameraPose, selected: string[], fadeNear: boolean, idleT = t, restT = t) {
     const project = this.project;
     if (!project) return;
     const F = project.focal;
+    // With reduced motion a scroll stays open where it was set, rather than rolling away and lying down
+    if (reducedMotion()) restT = Number.NEGATIVE_INFINITY;
     this.wiped = wipedAt(project, t);
     // Far layers fade into the blank page once a wipe has left one
     const bg = this.wiped.paper ? rawColor(this.wiped.paper) : new THREE.Color(project.background);
@@ -1170,7 +1172,7 @@ export class World {
     for (const layer of project.layers) {
       const node = this.layers.get(layer.id);
       if (!node) continue;
-      const p = cuePose(project, layer, turnPose(project, layer, poseAt(layer, project.screens, t, true, idleT), t), t);
+      const p = cuePose(project, layer, turnPose(project, layer, poseAt(layer, project.screens, t, true, idleT), t), t, restT);
       // A page wipe clears what came before it from view, but keeps it in the book
       // So does the reader's data: a layer that doesn't pass its "show when", or a cover slot with no book
       const noBook = layer.source.kind === 'cover' && !coverBook(layer.source.slot, sample).title;
@@ -1195,7 +1197,7 @@ export class World {
         m.uniforms.haze.value = bg;
         m.uniforms.hazeAmt.value = hazeAmt;
       }
-      if (node.scroll) this.scrollShape(node, reducedMotion() ? 1 : (unfurlAt(project, layer, t) ?? 1));
+      if (node.scroll) this.scrollShape(node, reducedMotion() ? 1 : (unfurlAt(project, layer, t, restT) ?? 1));
       node.shadow.material.uniforms.shadow.value = layer.shadow;
       node.shadow.visible = layer.shadow > 0.01;
       if (node.root.visible) lit.push({ node, layer, z: p.z, rot: (p.rotation * Math.PI) / 180, scale: p.scale });
