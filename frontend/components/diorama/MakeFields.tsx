@@ -37,11 +37,20 @@ export function TokenOptions({ numeric }: { numeric?: boolean }) {
   );
 }
 
-export function TextFields({ layer }: { layer: Layer }) {
-  const st = useStudio.getState();
+/**
+ * Writes a change to the layer being edited. The fields write to the book's
+ * own layers unless given one, so tools with layers of their own (the end
+ * cards) can reuse them.
+ */
+export type LayerPatch = (patch: Partial<Layer>, tag?: string) => void;
+
+const patchOf = (layer: Layer, onPatch?: LayerPatch): LayerPatch => onPatch ?? ((p, tag) => useStudio.getState().updateLayer(layer.id, p, tag));
+
+export function TextFields({ layer, onPatch }: { layer: Layer; onPatch?: LayerPatch }) {
+  const patch = patchOf(layer, onPatch);
   const t = layer.source as TextSource;
   const area = useRef<HTMLTextAreaElement>(null);
-  const set = (patch: Partial<TextSource>, tag?: string) => st.updateLayer(layer.id, { source: { ...t, ...patch } }, tag ?? `text-${layer.id}`);
+  const set = (p: Partial<TextSource>, tag?: string) => patch({ source: { ...t, ...p } }, tag ?? `text-${layer.id}`);
   // The line whose own type the typeface, weight, size and italic set; null is the whole layer
   const paras = t.text.split('\n').length;
   const [picked, setPicked] = useState<number | null>(null);
@@ -220,10 +229,11 @@ const HOLE_EDGES: [PaperEdge, string][] = [
   ['torn', 'Torn'],
 ];
 
-export function ShapeFields({ layer }: { layer: Layer }) {
+export function ShapeFields({ layer, onPatch }: { layer: Layer; onPatch?: LayerPatch }) {
   const st = useStudio.getState();
+  const patch = patchOf(layer, onPatch);
   const p = layer.source as PaperSource;
-  const set = (patch: Partial<PaperSource>, tag?: string) => st.updateLayer(layer.id, { source: { ...p, ...patch } }, tag ?? `paper-${layer.id}`);
+  const set = (q: Partial<PaperSource>, tag?: string) => patch({ source: { ...p, ...q } }, tag ?? `paper-${layer.id}`);
   const holes = p.holes ?? [];
   const setHole = (id: string, patch: Partial<Hole>, tag?: string) => set({ holes: holes.map((h) => (h.id === id ? { ...h, ...patch } : h)) }, tag);
   const addHole = (shape: HoleShape) => {
@@ -264,9 +274,12 @@ export function ShapeFields({ layer }: { layer: Layer }) {
                 ))}
               </select>
               <div className={s.spacer} />
-              <button className={s.iconBtn} onClick={() => st.throughHole(layer.id, h.id)} title="Add the next screen through this hole">
-                <DoorOpen size={14} />
-              </button>
+              {/* Only the book's own layers lead on to a screen */}
+              {!onPatch && (
+                <button className={s.iconBtn} onClick={() => st.throughHole(layer.id, h.id)} title="Add the next screen through this hole">
+                  <DoorOpen size={14} />
+                </button>
+              )}
               <button className={s.iconBtn} onClick={() => set({ holes: holes.filter((x) => x.id !== h.id) })} aria-label={`Remove hole ${i + 1}`}>
                 <X size={14} />
               </button>
@@ -307,8 +320,8 @@ export function ShapeFields({ layer }: { layer: Layer }) {
 
 /* ================================================================= cover === */
 
-export function CoverFields({ layer }: { layer: Layer }) {
-  const st = useStudio.getState();
+export function CoverFields({ layer, onPatch }: { layer: Layer; onPatch?: LayerPatch }) {
+  const patch = patchOf(layer, onPatch);
   const c = layer.source as CoverSource;
   return (
     <Section title="Book">
@@ -316,7 +329,7 @@ export function CoverFields({ layer }: { layer: Layer }) {
         className={s.select}
         value={c.slot}
         aria-label="Which book"
-        onChange={(e) => st.updateLayer(layer.id, { source: { kind: 'cover', slot: e.target.value }, name: `Cover · ${COVER_SLOTS.find((x) => x.id === e.target.value)?.label ?? e.target.value}` })}
+        onChange={(e) => patch({ source: { kind: 'cover', slot: e.target.value }, name: `Cover · ${COVER_SLOTS.find((x) => x.id === e.target.value)?.label ?? e.target.value}` })}
       >
         {COVER_SLOTS.map((x) => (
           <option key={x.id} value={x.id}>
@@ -331,35 +344,35 @@ export function CoverFields({ layer }: { layer: Layer }) {
 /* ================================================================== data === */
 
 /** "Show when" and "Fill from": the layer answers to the reader's data. */
-export function DataFields({ layer }: { layer: Layer }) {
-  const st = useStudio.getState();
+export function DataFields({ layer, onPatch }: { layer: Layer; onPatch?: LayerPatch }) {
+  const patch = patchOf(layer, onPatch);
   const w = layer.when, f = layer.fill;
   return (
     <Section title="Data" fold={!w && !f}>
       <label className={s.fieldRow}>
         <span>Show when</span>
-        <select className={s.select} value={w?.token ?? ''} onChange={(e) => st.updateLayer(layer.id, { when: e.target.value ? { token: e.target.value, op: w?.op ?? '>=', value: w?.value ?? 1 } : undefined })}>
+        <select className={s.select} value={w?.token ?? ''} onChange={(e) => patch({ when: e.target.value ? { token: e.target.value, op: w?.op ?? '>=', value: w?.value ?? 1 } : undefined })}>
           <option value="">Always</option>
           <TokenOptions numeric />
         </select>
       </label>
       {w && (
         <div className={s.grid2}>
-          <select className={s.select} value={w.op} onChange={(e) => st.updateLayer(layer.id, { when: { ...w, op: e.target.value as '>=' | '<' } })} aria-label="Comparison">
+          <select className={s.select} value={w.op} onChange={(e) => patch({ when: { ...w, op: e.target.value as '>=' | '<' } })} aria-label="Comparison">
             <option value=">=">at least</option>
             <option value="<">under</option>
           </select>
-          <NumberField label="" value={w.value} step={0.5} digits={1} onChange={(v, tag) => st.updateLayer(layer.id, { when: { ...w, value: v } }, tag ?? `when-${layer.id}`)} />
+          <NumberField label="" value={w.value} step={0.5} digits={1} onChange={(v, tag) => patch({ when: { ...w, value: v } }, tag ?? `when-${layer.id}`)} />
         </div>
       )}
       <label className={s.fieldRow}>
         <span>Fill from</span>
-        <select className={s.select} value={f?.token ?? ''} onChange={(e) => st.updateLayer(layer.id, { fill: e.target.value ? { token: e.target.value, max: f?.max ?? 100 } : undefined })}>
+        <select className={s.select} value={f?.token ?? ''} onChange={(e) => patch({ fill: e.target.value ? { token: e.target.value, max: f?.max ?? 100 } : undefined })}>
           <option value="">Nothing</option>
           <TokenOptions numeric />
         </select>
       </label>
-      {f && <NumberField label="Full at" value={f.max} min={0.01} step={1} onChange={(v, tag) => st.updateLayer(layer.id, { fill: { ...f, max: v } }, tag ?? `fill-${layer.id}`)} title="The value that fills it completely. It wipes in from its hinge." />}
+      {f && <NumberField label="Full at" value={f.max} min={0.01} step={1} onChange={(v, tag) => patch({ fill: { ...f, max: v } }, tag ?? `fill-${layer.id}`)} title="The value that fills it completely. It wipes in from its hinge." />}
     </Section>
   );
 }
