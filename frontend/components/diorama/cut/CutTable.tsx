@@ -73,6 +73,8 @@ export default function CutTable() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const pxRef = useRef<M.Pixels | null>(null);
+  /** The plate's own alpha, when it has see-through parts: nothing there can be part of a piece */
+  const plateAlphaRef = useRef<Uint8Array | null>(null);
   const maskRef = useRef<Mask | null>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
   const pieceRef = useRef<HTMLCanvasElement | null>(null);
@@ -120,6 +122,7 @@ export default function CutTable() {
       const ctx = c.getContext('2d', { willReadFrequently: true })!;
       ctx.drawImage(img, 0, 0);
       const rgba = ctx.getImageData(0, 0, c.width, c.height).data;
+      plateAlphaRef.current = plateAlpha(rgba);
       // Lab is only for the wand and the edge-aware eraser, and on a big plate it's
       // hundreds of MB and a second or two: work it out the first time one asks
       let lab: Float32Array | null = null;
@@ -173,16 +176,18 @@ export default function CutTable() {
     const pctx = pc.getContext('2d')!;
     const o = octx.createImageData(r.w, r.h);
     const p = pctx.createImageData(r.w, r.h);
+    const clear = plateAlphaRef.current;
     for (let y = 0; y < r.h; y++) {
       for (let x = 0; x < r.w; x++) {
         const i = (y + r.y) * mask.w + (x + r.x);
-        const a = mask.data[i];
+        const pa = clear ? clear[i] : 255;
+        const a = Math.min(mask.data[i], pa);
         const j = (y * r.w + x) * 4;
-        // Overlay: the plate left behind goes dim and warm, the piece stays bright
+        // Overlay: the plate left behind goes dim and warm, the piece stays bright (and where the plate is see-through, there's nothing to dim)
         o.data[j] = 24;
         o.data[j + 1] = 14;
         o.data[j + 2] = 10;
-        o.data[j + 3] = Math.round((255 - a) * 0.68);
+        o.data[j + 3] = Math.round((255 - a) * 0.68 * (pa / 255));
         const k = i * 4;
         p.data[j] = px.rgba[k];
         p.data[j + 1] = px.rgba[k + 1];
@@ -885,8 +890,9 @@ export default function CutTable() {
   };
 
   const save = async (place: boolean) => {
-    const m = maskRef.current;
-    if (!m || !asset) return;
+    if (!maskRef.current || !asset) return;
+    // Only what the plate actually shows: its see-through parts never join a piece, so its box hugs the art
+    const m = withinPlate(maskRef.current, plateAlphaRef.current);
     const bbox = maskBounds(m, 2);
     if (!bbox) {
       toast('Nothing is cut yet', { description: 'Select part of the plate first: try Smart select, or Knock out paper.' });
@@ -1060,9 +1066,15 @@ export default function CutTable() {
   const coverage = useMemo(() => {
     const m = maskRef.current;
     if (!m) return 0;
-    let n = 0;
-    for (let i = 0; i < m.data.length; i += 7) if (m.data[i] > 127) n++;
-    return (n * 7) / m.data.length;
+    // Of what the plate shows: its see-through parts don't count either way
+    const clear = plateAlphaRef.current;
+    let n = 0, of = 0;
+    for (let i = 0; i < m.data.length; i += 7) {
+      if (clear && clear[i] <= 127) continue;
+      of++;
+      if (m.data[i] > 127) n++;
+    }
+    return of ? n / of : 0;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [historyRef.current.past.length, cutoutId, ready]);
   const hint = TOOLS.find((t) => t.id === tool)!.hint;
@@ -1304,6 +1316,25 @@ function SamBadge({ status, busy }: { status: SamStatus; busy: string | null }) 
       {status.state === 'downloading' && <span className={s.samBar} style={{ transform: `scaleX(${status.progress / 100})` }} />}
     </div>
   );
+}
+
+/** A plate's alpha channel, or null when it's opaque all over (most plates), so callers can skip it. */
+function plateAlpha(rgba: Uint8ClampedArray): Uint8Array | null {
+  const a = new Uint8Array(rgba.length / 4);
+  let clear = false;
+  for (let i = 0; i < a.length; i++) {
+    a[i] = rgba[i * 4 + 3];
+    if (a[i] < 255) clear = true;
+  }
+  return clear ? a : null;
+}
+
+/** A mask kept to what the plate shows: no more of a pixel than the plate's own alpha. */
+function withinPlate(m: Mask, alpha: Uint8Array | null): Mask {
+  if (!alpha) return m;
+  const data = new Uint8Array(m.data.length);
+  for (let i = 0; i < data.length; i++) data[i] = Math.min(m.data[i], alpha[i]);
+  return { data, w: m.w, h: m.h };
 }
 
 export function PieceThumb({ cutout }: { cutout: Cutout }) {

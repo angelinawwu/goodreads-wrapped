@@ -379,8 +379,10 @@ async function buildBase(layer: Layer, project: Book, key: string): Promise<{ ca
     const c = makeCanvas(w + pad * 2 * s, h + pad * 2 * s);
     const ctx = c.getContext('2d')!;
     if (border > 0) {
-      ctx.fillStyle = layer.borderColor;
-      ctx.fillRect((pad - border) * s, (pad - border) * s, w + border * 2 * s, h + border * 2 * s);
+      // Round the image's own silhouette, so a plate with see-through parts isn't backed by a card
+      const art = makeCanvas(w, h);
+      art.getContext('2d')!.drawImage(img, 0, 0, art.width, art.height);
+      drawBorder(ctx, art, pad * s, pad * s, border * s, layer.borderColor);
     }
     ctx.drawImage(img, pad * s, pad * s, w, h);
     featherEdge(c, (layer.feather ?? 0) * s);
@@ -412,7 +414,8 @@ async function buildBase(layer: Layer, project: Book, key: string): Promise<{ ca
   art2.drawImage(alpha, 0, 0);
   const c = makeCanvas(W, H);
   const ctx = c.getContext('2d')!;
-  drawBorder(ctx, alpha, pad * s, pad * s, border * s, layer.borderColor);
+  // Round what's drawn (the cut and the plate's own see-through parts), not the cut alone
+  drawBorder(ctx, art, pad * s, pad * s, border * s, layer.borderColor);
   ctx.drawImage(art, pad * s, pad * s);
   featherEdge(c, (layer.feather ?? 0) * s);
   return { canvas: c, size: { w: bbox.w + pad * 2, h: bbox.h + pad * 2 } };
