@@ -64,9 +64,20 @@ export function playAs(values: Record<string, string> | null) {
 export const sampleOf = (p: Pick<Project, 'sample'>): Record<string, string> =>
   playing ? { ...TYPICAL, ...p.sample, ...playing } : { ...TYPICAL, ...p.sample, ...myReader()?.values };
 
-/** {tokens} filled from the sample. Unknown tokens stay as typed, so a typo shows. */
+/**
+ * {tokens} filled from the sample. Unknown tokens stay as typed, so a typo shows.
+ * A line whose every token is empty for this reader is left out, so "top author:"
+ * doesn't stand there with no author after it.
+ */
 export function fillText(text: string, sample: Record<string, string>) {
-  return text.replace(/\{(\w+)\}/g, (m, id: string) => (id in sample ? sample[id] : m));
+  return text
+    .split('\n')
+    .filter((line) => {
+      const ids = [...line.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+      return !ids.length || ids.some((id) => !(id in sample) || sample[id].trim());
+    })
+    .map((line) => line.replace(/\{(\w+)\}/g, (m, id: string) => (id in sample ? sample[id] : m)))
+    .join('\n');
 }
 
 export const numberOf = (v: string | undefined) => {
