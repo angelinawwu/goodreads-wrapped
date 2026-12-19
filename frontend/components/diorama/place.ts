@@ -272,18 +272,32 @@ export function placeBarLabels(project: Project, screen: Screen, ink = TEXT_DEFA
   ];
 }
 
-/** The archetype's name and subtitle over its scene, low on the screen */
-export function placeArchetypeLabels(project: Project, screen: Screen): Layer[] {
+/**
+ * A scroll caption low on a screen: one sheet of parchment holding a small
+ * italic line, a big name and a line under it (one per line of `text`). It
+ * unfurls as the screen arrives and, a few seconds later, rolls itself up
+ * to lie at the foot of the page so the whole picture shows; in Present a
+ * tap on the roll opens it again.
+ */
+export function placeScrollCaption(project: Project, screen: Screen, text: string): Layer {
   const { h: H } = project.frame;
   const cam = screen.camera;
-  const at = (y: number, i: number) => ({ screen: screen.id, x: cam.x, y: cam.y - y, z: cam.z - project.focal * (1 - 0.0015 * (i + 1)), rotation: cam.roll, shadow: 0 });
-  return [
-    // A soft dark band, so cream type reads over a light scene too
-    newLayer({ name: 'Label band', source: { kind: 'paper', w: project.frame.w * 1.3, h: H * 0.3, color: '#1d1a16', shape: 'rect', edge: 'deckle' }, opacity: 0.6, feather: 40, ...at(H * 0.28, -0.5) }),
-    newLayer({ name: 'You are the', source: { ...TEXT_DEFAULT, text: 'you are', size: 22, italic: true, color: '#f4ecdc', width: 0 }, ...at(H * 0.2, 0) }),
-    newLayer({ name: 'Archetype', source: { ...TEXT_DEFAULT, text: '{archetype}', font: 'display', size: 44, weight: 700, color: '#f4ecdc', width: 330, leading: 1.05 }, ...at(H * 0.27, 1) }),
-    newLayer({ name: 'Archetype subtitle', source: { ...TEXT_DEFAULT, text: '{archetypeLine}', size: 18, color: '#f4ecdc', width: 300 }, ...at(H * 0.36, 2) }),
-  ];
+  return newLayer({
+    name: 'Caption',
+    source: { ...TEXT_DEFAULT, text, size: 20, width: 290, style: 'scroll', lineStyles: [{ italic: true }, { font: 'avestrava', size: 80 }] },
+    cue: { rest: 'roll' },
+    screen: screen.id,
+    x: cam.x,
+    y: cam.y - H * 0.27,
+    z: cam.z - project.focal * (1 - 0.0015 * 4),
+    rotation: cam.roll,
+    shadow: 1,
+  });
+}
+
+/** The archetype's name and subtitle over its scene, low on the screen, on a scroll that rolls away */
+export function placeArchetypeLabels(project: Project, screen: Screen): Layer[] {
+  return [placeScrollCaption(project, screen, 'you are\n{archetype}\n{archetypeLine}')];
 }
 
 /**

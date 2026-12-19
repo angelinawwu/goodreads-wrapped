@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { BookMarked, ChevronDown, Keyboard, Shapes, Type } from 'lucide-react';
 import { COVER_SLOTS } from './data';
 import { newPage, sortScreens, type ShapeId, type TextSource } from './model';
-import { placeArchetypeLabels, placeArchetypeScene, placeBarLabels, placeBars, placeCover, placeDoorWall, placeShape, placeText, placeWindowLabels, placeWindows, SHAPES, TEXT_DEFAULT } from './place';
+import { placeArchetypeLabels, placeArchetypeScene, placeBarLabels, placeBars, placeCover, placeDoorWall, placeScrollCaption, placeShape, placeText, placeWindowLabels, placeWindows, SHAPES, TEXT_DEFAULT } from './place';
 import { isBars } from './bars';
 import { eyeOf } from './Stage';
 import { useStudio } from './store';
@@ -19,9 +19,10 @@ const here = () => {
   return { st, eye: eyeOf(), screen: st.restingScreen()?.id ?? null };
 };
 
-/** Starting points for type: the caption most screens have, a big number, and a heading */
+/** Starting points for type: the caption most screens have, a scroll caption that rolls away, a big number, and a heading */
 const TEXT_STYLES: { id: string; label: string; text: string; style: Partial<TextSource> }[] = [
   { id: 'caption', label: 'Caption', text: 'This year you finished {books} books.', style: {} },
+  { id: 'scroll', label: 'Scroll caption', text: 'your top genre was\n{genre1}\n{genreAside}', style: {} },
   { id: 'number', label: 'Big number', text: '{books}', style: { font: 'display', size: 140, weight: 900, width: 0, leading: 1 } },
   { id: 'heading', label: 'Heading', text: 'Your 2026, wrapped', style: { font: 'cook', size: 54, weight: 700, width: 320, leading: 1.05 } },
   { id: 'author', label: 'Illuminated name', text: '{topAuthor}', style: { font: 'display', size: 34, weight: 600, width: 0, initial: 'illuminated', align: 'left' } },
@@ -30,6 +31,7 @@ const TEXT_STYLES: { id: string; label: string; text: string; style: Partial<Tex
 export function insertText(styleId = 'caption') {
   const { st, eye, screen } = here();
   const def = TEXT_STYLES.find((x) => x.id === styleId) ?? TEXT_STYLES[0];
+  if (def.id === 'scroll') return insertScrollCaption(def.text);
   const layer = placeText(st.project, eye, screen, def.text);
   // Ink that reads on the backdrop: dark on light paper, cream on a dark page
   const bg = st.project.background.replace('#', '');
@@ -37,6 +39,19 @@ export function insertText(styleId = 'caption') {
   layer.source = { ...TEXT_DEFAULT, color: lum < 0.45 ? '#f4ecdc' : TEXT_DEFAULT.color, text: def.text, ...def.style };
   layer.name = def.label;
   st.addLayer(layer);
+  st.set('leftTab', 'layers');
+}
+
+/** A scroll caption low on the screen you're resting on: over the archetype scene it names the archetype */
+function insertScrollCaption(text: string) {
+  const st = useStudio.getState();
+  const screen = st.restingScreen();
+  if (!screen) {
+    toast('Rest on a screen to add a scroll caption to it');
+    return;
+  }
+  const archetype = st.project.layers.some((l) => l.screen === screen.id && l.source.kind === 'windows' && l.source.scene === 'archetype');
+  st.addLayer(placeScrollCaption(st.project, screen, archetype ? 'you are\n{archetype}\n{archetypeLine}' : text));
   st.set('leftTab', 'layers');
 }
 
