@@ -7,7 +7,7 @@ import { buildPiece, pieceKey, sourceSize, type Piece } from './assets';
 import { coverBook, fillOf, passes, sampleOf } from './data';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
 import { bookFor, kitOf, renderWindows, windowTemplates, type SlotView } from './windows';
-import { nameOfArchetype, revealAt, sceneFor, sceneKitOf } from './archetypes';
+import { isScene, nameOfArchetype, revealAt, sceneFor, sceneKitOf } from './archetypes';
 import { barsScene, barWidths, jostleAt, zoomOutAt } from './bars';
 
 /** The reader asked for less motion: decorative movement (the genre bars' jostle) stays still */
@@ -1201,7 +1201,8 @@ export class World {
       if (node.root.visible) lit.push({ node, layer, z: p.z, rot: (p.rotation * Math.PI) / 180, scale: p.scale });
       const mm = node.mesh.material.uniforms;
       packAdjust(this.compare ? undefined : lookAt(layer.looks, layer.adjust, project.screens, t), [mm.adjA.value, mm.adjB.value, mm.adjC.value]);
-      packAdjust(grade, [mm.gradeA.value, mm.gradeB.value, mm.gradeC.value]);
+      // An archetype scene is graded in its own editor, so the book's grade doesn't darken it a second time
+      packAdjust(isScene(layer) ? undefined : grade, [mm.gradeA.value, mm.gradeB.value, mm.gradeC.value]);
       node.outline.visible = selected.includes(layer.id);
     }
     this.light(lit, project, eye);
