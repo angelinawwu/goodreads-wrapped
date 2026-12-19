@@ -61,6 +61,8 @@ export function playAs(values: Record<string, string> | null) {
   playing = values;
 }
 
+export const playingFor = () => playing;
+
 export const sampleOf = (p: Pick<Project, 'sample'>): Record<string, string> =>
   playing ? { ...TYPICAL, ...p.sample, ...playing } : { ...TYPICAL, ...p.sample, ...myReader()?.values };
 

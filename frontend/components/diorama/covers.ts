@@ -1,22 +1,26 @@
 import { findCover } from '@/lib/wrapped/enrich';
 import { loadImage } from './assets';
-import { coverBook, myReader, sampleOf } from './data';
+import { coverBook, myReader, playingFor, sampleOf } from './data';
 import { COVER_SIZE, drawCover, paperGrain } from './make';
 import type { CoverSource, Project } from './model';
 
 /**
  * Real covers for cover slots, so a screen looks the way a reader will see it.
  * The story gives each slot a cover URL ({top1Cover}, {hotTakeCover}) from
- * Open Library, the same lookup the app runs on a reader's library. Your own
- * reader (mine.ts) or a URL typed into the book's sample is used as is. The
- * bundled sample readers' URLs are stand-ins from made-up libraries, so their
- * books are looked up on Open Library by title and author instead. With no
- * cover found (or offline) the slot keeps its drawn cloth cover.
+ * Open Library, the same lookup the app runs on a reader's library. A reader
+ * the story is playing for (playAs), your own reader (mine.ts) or a URL typed
+ * into the book's sample is used as is. The bundled sample readers come from
+ * made-up libraries with no covers, so their books are looked up on Open
+ * Library by title and author instead. With no cover found (or offline) the
+ * slot keeps its drawn cloth cover.
  */
 
 /** A cover URL the reader set for a slot ('' when that reader has none), or null to look the sample book up. */
 function ownCover(slot: string, project: Pick<Project, 'sample'>): string | null {
   const key = `${slot}Cover`;
+  // A story playing for a reader has their covers, found by the same lookup, or none
+  const reader = playingFor();
+  if (reader) return reader[key] ?? '';
   const me = myReader();
   if (me) return me.values[key] ?? '';
   return project.sample?.[key] || null;
