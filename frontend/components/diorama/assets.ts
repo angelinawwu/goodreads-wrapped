@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import type { Asset, Cutout, Layer, Project } from './model';
 import { sampleOf } from './data';
-import { COVER_SIZE, drawCover, drawPaper, drawText, layoutText, loadFaces, resFor, TEXT_PAD, withThread, type TextLayout } from './make';
+import { bookCover, coverKey } from './covers';
+import { COVER_SIZE, drawPaper, drawText, layoutText, loadFaces, resFor, TEXT_PAD, withThread, type TextLayout } from './make';
 import { drawParchment, scrollBox } from './parchment';
 
 /* ----------------------------------------------------------------- plates -- */
@@ -265,10 +266,7 @@ function unflippedKey(layer: Layer, project: Pick<Project, 'cutouts' | 'sample'>
     const used = [...src.text.matchAll(/\{(\w+)\}/g)].map((m) => sample[m[1]] ?? '');
     return `t:${JSON.stringify(src)}|${used.join('\u0001')}|${b}`;
   }
-  if (src.kind === 'cover') {
-    const sample = sampleOf(project);
-    return `v:${src.slot}|${sample[`${src.slot}Title`] ?? sample[src.slot] ?? ''}|${sample[`${src.slot}Author`] ?? ''}|${b}`;
-  }
+  if (src.kind === 'cover') return `v:${coverKey(src, project)}|${b}`;
   return `p:${src.w}x${src.h}:${src.color}:${src.shape ?? 'rect'}:${src.edge ?? 'clean'}:${src.page ? 'page:' : ''}${JSON.stringify(src.holes ?? [])}|f${f}|t${t}`;
 }
 
@@ -342,7 +340,7 @@ async function buildBase(layer: Layer, project: Book, key: string): Promise<{ ca
     return { canvas: c, size: { w: src.w, h: src.h } };
   }
   if (src.kind === 'cover') {
-    const c = await drawCover(src, sampleOf(project));
+    const c = await bookCover(src, project);
     featherEdge(c, (layer.feather ?? 0) * (c.width / COVER_SIZE.w));
     return { canvas: c, size: { ...COVER_SIZE } };
   }

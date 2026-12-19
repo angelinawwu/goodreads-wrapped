@@ -86,6 +86,37 @@ async function lookup(book: LibraryBook): Promise<BookDetails> {
   };
 }
 
+const COVER_CACHE_KEY = 'gw-ol-covers-v1';
+const covers = new Map<string, Promise<string | undefined>>();
+
+/**
+ * A book's Open Library cover, found by title and author alone: for books that
+ * aren't in a library export, like the Diorama Studio's sample readers. Found
+ * covers are kept in localStorage; misses are retried next session.
+ */
+export function findCover(title: string, author: string): Promise<string | undefined> {
+  const key = `${title}|${author}`.toLowerCase();
+  let p = covers.get(key);
+  if (!p) {
+    p = (async () => {
+      let cache: Record<string, string> = {};
+      try {
+        cache = JSON.parse(localStorage.getItem(COVER_CACHE_KEY) ?? '{}');
+      } catch {}
+      if (cache[key]) return cache[key];
+      const doc = await search(author ? { title, author } : { title });
+      if (!doc?.cover_i) return undefined;
+      const url = coverUrl(doc.cover_i);
+      try {
+        localStorage.setItem(COVER_CACHE_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(COVER_CACHE_KEY) ?? '{}'), [key]: url }));
+      } catch {}
+      return url;
+    })();
+    covers.set(key, p);
+  }
+  return p;
+}
+
 /** Looks up every book, a few at a time, reporting progress after each one. */
 export async function enrichBooks(
   books: LibraryBook[],
