@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlignCenter, AlignLeft, AlignRight, DoorOpen, Plus, X } from 'lucide-react';
 import { FONTS } from '../cutout/fonts';
 import { COVER_SLOTS, myReader, SAMPLE_READERS, sampleOf, TOKENS } from './data';
 import { forgetMyReader, loadMyLibrary, writeSample } from './mine';
-import { outline } from './make';
-import { INK_SWATCHES, uid, type CoverSource, type Hole, type HoleShape, type Layer, type PaperEdge, type PaperSource, type ShapeId, type TextSource } from './model';
+import { lineStyle, outline } from './make';
+import { INK_SWATCHES, uid, type CoverSource, type Hole, type HoleShape, type Layer, type PaperEdge, type PaperSource, type LineStyle, type ShapeId, type TextSource } from './model';
 import { doorRow, SHAPES, TEAR_SPOTS, tornHole } from './place';
 import { useStudio } from './store';
 import { NumberField, Section, Swatches } from './Inspector';
@@ -42,7 +42,20 @@ export function TextFields({ layer }: { layer: Layer }) {
   const t = layer.source as TextSource;
   const area = useRef<HTMLTextAreaElement>(null);
   const set = (patch: Partial<TextSource>, tag?: string) => st.updateLayer(layer.id, { source: { ...t, ...patch } }, tag ?? `text-${layer.id}`);
-  const font = FONTS.find((f) => f.id === t.font) ?? FONTS[0];
+  // The line whose own type the typeface, weight, size and italic set; null is the whole layer
+  const paras = t.text.split('\n').length;
+  const [picked, setPicked] = useState<number | null>(null);
+  const line = picked != null && picked < paras ? picked : null;
+  const own = line != null ? t.lineStyles?.[line] : null;
+  const e = line != null ? lineStyle(t, line) : t;
+  const setLine = (patch: LineStyle | null, tag?: string) => {
+    const all = Array.from({ length: Math.max(paras, t.lineStyles?.length ?? 0) }, (_, i) => t.lineStyles?.[i] ?? null);
+    all[line!] = patch && { ...all[line!], ...patch };
+    while (all.length && !all[all.length - 1]) all.pop();
+    set({ lineStyles: all.length ? all : undefined }, tag);
+  };
+  const setType = (patch: LineStyle, tag?: string) => (line == null ? set(patch, tag) : setLine(patch, tag && `${tag}-l${line}`));
+  const font = FONTS.find((f) => f.id === e.font) ?? FONTS[0];
 
   // Double-clicking the text on the screen comes here to edit it
   useEffect(() => {
@@ -74,14 +87,45 @@ export function TextFields({ layer }: { layer: Layer }) {
         <option value="">Insert data…</option>
         <TokenOptions />
       </select>
+      {paras > 1 && (
+        <div className={s.choice}>
+          <span className={s.label} title="Give one line its own typeface, weight, size or italic: a small line over a big name, on one scroll">
+            Type of
+          </span>
+          <div className={s.seg} role="radiogroup" aria-label="Type of which line">
+            {[null, ...Array.from({ length: Math.min(paras, 6) }, (_, i) => i)].map((i) => (
+              <button
+                key={i ?? 'all'}
+                className={s.segItem}
+                data-on={line === i}
+                aria-pressed={line === i}
+                onClick={() => setPicked(i)}
+                title={i == null ? 'Every line' : `Line ${i + 1}: ${t.text.split('\n')[i].slice(0, 40) || '(empty)'}${t.lineStyles?.[i] ? ' (has its own type)' : ''}`}
+              >
+                {i == null ? 'All' : `${i + 1}${t.lineStyles?.[i] ? '•' : ''}`}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {line != null && (
+        <p className={s.hint}>
+          Typeface, weight, size and italic now set line {line + 1} alone.{' '}
+          {own && (
+            <button className={s.linkBtn} onClick={() => setLine(null)}>
+              Match the rest
+            </button>
+          )}
+        </p>
+      )}
       <div className={s.grid2}>
         <select
           className={s.select}
-          value={t.font}
+          value={e.font}
           aria-label="Typeface"
-          onChange={(e) => {
-            const f = FONTS.find((x) => x.id === e.target.value)!;
-            set({ font: f.id, weight: (f.weights as readonly number[]).includes(t.weight) ? t.weight : f.weights[0] });
+          onChange={(ev) => {
+            const f = FONTS.find((x) => x.id === ev.target.value)!;
+            setType({ font: f.id, weight: (f.weights as readonly number[]).includes(e.weight) ? e.weight : f.weights[0] });
           }}
         >
           {FONTS.map((f) => (
@@ -90,7 +134,7 @@ export function TextFields({ layer }: { layer: Layer }) {
             </option>
           ))}
         </select>
-        <select className={s.select} value={t.weight} aria-label="Weight" onChange={(e) => set({ weight: Number(e.target.value) })} disabled={font.weights.length < 2}>
+        <select className={s.select} value={e.weight} aria-label="Weight" onChange={(ev) => setType({ weight: Number(ev.target.value) })} disabled={font.weights.length < 2}>
           {font.weights.map((w) => (
             <option key={w} value={w}>
               {w}
@@ -99,7 +143,7 @@ export function TextFields({ layer }: { layer: Layer }) {
         </select>
       </div>
       <div className={s.grid2}>
-        <NumberField label="Size" value={t.size} min={4} max={400} onChange={(v, tag) => set({ size: v }, tag)} />
+        <NumberField label="Size" value={e.size} min={4} max={400} onChange={(v, tag) => setType({ size: v }, tag)} />
         <NumberField label="Wrap" value={t.width} min={0} max={2000} step={2} onChange={(v, tag) => set({ width: v }, tag)} title="Wrap width in px. 0 keeps each line as typed." />
       </div>
       <div className={s.grid2}>
@@ -120,7 +164,7 @@ export function TextFields({ layer }: { layer: Layer }) {
             </button>
           ))}
         </div>
-        <button className={s.segSolo} data-on={t.italic} aria-pressed={t.italic} onClick={() => set({ italic: !t.italic })}>
+        <button className={s.segSolo} data-on={e.italic} aria-pressed={e.italic} onClick={() => setType({ italic: !e.italic })}>
           <em>Italic</em>
         </button>
       </div>

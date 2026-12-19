@@ -158,7 +158,16 @@ export type TextSource = {
    * anim.ts). Unset is bare type.
    */
   style?: 'scroll';
+  /**
+   * Its own type for each line as typed (by paragraph, before wrapping),
+   * over the layer's: a small italic line, a big name and a line under it,
+   * all on one scroll. A missing entry takes the layer's type.
+   */
+  lineStyles?: (LineStyle | null)[];
 };
+
+/** The type one line of a text layer sets for itself; what's unset comes from the layer */
+export type LineStyle = Partial<Pick<TextSource, 'font' | 'size' | 'weight' | 'italic'>>;
 
 /** One of the reader's books, filled in by the story. The studio draws a sample cover from the sample reader. */
 export type CoverSource = { kind: 'cover'; slot: string };

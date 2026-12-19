@@ -107,6 +107,17 @@
   line-height: 1.5;
   margin: 8px 0 0;
 }
+/* A button that reads as a link inside a hint */
+.linkBtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ui-accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
 .label {
   color: var(--ui-muted);
   font-size: 11px;
