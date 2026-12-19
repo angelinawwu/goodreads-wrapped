@@ -43,7 +43,6 @@ const PLAYS_WHEN: Record<string, ShowWhen> = {
 /** Copy that only said the usual case, and the token that says every case (its default reads exactly the same) */
 const RETEXT: [id: string, was: string, now: string][] = [
   ['l_1nq9qcl11b', 'This year you finished {books} books.', '{booksLine}'],
-  ['l_7t5hx4mf66', "Here's how the rest stacked up.", '{genresLine}'],
   ['l_gxqlwm5y9n', '{heightCm}', '{height}'],
   ['l_f26ddl55fy', 'centimeters tall.', '{heightUnit} tall.'],
   ['l_lvarmpge2d', 'You gave {hotTake} {hotTakeRating} stars, compared to the average of {hotTakeAvg}.', 'You gave {hotTake} {hotTakeStars}, compared to the average of {hotTakeAvg}.'],
