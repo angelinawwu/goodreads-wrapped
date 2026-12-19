@@ -202,7 +202,7 @@ export const LINES = {
     { id: 'tiny', when: (r) => (r.pile ?? 0) < 10, say: 'A tidy little grave. Well kept.' },
     { id: 'no-pace', when: (r) => r.pileDoneBy === null, say: "At your current pace, you'll finish it… never. Bold strategy." },
     { id: 'doable', when: (r) => r.pileDoneBy! <= r.year + 2, say: (r) => `At your pace, you'll clear it by ${r.pileDoneBy}. Honestly? Doable.` },
-    { id: 'decade', when: (r) => r.pileDoneBy! <= r.year + 10, say: (r) => `At your pace, you'll finish in ${r.pileDoneBy}. Assuming you stop adding to it. You won't.` },
+    { id: 'decade', when: (r) => r.pileDoneBy! <= r.year + 10, say: (r) => `At your pace, you'll finish in ${r.pileDoneBy}. Assuming you stop adding to it (you won't).` },
     { id: 'heirs', when: always, say: (r) => `At your pace, you'll finish in ${r.pileDoneBy}. Your descendants will be thrilled.` },
   ],
 
