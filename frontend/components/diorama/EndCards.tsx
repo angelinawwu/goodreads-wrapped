@@ -28,7 +28,7 @@ import {
 } from './ends';
 import { CoverFields, DataFields, SampleReader, ShapeFields, TextFields, type LayerPatch } from './MakeFields';
 import { writeSample } from './mine';
-import { INK_SWATCHES, newLayer, PAPER_SWATCHES, tidyAdjust, uid, type Adjust, type AdjustId, type Asset, type EndCard, type EndKind, type EndKit, type EndLayout, type Idle, type Layer, type Project, type ShapeId, type WindowLayer } from './model';
+import { INK_SWATCHES, newLayer, PAPER_SWATCHES, tidyAdjust, uid, type Adjust, type AdjustId, type Asset, type Cutout, type EndCard, type EndKind, type EndKit, type EndLayout, type Idle, type Layer, type Project, type ShapeId, type WindowLayer } from './model';
 import { SHAPES, TEXT_DEFAULT } from './place';
 import { pastedImages, uploadAsset } from './Stage';
 import { useStudio } from './store';
@@ -109,6 +109,55 @@ function sceneLayer(project: Project, card: EndCard, name: string, source: Layer
   const book = assets.length ? { ...project, assets: [...project.assets, ...assets] } : project;
   l.scale = sizeLayer(l, bookOf(book, card), depth, project.frame, size);
   return l;
+}
+
+/* -------------------------------------------------------------- clipboard -- */
+
+/** Copied layers travel through the system clipboard as text with this mark, so they paste into another tab too */
+const CLIP_MARK = 'diorama-end-layers:';
+/** Copied layers, where they came from, and the pieces and plates they show (for pasting into another book) */
+type EndClip = { project: string; from: 'scene' | 'layout'; owner: string; layers: WindowLayer[]; cutouts: Cutout[]; assets: Asset[] };
+/** Pastes so far of the clip on the clipboard into where it came from, so each lands a step further off */
+let pastes = { text: '', n: 0 };
+
+function clipOf(project: Project, layers: WindowLayer[], from: EndClip['from'], owner: string): EndClip {
+  const cutIds = new Set(layers.flatMap((l) => (l.source.kind === 'cutout' ? [l.source.id] : [])));
+  const cutouts = project.cutouts.filter((c) => cutIds.has(c.id));
+  const assetIds = new Set([...cutouts.map((c) => c.assetId), ...layers.flatMap((l) => (l.source.kind === 'asset' ? [l.source.id] : []))]);
+  return { project: project.id, from, owner, layers, cutouts, assets: project.assets.filter((a) => assetIds.has(a.id)) };
+}
+
+/**
+ * Puts copied layers into a layout or a card's scene, as fresh layers, with
+ * any pieces and plates this book lacks, in one undo step. A scene layer
+ * pasted into a layout keeps its size and place on the card: it's brought
+ * forward to the layout's plane. Returns the new layers' ids.
+ */
+function pasteInto(clip: EndClip, to: { where: 'scene' | 'layout'; id: string }, step: number): string[] {
+  const layers = clip.layers.map((l): WindowLayer => {
+    const k = to.where === 'layout' && clip.from === 'scene' ? depthScale(1, -l.z) : 1;
+    return {
+      ...structuredClone(l),
+      id: uid('l_'),
+      x: round(l.x * k + step, 1),
+      y: round(l.y * k - step, 1),
+      scale: round(l.scale * k, 4),
+      ...(to.where === 'layout' ? { z: 0 } : {}),
+    };
+  });
+  st().edit((p) => {
+    const k = endKitOf(p);
+    const cutouts = clip.cutouts.filter((c) => !p.cutouts.some((x) => x.id === c.id));
+    const assets = clip.assets.filter((a) => !p.assets.some((x) => x.id === a.id));
+    const into = <T extends { id: string; layers: WindowLayer[] }>(o: T): T => (o.id === to.id ? { ...o, layers: [...o.layers, ...layers] } : o);
+    return {
+      ...p,
+      cutouts: cutouts.length ? [...p.cutouts, ...cutouts] : p.cutouts,
+      assets: assets.length ? [...p.assets, ...assets] : p.assets,
+      ends: to.where === 'layout' ? { ...k, layouts: k.layouts.map(into) } : { ...k, cards: k.cards.map(into) },
+    };
+  });
+  return layers.map((l) => l.id);
 }
 
 const openCut = (assetId: string, cutoutId: string | null = null) => st().set('cut', { assetId, cutoutId });
@@ -244,9 +293,76 @@ export default function EndCards() {
       }
     };
   });
+  /* ------------------------------------- copy, cut and paste layers */
+  const clipRef = useRef<{ copy: (ev: ClipboardEvent, cut: boolean) => void; paste: (text: string) => void }>({ copy: () => {}, paste: () => {} });
+  useEffect(() => {
+    clipRef.current = {
+      copy(ev, cut) {
+        if (!layer || !ev.clipboardData || window.getSelection()?.toString()) return;
+        const from = layoutIds.has(layer.id) ? 'layout' : 'scene';
+        const owner = from === 'layout' ? layout?.id : card?.id;
+        if (!owner) return;
+        ev.preventDefault();
+        ev.clipboardData.setData('text/plain', CLIP_MARK + JSON.stringify(clipOf(project, [layer], from, owner)));
+        // A cut pasted back where it was lands there; a copy lands a step off
+        pastes = { text: '', n: cut ? -1 : 0 };
+        if (cut && !layer.locked) {
+          removeLayer(layer.id);
+          setLid(null);
+        }
+      },
+      paste(text) {
+        let clip: EndClip;
+        try {
+          clip = JSON.parse(text.slice(CLIP_MARK.length));
+        } catch {
+          clip = null as unknown as EndClip;
+        }
+        if (!Array.isArray(clip?.layers)) {
+          toast.error('Couldn’t paste those layers');
+          return;
+        }
+        // Into the layout being edited; on a card, a layout's layer goes into the card's layout and anything else into its scene
+        const to =
+          tab === 'layouts'
+            ? editingLayout && { where: 'layout' as const, id: editingLayout.id }
+            : tab === 'cards' && card
+              ? clip.from === 'layout' && layout
+                ? { where: 'layout' as const, id: layout.id }
+                : { where: 'scene' as const, id: card.id }
+              : null;
+        if (!to) {
+          toast(tab === 'reader' ? 'Open a card or a layout to paste into' : 'Make one to paste into first');
+          return;
+        }
+        // Right on top of the original is invisible: each paste back where it came from steps down and to the right
+        if (pastes.text !== text) pastes = { text, n: pastes.text ? 0 : pastes.n };
+        pastes.n++;
+        const home = clip.project === project.id && clip.from === to.where && clip.owner === to.id;
+        const ids = pasteInto(clip, to, home ? 16 * pastes.n : 0);
+        setLid(ids[ids.length - 1] ?? null);
+      },
+    };
+  });
+  useEffect(() => {
+    const copy = (ev: ClipboardEvent) => !st().cut && !typingIn(ev.target) && clipRef.current.copy(ev, false);
+    const cut = (ev: ClipboardEvent) => !st().cut && !typingIn(ev.target) && clipRef.current.copy(ev, true);
+    window.addEventListener('copy', copy);
+    window.addEventListener('cut', cut);
+    return () => {
+      window.removeEventListener('copy', copy);
+      window.removeEventListener('cut', cut);
+    };
+  }, []);
   useEffect(() => {
     const paste = (ev: ClipboardEvent) => {
       if (st().cut || typingIn(ev.target) || !ev.clipboardData) return;
+      const plain = ev.clipboardData.getData('text/plain');
+      if (plain.startsWith(CLIP_MARK)) {
+        ev.preventDefault();
+        clipRef.current.paste(plain);
+        return;
+      }
       const images = pastedImages(ev.clipboardData);
       if (!images) return;
       ev.preventDefault();
@@ -1317,7 +1433,7 @@ function LayerInspector({
             <button className={s.iconBtn} data-on={!!layer.locked} aria-pressed={!!layer.locked} onClick={() => patch({ locked: !layer.locked })} title={layer.locked ? 'Unlock: drag it on the stage again' : 'Lock: clicks still pick it, drags leave it be'}>
               {layer.locked ? <Lock size={13} /> : <LockOpen size={13} />}
             </button>
-            <button className={s.iconBtn} onClick={() => onPick(duplicateLayer(layer.id))} title="Duplicate (⌘D)">
+            <button className={s.iconBtn} onClick={() => onPick(duplicateLayer(layer.id))} title="Duplicate (⌘D). ⌘C and ⌘V copy it to another layout or card">
               <Copy size={13} />
             </button>
             <button className={s.iconBtn} onClick={() => (removeLayer(layer.id), onGone())} title="Delete (⌫)">
