@@ -1,7 +1,7 @@
 'use client';
 
 import { FONTS, fontCss, fontVariables } from '../cutout/fonts';
-import { coverBook, fillText } from './data';
+import { coverBook, fillLines } from './data';
 import type { CoverSource, Hole, HoleShape, PaperSource, ShapeId, TextSource } from './model';
 
 /**
@@ -411,7 +411,9 @@ const measure = () => (measurer ??= document.createElement('canvas').getContext(
 /** Lays out the text's lines (wrapped to width if set, each paragraph in its own type), its initial, and its size. */
 export function layoutText(t: TextSource, sample: Record<string, string>): TextLayout {
   const ctx = measure();
-  const filled = fillText(t.text, sample);
+  // Kept lines remember which typed line they were, for their own type
+  const kept = fillLines(t.text, sample);
+  const filled = kept.map((l) => l.text).join('\n');
   const setType = (st: TextSource) => {
     ctx.font = fontOf(st, st.size);
     ctx.letterSpacing = `${(st.tracking / 1000) * st.size}px`;
@@ -441,7 +443,7 @@ export function layoutText(t: TextSource, sample: Record<string, string>): TextL
     lines.push({ text, w: text ? ctx.measureText(text).width : 0, st, ascent: m.actualBoundingBoxAscent, descent: m.actualBoundingBoxDescent });
   };
   body.split('\n').forEach((para, p) => {
-    const st = lineStyle(t, p);
+    const st = lineStyle(t, kept[p]?.line ?? p);
     setType(st);
     if (!t.width) return push(para, st);
     const words = para.split(/(\s+)/).filter(Boolean);

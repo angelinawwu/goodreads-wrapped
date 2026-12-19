@@ -66,20 +66,27 @@ export const playingFor = () => playing;
 export const sampleOf = (p: Pick<Project, 'sample'>): Record<string, string> =>
   playing ? { ...TYPICAL, ...p.sample, ...playing } : { ...TYPICAL, ...p.sample, ...myReader()?.values };
 
-/**
- * {tokens} filled from the sample. Unknown tokens stay as typed, so a typo shows.
- * A line whose every token is empty for this reader is left out, so "top author:"
- * doesn't stand there with no author after it.
- */
+/** {tokens} filled from the sample. Unknown tokens stay as typed, so a typo shows. */
 export function fillText(text: string, sample: Record<string, string>) {
+  return fillLines(text, sample)
+    .map((l) => l.text)
+    .join('\n');
+}
+
+/**
+ * Each line as typed, filled, with its index among the typed lines (which
+ * per-line type goes by). A line whose every token is empty for this reader
+ * is left out, so "top author:" doesn't stand there with no author after it.
+ */
+export function fillLines(text: string, sample: Record<string, string>) {
   return text
     .split('\n')
-    .filter((line) => {
-      const ids = [...line.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+    .map((line, i) => ({ line: i, typed: line }))
+    .filter(({ typed }) => {
+      const ids = [...typed.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
       return !ids.length || ids.some((id) => !(id in sample) || sample[id].trim());
     })
-    .map((line) => line.replace(/\{(\w+)\}/g, (m, id: string) => (id in sample ? sample[id] : m)))
-    .join('\n');
+    .map(({ line, typed }) => ({ line, text: typed.replace(/\{(\w+)\}/g, (m, id: string) => (id in sample ? sample[id] : m)) }));
 }
 
 export const numberOf = (v: string | undefined) => {
