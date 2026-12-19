@@ -6,7 +6,7 @@ import { FONTS } from '../cutout/fonts';
 import { COVER_SLOTS, myReader, SAMPLE_READERS, sampleOf, TOKENS } from './data';
 import { forgetMyReader, loadMyLibrary, writeSample } from './mine';
 import { lineStyle, outline } from './make';
-import { INK_SWATCHES, uid, type CoverSource, type Hole, type HoleShape, type Layer, type PaperEdge, type PaperSource, type LineStyle, type ShapeId, type TextSource } from './model';
+import { INK_SWATCHES, uid, type CoverSource, type Hole, type HoleShape, type Layer, type PaperEdge, type PaperSource, type LineStyle, type ShapeId, type ShowWhen, type TextSource } from './model';
 import { doorRow, SHAPES, TEAR_SPOTS, tornHole } from './place';
 import { useStudio } from './store';
 import { NumberField, Section, Swatches } from './Inspector';
@@ -336,22 +336,7 @@ export function DataFields({ layer }: { layer: Layer }) {
   const w = layer.when, f = layer.fill;
   return (
     <Section title="Data" fold={!w && !f}>
-      <label className={s.fieldRow}>
-        <span>Show when</span>
-        <select className={s.select} value={w?.token ?? ''} onChange={(e) => st.updateLayer(layer.id, { when: e.target.value ? { token: e.target.value, op: w?.op ?? '>=', value: w?.value ?? 1 } : undefined })}>
-          <option value="">Always</option>
-          <TokenOptions numeric />
-        </select>
-      </label>
-      {w && (
-        <div className={s.grid2}>
-          <select className={s.select} value={w.op} onChange={(e) => st.updateLayer(layer.id, { when: { ...w, op: e.target.value as '>=' | '<' } })} aria-label="Comparison">
-            <option value=">=">at least</option>
-            <option value="<">under</option>
-          </select>
-          <NumberField label="" value={w.value} step={0.5} digits={1} onChange={(v, tag) => st.updateLayer(layer.id, { when: { ...w, value: v } }, tag ?? `when-${layer.id}`)} />
-        </div>
-      )}
+      <WhenFields label="Show when" when={w} tag={`when-${layer.id}`} onChange={(when, tag) => st.updateLayer(layer.id, { when }, tag)} />
       <label className={s.fieldRow}>
         <span>Fill from</span>
         <select className={s.select} value={f?.token ?? ''} onChange={(e) => st.updateLayer(layer.id, { fill: e.target.value ? { token: e.target.value, max: f?.max ?? 100 } : undefined })}>
@@ -361,6 +346,30 @@ export function DataFields({ layer }: { layer: Layer }) {
       </label>
       {f && <NumberField label="Full at" value={f.max} min={0.01} step={1} onChange={(v, tag) => st.updateLayer(layer.id, { fill: { ...f, max: v } }, tag ?? `fill-${layer.id}`)} title="The value that fills it completely. It wipes in from its hinge." />}
     </Section>
+  );
+}
+
+/** A condition on the reader's data: a numeric token, at least or under a value. Unset is always. */
+export function WhenFields({ label, when: w, tag, onChange, always = 'Always' }: { label: string; when: ShowWhen | undefined; tag: string; onChange: (when: ShowWhen | undefined, tag?: string) => void; always?: string }) {
+  return (
+    <>
+      <label className={s.fieldRow}>
+        <span>{label}</span>
+        <select className={s.select} value={w?.token ?? ''} onChange={(e) => onChange(e.target.value ? { token: e.target.value, op: w?.op ?? '>=', value: w?.value ?? 1 } : undefined)}>
+          <option value="">{always}</option>
+          <TokenOptions numeric />
+        </select>
+      </label>
+      {w && (
+        <div className={s.grid2}>
+          <select className={s.select} value={w.op} onChange={(e) => onChange({ ...w, op: e.target.value as '>=' | '<' })} aria-label="Comparison">
+            <option value=">=">at least</option>
+            <option value="<">under</option>
+          </select>
+          <NumberField label="" value={w.value} step={0.5} digits={1} onChange={(v, t) => onChange({ ...w, value: v }, t ?? tag)} />
+        </div>
+      )}
+    </>
   );
 }
 

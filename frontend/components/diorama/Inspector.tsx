@@ -4,7 +4,8 @@ import { useRef, useState } from 'react';
 import { ChevronRight, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Lock, LockOpen, Scissors, Trash2, Crosshair, Navigation } from 'lucide-react';
 import { bezierOf, CUE, EASES, SCROLL_CUE, ease, keyAt, keyEase, keyedLook, locate, poseAt } from './anim';
 import { clampAdjust, EASE_MATCH, EASE_TRAVEL, FRAMES, newPage, newTurn, PAPER_SWATCHES, type PageCurl, SOFTNESS, tidyAdjust, uid, type Adjust, type Advance, type Easing, type Idle, type Key, type Layer, type LookKey, type Pivot, type Prop, type Screen } from './model';
-import { Choice, CoverFields, DataFields, SampleReader, ShapeFields, TextFields } from './MakeFields';
+import { Choice, CoverFields, DataFields, SampleReader, ShapeFields, TextFields, WhenFields } from './MakeFields';
+import { passes, sampleOf } from './data';
 import { atDistance, placePageSheet, TEAR_SPOTS, tornHole } from './place';
 import { eyeOf } from './Stage';
 import { isBars } from './bars';
@@ -635,6 +636,8 @@ function ScreenPanel({ id }: { id: string }) {
           options={[['tap', 'Tap'], ['hold', 'Hold'], ['auto', 'Auto']]}
           onChange={(advance) => st.updateScreen(id, { advance: advance === 'tap' ? undefined : advance })}
         />
+        <WhenFields label="Plays when" always="Always" when={sc.when} tag={`swhen-${id}`} onChange={(when, tag) => st.updateScreen(id, { when }, tag)} />
+        {sc.when && !passes(sc, sampleOf(project)) && <p className={s.hint}>The sample reader skips this screen: the story flies straight past it.</p>}
         <button className={s.btn} onClick={() => st.goToScreen(id)}>
           <Navigation size={13} /> Go there
         </button>

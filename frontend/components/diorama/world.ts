@@ -4,7 +4,7 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { scrollRoll, rollRadius } from './parchment';
 import { cameraAt, cuePose, unfurlAt, lookAt, pageSheetHidden, poseAt, samplePath, turnPose, windowEnterAt, wipedAt, type PageTurn } from './anim';
 import { buildPiece, pieceKey, sourceSize, type Piece } from './assets';
-import { coverBook, fillOf, passes, sampleOf } from './data';
+import { coverBook, fillOf, passes, sampleOf, skippedScreens } from './data';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
 import { bookFor, kitOf, renderWindows, windowTemplates, type SlotView } from './windows';
 import { isScene, nameOfArchetype, revealAt, sceneFor, sceneKitOf } from './archetypes';
@@ -1168,6 +1168,8 @@ export class World {
     const bg = this.wiped.paper ? rawColor(this.wiped.paper) : new THREE.Color(project.background);
     const grade = this.compare ? undefined : lookAt(project.gradeKeys, project.grade, project.screens, t);
     const sample = sampleOf(project);
+    // A screen this reader skips is flown straight past: its scenery stays, its words and books don't
+    const skipped = skippedScreens(project, sample);
     const lit: { node: LayerNode; layer: Layer; z: number; rot: number; scale: number }[] = [];
     for (const layer of project.layers) {
       const node = this.layers.get(layer.id);
@@ -1176,7 +1178,8 @@ export class World {
       // A page wipe clears what came before it from view, but keeps it in the book
       // So does the reader's data: a layer that doesn't pass its "show when", or a cover slot with no book
       const noBook = layer.source.kind === 'cover' && !coverBook(layer.source.slot, sample).title;
-      node.root.visible = !layer.hidden && !this.wiped.layers.has(layer.id) && passes(layer, sample) && !noBook && !pageSheetHidden(project, layer, t);
+      const skippedData = !!layer.screen && skipped.has(layer.screen) && (layer.source.kind === 'text' || layer.source.kind === 'cover');
+      node.root.visible = !layer.hidden && !this.wiped.layers.has(layer.id) && passes(layer, sample) && !noBook && !skippedData && !pageSheetHidden(project, layer, t);
       if (node.live && node.root.visible) this.drawLive(node, layer, project, sample, t, idleT);
       node.root.position.set(p.x, p.y, p.z);
       node.root.rotation.set(0, 0, (p.rotation * Math.PI) / 180);

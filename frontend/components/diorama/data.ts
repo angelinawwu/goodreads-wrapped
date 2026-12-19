@@ -82,6 +82,11 @@ export function passes(layer: Pick<Layer, 'when'>, sample: Record<string, string
   return w.op === '>=' ? v >= w.value : v < w.value;
 }
 
+/** The screens this reader skips: each one whose "plays when" doesn't pass */
+export function skippedScreens(p: Pick<Project, 'screens'>, sample: Record<string, string>) {
+  return new Set(p.screens.filter((sc) => sc.when && !passes(sc, sample)).map((sc) => sc.id));
+}
+
 /** How much a layer's data lets it fill, 0–1 (1 without a binding). */
 export function fillOf(layer: Pick<Layer, 'fill'>, sample: Record<string, string>) {
   const f = layer.fill;

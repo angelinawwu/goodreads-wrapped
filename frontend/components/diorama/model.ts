@@ -366,6 +366,12 @@ export type Screen = {
   name: string;
   /** Unset is a tap */
   advance?: Advance;
+  /**
+   * Only plays for readers whose data passes, e.g. the rating screen when
+   * showRating ≥ 1. The story flies straight past it for everyone else,
+   * without its text or covers. Unset plays for everyone.
+   */
+  when?: ShowWhen;
   /** When the camera arrives here, seconds from the start */
   t: number;
   /** How long it rests here */
