@@ -81,8 +81,8 @@ type State = {
   record: boolean;
   leftTab: 'layers' | 'library';
   cut: CutTarget | null;
-  /** The scene tool open over the studio, if any: the genre windows, or the archetype scenes (the same tool) */
-  windows: false | 'genres' | 'archetypes';
+  /** The scene tool open over the studio, if any: the genre windows, the archetype scenes (the same tool), or the end cards */
+  windows: false | 'genres' | 'archetypes' | 'ends';
   present: boolean;
   /**
    * How Present runs: 'play' plays the whole book through like the timeline (← → jump between screens);
