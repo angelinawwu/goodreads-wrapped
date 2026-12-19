@@ -50,7 +50,19 @@ export function setMyReader(next: { values: Record<string, string>; label: strin
   } catch {}
 }
 
-export const sampleOf = (p: Pick<Project, 'sample'>): Record<string, string> => ({ ...TYPICAL, ...p.sample, ...myReader()?.values });
+/**
+ * The reader a story is being played for (the /wrapped player), over every
+ * sample: set while their story plays, so the book draws their data and
+ * never the designer's.
+ */
+let playing: Record<string, string> | null = null;
+
+export function playAs(values: Record<string, string> | null) {
+  playing = values;
+}
+
+export const sampleOf = (p: Pick<Project, 'sample'>): Record<string, string> =>
+  playing ? { ...TYPICAL, ...p.sample, ...playing } : { ...TYPICAL, ...p.sample, ...myReader()?.values };
 
 /** {tokens} filled from the sample. Unknown tokens stay as typed, so a typo shows. */
 export function fillText(text: string, sample: Record<string, string>) {
@@ -62,7 +74,7 @@ export const numberOf = (v: string | undefined) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-/** Whether a layer's "show when" passes for the sample. */
+/** Whether a layer's "show when" (or a screen's "plays when") passes for the sample. */
 export function passes(layer: Pick<Layer, 'when'>, sample: Record<string, string>) {
   const w = layer.when;
   if (!w) return true;

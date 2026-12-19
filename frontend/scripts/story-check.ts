@@ -75,7 +75,8 @@ const book = (s: Spec): LibraryBook & { d: BookDetails } => ({
   shelves: s.shelves ?? [],
   review: s.review,
   readCount: 1,
-  d: { genres: s.genres, cover: `https://covers.openlibrary.org/b/id/${nextId}-L.jpg` },
+  // No cover: a made-up id would put a stranger's real cover on the Studio's sample books
+  d: { genres: s.genres },
 });
 
 const at = (i: number, y = YEAR) => `${y}-${String((i % 12) + 1).padStart(2, '0')}-${String((i % 27) + 1).padStart(2, '0')}`;
