@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 /**
  * Tilting the genre windows in 3D. The eye swings round each scene's middle
@@ -14,7 +14,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
  * instead, and they settle back level when you let go.
  */
 
-type V = { x: number; y: number };
+export type V = { x: number; y: number };
 export type LookMode = 'tilt' | 'drag';
 
 /** The furthest the eye swings each way, as a share of the frame's width */
@@ -47,73 +47,32 @@ function tiltFree() {
   return !!DOE && typeof DOE.requestPermission !== 'function';
 }
 
-export function useLook(W: number) {
-  // Whether a tilt reading arrived; false once a second has passed without one
-  const [sensed, setSensed] = useState<boolean | null>(null);
-  const [dragged, setDragged] = useState(false);
-  const reduced = useSyncExternalStore(onReduce, () => window.matchMedia(REDUCE).matches, () => false);
-  const free = useSyncExternalStore(nothing, tiltFree, () => false);
-  // A popup to ask for the sensor isn't worth it: drag instead
-  const canTilt = free && !reduced;
-  const mode: LookMode | null = !canTilt || sensed === false ? 'drag' : sensed ? 'tilt' : null;
-  const st = useRef({ tilt: { x: 0, y: 0 } as V, drag: { x: 0, y: 0 } as V, dragging: false, cur: { x: 0, y: 0 } as V, last: 0, W, hint: false });
-  useEffect(() => {
-    st.current.W = W;
-  }, [W]);
+/**
+ * The look itself, outside React: where tilt, a drag or the hint sway put the
+ * eye, eased every frame. The Studio's window and archetype stages drive it
+ * through useLook; the story's Player and the home book drive the same rig
+ * (createLookDrag in useLookDrag.ts), so a drag feels the same everywhere.
+ */
+export class LookRig {
+  tilt: V = { x: 0, y: 0 };
+  drag: V = { x: 0, y: 0 };
+  dragging = false;
+  cur: V = { x: 0, y: 0 };
+  last = 0;
+  hint = false;
+  constructor(public W: number) {}
 
-  useEffect(() => {
-    const s = st.current;
-    if (!canTilt) return;
-    let rest: { b: number; g: number } | null = null;
-    const on = (e: DeviceOrientationEvent) => {
-      // Desktops often send one empty reading: no sensor
-      if (e.beta == null || e.gamma == null) return;
-      if (!rest) {
-        rest = { b: e.beta, g: e.gamma };
-        clearTimeout(none);
-        setSensed(true);
-      }
-      // However you hold it becomes level after a moment, so only a tilt from there looks around
-      rest.b += (e.beta - rest.b) * SETTLE;
-      rest.g += (e.gamma - rest.g) * SETTLE;
-      const db = clamp(e.beta - rest.b, TILT_DEG), dg = clamp(e.gamma - rest.g, TILT_DEG);
-      // Tipping the right edge away turns the screen to face right, so the eye sits off to its left;
-      // tipping the top away turns it to face up, so the eye sits below
-      const dx = -dg, dy = db;
-      // Into screen axes when the phone is turned on its side
-      const a = ((screen.orientation?.angle ?? 0) * Math.PI) / 180;
-      const sx = dx * Math.cos(a) + dy * Math.sin(a), sy = -dx * Math.sin(a) + dy * Math.cos(a);
-      const k = (REACH * st.current.W) / TILT_DEG;
-      s.tilt = { x: sx * k, y: sy * k };
-    };
-    window.addEventListener('deviceorientation', on);
-    // Nothing within a second: there's no sensor to read
-    const none = window.setTimeout(() => setSensed((v) => v ?? false), 1000);
-    return () => {
-      window.removeEventListener('deviceorientation', on);
-      clearTimeout(none);
-      s.tilt = { x: 0, y: 0 };
-    };
-  }, [canTilt]);
-
-  // Only a drag-to-look screen that hasn't been dragged yet hints at it
-  const hinting = mode === 'drag' && !dragged;
-  useEffect(() => {
-    st.current.hint = hinting && !reduced;
-  }, [hinting, reduced]);
-
-  /** The eye's offset for a frame drawn at `now` (ms), eased toward where tilt, drag or hint put it */
-  const sample = useCallback((now: number): V => {
-    const s = st.current;
-    const dt = s.last ? Math.min(0.1, (now - s.last) / 1000) : 0;
-    s.last = now;
-    const L = REACH * s.W;
-    let tx = s.tilt.x, ty = s.tilt.y;
-    if (s.dragging) {
+  /** The eye's offset, in frame px, for a frame drawn at `now` (ms), eased toward where tilt, drag or hint put it */
+  sample(now: number): V {
+    const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0;
+    this.last = now;
+    const L = REACH * this.W;
+    let tx = this.tilt.x, ty = this.tilt.y;
+    if (this.dragging) {
       // Like turning it by the near edge: what's nearest follows the finger. Tips less the further you pull
-      tx -= L * Math.tanh((s.drag.x * DRAG_GAIN) / L);
-      ty -= L * Math.tanh((s.drag.y * DRAG_GAIN) / L);
-    } else if (s.hint) {
+      tx -= L * Math.tanh((this.drag.x * DRAG_GAIN) / L);
+      ty -= L * Math.tanh((this.drag.y * DRAG_GAIN) / L);
+    } else if (this.hint) {
       const t = (now / 1000) % SWAY_EVERY_S;
       if (t < SWAY_S) {
         const p = (t / SWAY_S) * Math.PI * 2;
@@ -123,20 +82,112 @@ export function useLook(W: number) {
       }
     }
     // Follows a finger closely; settles back softer, without overshoot
-    const f = 1 - Math.exp(-dt * (s.dragging ? 28 : 9));
-    s.cur = { x: s.cur.x + (tx - s.cur.x) * f, y: s.cur.y + (ty - s.cur.y) * f };
-    return s.cur;
-  }, []);
+    const f = 1 - Math.exp(-dt * (this.dragging ? 28 : 9));
+    this.cur = { x: this.cur.x + (tx - this.cur.x) * f, y: this.cur.y + (ty - this.cur.y) * f };
+    return this.cur;
+  }
 
-  const drag = useCallback((d: V) => {
-    st.current.dragging = true;
-    st.current.drag = d;
-    setDragged(true);
-  }, []);
-  const release = useCallback(() => {
-    st.current.dragging = false;
-    st.current.drag = { x: 0, y: 0 };
-  }, []);
+  /** The furthest the eye swings each way, in frame px */
+  get reach() {
+    return REACH * this.W;
+  }
+
+  setWidth(W: number) {
+    this.W = W;
+  }
+
+  setHint(on: boolean) {
+    this.hint = on;
+  }
+
+  /** A drag of d frame px from where it started */
+  dragTo(d: V) {
+    this.dragging = true;
+    this.drag = d;
+  }
+
+  release() {
+    this.dragging = false;
+    this.drag = { x: 0, y: 0 };
+  }
+}
+
+/**
+ * Reads the phone's tilt into a rig, where the browser hands it over without
+ * a popup. Calls onSensed(true) at the first reading, or onSensed(false) once
+ * a second has passed without one. Returns the cleanup.
+ */
+export function senseTilt(rig: LookRig, onSensed: (v: boolean) => void) {
+  if (typeof window === 'undefined' || !tiltFree() || window.matchMedia(REDUCE).matches) {
+    onSensed(false);
+    return () => {};
+  }
+  let rest: { b: number; g: number } | null = null;
+  const on = (e: DeviceOrientationEvent) => {
+    // Desktops often send one empty reading: no sensor
+    if (e.beta == null || e.gamma == null) return;
+    if (!rest) {
+      rest = { b: e.beta, g: e.gamma };
+      clearTimeout(none);
+      onSensed(true);
+    }
+    // However you hold it becomes level after a moment, so only a tilt from there looks around
+    rest.b += (e.beta - rest.b) * SETTLE;
+    rest.g += (e.gamma - rest.g) * SETTLE;
+    const db = clamp(e.beta - rest.b, TILT_DEG), dg = clamp(e.gamma - rest.g, TILT_DEG);
+    // Tipping the right edge away turns the screen to face right, so the eye sits off to its left;
+    // tipping the top away turns it to face up, so the eye sits below
+    const dx = -dg, dy = db;
+    // Into screen axes when the phone is turned on its side
+    const a = ((screen.orientation?.angle ?? 0) * Math.PI) / 180;
+    const sx = dx * Math.cos(a) + dy * Math.sin(a), sy = -dx * Math.sin(a) + dy * Math.cos(a);
+    const k = rig.reach / TILT_DEG;
+    rig.tilt = { x: sx * k, y: sy * k };
+  };
+  window.addEventListener('deviceorientation', on);
+  // Nothing within a second: there's no sensor to read
+  const none = window.setTimeout(() => onSensed(false), 1000);
+  return () => {
+    window.removeEventListener('deviceorientation', on);
+    clearTimeout(none);
+    rig.tilt = { x: 0, y: 0 };
+  };
+}
+
+export function useLook(W: number) {
+  // Whether a tilt reading arrived; false once a second has passed without one
+  const [sensed, setSensed] = useState<boolean | null>(null);
+  const [dragged, setDragged] = useState(false);
+  const reduced = useSyncExternalStore(onReduce, () => window.matchMedia(REDUCE).matches, () => false);
+  const free = useSyncExternalStore(nothing, tiltFree, () => false);
+  // A popup to ask for the sensor isn't worth it: drag instead
+  const canTilt = free && !reduced;
+  const mode: LookMode | null = !canTilt || sensed === false ? 'drag' : sensed ? 'tilt' : null;
+  const [rig] = useState(() => new LookRig(W));
+  useEffect(() => {
+    rig.setWidth(W);
+  }, [rig, W]);
+
+  useEffect(() => {
+    if (!canTilt) return;
+    return senseTilt(rig, (v) => setSensed((s) => (v ? true : (s ?? false))));
+  }, [rig, canTilt]);
+
+  // Only a drag-to-look screen that hasn't been dragged yet hints at it
+  const hinting = mode === 'drag' && !dragged;
+  useEffect(() => {
+    rig.setHint(hinting && !reduced);
+  }, [rig, hinting, reduced]);
+
+  const sample = useCallback((now: number): V => rig.sample(now), [rig]);
+  const drag = useCallback(
+    (d: V) => {
+      rig.dragTo(d);
+      setDragged(true);
+    },
+    [rig],
+  );
+  const release = useCallback(() => rig.release(), [rig]);
 
   return { mode, hinting, reduced, sample, drag, release };
 }

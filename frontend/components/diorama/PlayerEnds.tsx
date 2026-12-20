@@ -1,103 +1,294 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { cardImage, download, drawCard } from './ends';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { sampleOf } from './data';
+import { cardImage, download, drawCard, endKitOf, isSimpleCard, makeSimpleCard, SIMPLE_PAPERS } from './ends';
 import type { EndCard, Project } from './model';
 import s from './player.module.css';
 
 /**
- * The end of a played story: the end cards this reader gets (ends.ts
- * cardsFor), side by side to swipe through, as Wrapped's are. Each is drawn
- * live, so its idle loops keep moving, and saved as a full-resolution image.
+ * The end of a played story: the reader's fancy designed cards first (archetype,
+ * top genre), followed by a simple textured-paper option with colors drawn from
+ * the app's palette. A finger or mouse drags them 1:1 with flick support, a
+ * trackpad swipes them, and ← → step through them. Each is drawn live and saved
+ * as a full-resolution PNG. Used by both the story (Player) and StudioEnds.
  */
 
-/** Room between two cards, px */
 const GAP = 14;
+const THROUGH = 0.18;
+const FLICK = 0.45; // px per ms
+const EASE = 'cubic-bezier(0.23, 1, 0.32, 1)'; // ease-out-quint
+const SETTLE_S = 0.32;
+const SETTLE = `transform ${SETTLE_S}s ${EASE}`;
+/** A card off to the side: how much smaller and fainter than the one in front */
+const SIDE_SCALE = 0.06;
+const SIDE_FADE = 0.45;
+/** A new paper colour fades over the old one (ms) */
+const RECOLOUR = 240;
 
-export default function PlayerEnds({ project, cards, onAgain, onDone }: { project: Project; cards: EndCard[]; onAgain: () => void; onDone?: () => void }) {
+type Props = {
+  project: Project;
+  cards: EndCard[];
+  onAgain: () => void;
+  onDone?: () => void;
+  /** What the done button says: "Start over" in the story */
+  doneLabel?: string;
+  /** ← on the first card: back to the story's last screen */
+  onBack?: () => void;
+};
+
+export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel = 'Start over', onBack }: Props) {
   const W = project.frame.w, H = project.frame.h;
   const row = useRef<HTMLDivElement>(null);
-  const [cardW, setCardW] = useState(0);
+  const track = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
   const [at, setAt] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [paperIdx, setPaperIdx] = useState(0);
+  const drag = useRef<{ id: number; x0: number; y0: number; dx: number; t: number; v: number; on: boolean } | null>(null);
+  const moved = useRef(false);
+  const wheel = useRef({ sum: 0, last: 0 });
+  const cardEls = useRef<(HTMLElement | null)[]>([]);
+  /** Each card's picture, made as it comes to the front, so saving it shares at once (a phone's share sheet needs the tap still fresh) */
+  const images = useRef(new Map<string, Promise<Blob>>());
+  const sample = sampleOf(project);
 
-  // As tall as the row lets it be, and never so wide that the next card can't peek in
+  // Fancy designed cards first, then the simple textured-paper option (with selectable app colors)
+  const allCards = useMemo(() => {
+    const kit = endKitOf(project);
+    return [...cards, makeSimpleCard(kit, SIMPLE_PAPERS[paperIdx] ?? SIMPLE_PAPERS[0])];
+  }, [project, cards, paperIdx]);
+
   useEffect(() => {
     const el = row.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setCardW(Math.floor(Math.min(el.clientHeight * (W / H), el.clientWidth * 0.8))));
+    const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [W, H]);
+  }, []);
 
-  const go = (i: number) => {
-    const el = row.current;
-    if (!el || !cardW) return;
-    const to = Math.max(0, Math.min(cards.length - 1, i));
-    el.scrollTo({ left: to * (cardW + GAP), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const cardW = Math.floor(Math.min(box.h * (W / H), box.w * 0.78));
+  const cardH = (cardW * H) / W;
+  const pitch = cardW + GAP;
+  const restX = (i: number) => box.w / 2 - cardW / 2 - i * pitch;
+
+  /**
+   * The row at x, and every card sized for how near the middle it is: one motion,
+   * so a card grows as it slides in (1:1 under a finger) instead of after it lands
+   */
+  const place = (x: number, animate: boolean) => {
+    const el = track.current;
+    if (!el) return;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const moving = animate && !still;
+    el.style.transition = moving ? SETTLE : 'none';
+    el.style.transform = `translate3d(${x}px, 0, 0)`;
+    const pos = pitch > 0 ? (box.w / 2 - cardW / 2 - x) / pitch : at;
+    cardEls.current.forEach((card, i) => {
+      if (!card) return;
+      const off = Math.min(1, Math.abs(i - pos));
+      card.style.transition = animate ? `transform ${SETTLE_S}s ${EASE}, opacity ${SETTLE_S}s ${EASE}` : 'none';
+      card.style.transform = still ? 'none' : `scale(${1 - SIDE_SCALE * off})`;
+      card.style.opacity = String(1 - SIDE_FADE * off);
+    });
   };
 
-  // ← → move between the cards
+  useEffect(() => {
+    if (!drag.current?.on) place(restX(at), true);
+  });
+
+  const go = (i: number) => setAt(Math.max(0, Math.min(allCards.length - 1, i)));
+  const step = (dir: 1 | -1) => {
+    if (dir < 0 && at === 0) return onBack?.();
+    go(at + dir);
+  };
+
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === 'ArrowRight') go(at + 1);
-      else if (e.key === 'ArrowLeft') go(at - 1);
+      if (e.key === 'ArrowRight') step(1);
+      else if (e.key === 'ArrowLeft') step(-1);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
     };
-    window.addEventListener('keydown', down);
-    return () => window.removeEventListener('keydown', down);
+    window.addEventListener('keydown', down, true);
+    return () => window.removeEventListener('keydown', down, true);
   });
 
+  const onDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 || allCards.length < 2) return;
+    moved.current = false;
+    drag.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, t: performance.now(), v: 0, on: false };
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x0, dy = e.clientY - d.y0;
+    if (!d.on) {
+      if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(dy)) return;
+      d.on = true;
+      moved.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    const now = performance.now();
+    d.v = (dx - d.dx) / Math.max(1, now - d.t);
+    d.dx = dx;
+    d.t = now;
+    const over = (at === 0 && dx > 0) || (at === allCards.length - 1 && dx < 0);
+    place(restX(at) + (over ? dx * 0.3 : dx), false);
+  };
+  const onUp = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    if (!d.on) return;
+    const far = Math.abs(d.dx) > cardW * THROUGH, flick = Math.abs(d.v) > FLICK && Math.sign(d.v) === Math.sign(d.dx);
+    const to = far || flick ? at - Math.sign(d.dx) : at;
+    if (to === at || to < 0 || to >= allCards.length) place(restX(at), true);
+    else go(to);
+  };
+
+  const onWheel = (e: React.WheelEvent) => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    const w = wheel.current, now = performance.now();
+    if (now - w.last > 220) w.sum = 0;
+    w.last = now;
+    if (w.sum === Infinity) return;
+    w.sum += e.deltaX;
+    if (Math.abs(w.sum) > 40) {
+      go(at + Math.sign(w.sum));
+      w.sum = Infinity;
+    }
+  };
+
   const save = async () => {
-    const card = cards[at];
+    const card = allCards[at];
     if (!card || saving) return;
     setSaving(true);
     try {
-      const blob = await cardImage(project, card);
-      const name = `my-2026-in-books-${card.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'card'}.png`;
+      const blob = await imageOf(card);
+      const name = `my-${sample.year || '2026'}-year-in-books.png`;
       const file = new File([blob], name, { type: 'image/png' });
-      // On a phone, the share sheet saves it to the photos; elsewhere it downloads
-      if (navigator.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
-        await navigator.share({ files: [file] }).catch(() => {});
+      // A phone: its own share sheet, where "Save Image" puts it in Photos. Anything else: straight to Downloads.
+      if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file] });
+        } catch (err) {
+          // Closed without sharing is fine; a browser that won't share after all still gets the file
+          if ((err as DOMException)?.name !== 'AbortError') download(blob, name);
+        }
       } else download(blob, name);
     } finally {
       setSaving(false);
     }
   };
 
-  const pad = cardW ? `calc(50% - ${cardW / 2}px)` : undefined;
+  const imageOf = (card: EndCard) => {
+    let p = images.current.get(card.id);
+    if (!p) {
+      p = cardImage(project, card);
+      p.catch(() => images.current.delete(card.id));
+      images.current.set(card.id, p);
+    }
+    return p;
+  };
+  // The card in front gets its picture made a moment after it settles
+  const front = allCards[at];
+  useEffect(() => {
+    if (!front) return;
+    const id = window.setTimeout(() => void imageOf(front).catch(() => {}), 400);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [front?.id]);
+
+  const labelOf = (c: EndCard) => {
+    if (isSimpleCard(c)) return SIMPLE_PAPERS[paperIdx].label;
+    return c.kind === 'archetype' ? sample.archetype || c.name : c.kind === 'genre' ? sample.genre1 || c.name : 'Your year';
+  };
+  const kindOf = (c: EndCard) => {
+    if (isSimpleCard(c)) return 'Paper';
+    return c.kind === 'archetype' ? 'Your archetype' : c.kind === 'genre' ? 'Your top genre' : 'Classic';
+  };
+  const cur = allCards[at];
+  const showSwatches = !!cur && isSimpleCard(cur);
 
   return (
     <div className={s.ends} style={{ background: project.background }} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
-      <h2 className={s.endsTitle}>Keep a card</h2>
+      <h2 className={s.endsTitle}>{allCards.length > 1 ? 'Keep a card' : 'Your card to keep'}</h2>
       <div
         ref={row}
         className={s.endsRow}
-        style={{ gap: GAP, paddingInline: pad, scrollPaddingInline: pad }}
-        onScroll={(e) => cardW && setAt(Math.round(e.currentTarget.scrollLeft / (cardW + GAP)))}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+        onWheel={onWheel}
         role="group"
         aria-roledescription="carousel"
         aria-label="Your end cards"
       >
-        {cardW > 0 &&
-          cards.map((c, i) => (
-            <button
-              key={c.id}
-              type="button"
-              className={s.endCard}
-              style={{ width: cardW, height: (cardW * H) / W }}
-              data-at={i === at}
-              onClick={() => (i === at ? save() : go(i))}
-              aria-label={i === at ? `${c.name}: save this card` : `Show ${c.name}`}
-            >
-              <LiveCard project={project} card={c} width={cardW} />
+        <div ref={track} className={s.endsTrack} style={{ gap: GAP }}>
+          {cardW > 0 &&
+            allCards.map((c, i) => (
+              <button
+                // The paper card keeps its place as its colour changes, so it recolours instead of arriving again
+                key={isSimpleCard(c) ? 'paper' : c.id}
+                ref={(el) => {
+                  cardEls.current[i] = el;
+                }}
+                type="button"
+                className={s.endCard}
+                style={{ width: cardW, height: cardH }}
+                data-at={i === at}
+                tabIndex={i === at ? 0 : -1}
+                onClick={() => !moved.current && i !== at && go(i)}
+                aria-roledescription="slide"
+                aria-label={`${kindOf(c)}: ${labelOf(c)}, ${i + 1} of ${allCards.length}`}
+              >
+                <LiveCard project={project} card={c} width={cardW} />
+              </button>
+            ))}
+        </div>
+        {allCards.length > 1 && (
+          <>
+            <button type="button" className={`${s.endsArrow} ${s.endsPrev}`} onClick={() => step(-1)} disabled={at === 0 && !onBack} aria-label="Previous card">
+              <ChevronLeft size={18} />
             </button>
-          ))}
+            <button type="button" className={`${s.endsArrow} ${s.endsNext}`} onClick={() => step(1)} disabled={at === allCards.length - 1} aria-label="Next card">
+              <ChevronRight size={18} />
+            </button>
+          </>
+        )}
       </div>
-      {cards.length > 1 && (
-        <div className={s.dots} aria-hidden>
-          {cards.map((c, i) => (
-            <span key={c.id} data-on={i === at} />
+      {cur && (
+        <p className={s.endsCaption} aria-live="polite">
+          <span>{kindOf(cur)}</span> {labelOf(cur)}
+        </p>
+      )}
+      {showSwatches && (
+        <div className={s.swatches} role="radiogroup" aria-label="Paper color">
+          {SIMPLE_PAPERS.map((p, i) => (
+            <button
+              key={p.id}
+              type="button"
+              role="radio"
+              aria-checked={i === paperIdx}
+              aria-label={p.label}
+              title={p.label}
+              className={s.swatch}
+              data-on={i === paperIdx}
+              style={{ background: p.backdrop }}
+              onClick={() => setPaperIdx(i)}
+            />
+          ))}
+        </div>
+      )}
+      {allCards.length > 1 && (
+        <div className={s.dots}>
+          {allCards.map((c, i) => (
+            <button key={c.id} type="button" data-on={i === at} onClick={() => go(i)} aria-label={`Show ${labelOf(c)}`} />
           ))}
         </div>
       )}
@@ -110,7 +301,7 @@ export default function PlayerEnds({ project, cards, onAgain, onDone }: { projec
         </button>
         {onDone && (
           <button type="button" onClick={onDone}>
-            Start over
+            {doneLabel}
           </button>
         )}
       </div>
@@ -122,10 +313,16 @@ export default function PlayerEnds({ project, cards, onAgain, onDone }: { projec
 function LiveCard({ project, card, width }: { project: Project; card: EndCard; width: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const W = project.frame.w, H = project.frame.h;
+  /** The card it showed before this one, and when it changed: the new one fades in over it */
+  const was = useRef<{ card: EndCard | null; at: number }>({ card: null, at: 0 });
+  const shown = useRef<EndCard | null>(null);
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
     const ctx = c.getContext('2d')!;
+    if (shown.current && shown.current.id !== card.id) was.current = { card: shown.current, at: performance.now() };
+    shown.current = card;
+    let over: HTMLCanvasElement | null = null;
     let raf = 0;
     const draw = (now: number) => {
       raf = requestAnimationFrame(draw);
@@ -135,10 +332,31 @@ function LiveCard({ project, card, width }: { project: Project; card: EndCard; w
         c.width = bw;
         c.height = bh;
       }
-      drawCard(ctx, project, card, { px, time: now / 1000 });
+      const old = was.current.card;
+      const u = old && !matchMedia('(prefers-reduced-motion: reduce)').matches ? Math.min(1, (now - was.current.at) / RECOLOUR) : 1;
+      if (u >= 1) {
+        if (old) was.current = { card: null, at: 0 };
+        drawCard(ctx, project, card, { px, time: now / 1000 });
+        return;
+      }
+      // Mid-change: the old paper, and the new one over it, coming up
+      drawCard(ctx, project, old!, { px, time: now / 1000 });
+      if (!over || over.width !== bw || over.height !== bh) {
+        over = document.createElement('canvas');
+        over.width = bw;
+        over.height = bh;
+      }
+      const octx = over.getContext('2d')!;
+      octx.clearRect(0, 0, bw, bh);
+      drawCard(octx, project, card, { px, time: now / 1000 });
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = u * (2 - u);
+      ctx.drawImage(over, 0, 0);
+      ctx.restore();
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
   }, [project, card, width, W, H]);
-  return <canvas ref={ref} className={s.endCanvas} />;
+  return <canvas ref={ref} className={s.endCanvas} draggable={false} />;
 }

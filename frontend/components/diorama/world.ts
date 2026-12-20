@@ -2,13 +2,16 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { scrollRoll, rollRadius, WORN } from './parchment';
-import { cameraAt, countAt, cuePose, unfurlAt, lookAt, pageSheetHidden, poseAt, samplePath, turnPose, windowEnterAt, wipedAt, type PageTurn } from './anim';
+import { cameraAt, countAt, cuePose, hash, unfurlAt, lookAt, pageSheetHidden, poseAt, samplePath, turnPose, windowEnterAt, wipedAt, type PageTurn } from './anim';
 import { buildPiece, countedText, drawCounted, pieceKey, sourceSize, type Piece } from './assets';
 import { coverBook, fillOf, passes, sampleOf, skippedScreens } from './data';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
-import { bookFor, kitOf, renderWindows, windowTemplates, type SlotView } from './windows';
+import { bookFor, holeFor, kitOf, renderWindows, type SlotView } from './windows';
+import { windowTemplates } from './match';
+import { holeOutline } from './make';
 import { isScene, nameOfArchetype, revealAt, sceneFor, sceneKitOf } from './archetypes';
 import { barsScene, barWidths, jostleAt, zoomOutAt } from './bars';
+import { FINISH_FRAG, FINISH_VERT, finishUniforms, packFinish, plainFinish } from './finish';
 
 /** The reader asked for less motion: decorative movement (the genre bars' jostle) stays still */
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -111,6 +114,8 @@ uniform vec2 lightSize;
 uniform float lightOn;
 // How far the layer has dimmed for standing toward the back of its scene
 uniform float dim;
+// Set type (not on a scroll): it stays the colour it's set in, out of the frame's light falloff
+uniform float typeset;
 // A genre windows page, surfaced as the blank page is: where the page is (the bare page drawn alone),
 // whether there is one, its paper, the camera it was drawn from (page px in the middle, scale), and its size
 uniform sampler2D pageMap;
@@ -269,7 +274,7 @@ void main() {
     // toward the back of a scene and the light across the frame all pass it by
     if (scrollOn < 0.5) {
       rgb = adjust(rgb, gradeA, gradeB, gradeC);
-      rgb = mix(rgb, vec3(0.047, 0.031, 0.086), dim) * falloff();
+      rgb = mix(rgb, vec3(0.047, 0.031, 0.086), dim) * (typeset > 0.5 ? vec3(1.0) : falloff());
     }
     if (pageOn > 0.5) {
       vec4 pg = texture2D(pageMap, vUv);
@@ -543,6 +548,47 @@ const FRAME_LIGHT = { lightFrame: { value: new THREE.Vector4(0, 0, 1, 1) }, ligh
 /** Just behind its piece: layers on one page sit 1.5 apart, so the shadow must land in front of the next one back */
 const SHADOW_Z = -0.25;
 
+/**
+ * A layer that hangs (Layer.hang): a pale thread let down from above the top of the
+ * frame to its centre, behind it. Lengths are frame px at the layer's depth.
+ * Its bend is one damped spring, driven by how the layer moves: it trails a sideways
+ * move, and goes slack and bows out while the layer rises back up (the bounce after a
+ * drop). Stiff and well damped, so it settles in a wobble or two.
+ */
+const STRING = {
+  color: '#e4d9c0',
+  opacity: 0.7,
+  /** Thickness */
+  width: 1.3,
+  /** Points along it */
+  segments: 24,
+  /** How far above the frame's top edge it starts, a share of the frame's height */
+  above: 0.35,
+  /** Just behind its piece and that piece's shadow */
+  z: -0.6,
+  /** Spring: stiffness (1/s²) and damping (1/s) */
+  k: 90,
+  c: 11,
+  /** Bend per px/s of sideways move, and of rise */
+  sway: 0.045,
+  slack: 0.1,
+  /** Most it bends: a share of its length, and px */
+  most: 0.12,
+  cap: 30,
+};
+
+/** A hanging layer's string and the spring its bend rides on */
+type Hang = {
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  /** The layer's last centre, in world units, and the idle clock then */
+  last: { x: number; y: number; t: number } | null;
+  /** Bend, frame px off the straight line at its middle, and how fast it's bending */
+  bend: number;
+  vel: number;
+  /** Which way slack falls */
+  side: number;
+};
+
 const inks = new WeakMap<Piece['alpha'], { x0: number; y0: number; x1: number; y1: number } | null>();
 
 /** The box around everything drawn in a piece's alpha, padded a little so it's easy to land on. Cached per piece. */
@@ -593,6 +639,8 @@ type LayerNode = {
     page: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture };
     drawn: string;
   } | null;
+  /** Its string, while it hangs from the top of the frame */
+  hang: Hang | null;
 };
 
 /** Canvas px per frame px for a live windows page */
@@ -603,7 +651,31 @@ function windowSlots(project: Project, sample: Record<string, string>): (SlotVie
   const kit = kitOf(project);
   const genres = kit.slots.map((_, i) => sample[`genre${i + 1}`] ?? '');
   const templates = windowTemplates(kit, genres);
-  return genres.map((genre, i) => (genre.trim() ? { template: templates[i], genre, book: bookFor(project, genre, sample[`genre${i + 1}Pct`] ?? '') } : null));
+  const byGenre = genres.map((genre, i) => (genre.trim() ? { template: templates[i], genre, book: bookFor(project, genre, sample[`genre${i + 1}Pct`] ?? '') } : null));
+  // Shuffled behind their doors, so guessing the top one is a guess
+  return doorOrder(sample, byGenre.length).map((k) => byGenre[k] ?? null);
+}
+
+/**
+ * Which genre stands behind each window, top to bottom: `{doorOrder}` is a
+ * shuffle of the top genres' indexes ("1,0,2": the top window shows genre 2).
+ * Without one (or a bad one), genre 1 is on top.
+ */
+export function doorOrder(sample: Record<string, string>, n = 3): number[] {
+  const order = (sample.doorOrder ?? '').split(',').map((v) => Number(v.trim()));
+  const ok = order.length === n && order.every((v) => Number.isInteger(v) && v >= 0 && v < n) && new Set(order).size === n;
+  return ok ? order : Array.from({ length: n }, (_, i) => i);
+}
+
+/** The windows' outlines on the genre page, top to bottom, in page px: where a guess can land */
+export function doorOutlines(project: Project, sample: Record<string, string>, w: number, h: number): ({ x: number; y: number }[] | null)[] {
+  const kit = kitOf(project);
+  return windowSlots(project, sample).map((slot, i) => {
+    const at = kit.slots[i];
+    if (!slot || !at) return null;
+    const shape = slot.template?.shape ?? 'pane';
+    return holeOutline(holeFor(shape, at, i), w, h).map(([x, y]) => ({ x, y }));
+  });
 }
 
 export type PaneKind = 'screen' | 'orbit';
@@ -643,6 +715,7 @@ function makeMaterial(shadow: number) {
       reveal: { value: 1 },
       revealFrom: { value: 4 },
       dim: { value: 0 },
+      typeset: { value: 0 },
       pageMap: { value: null },
       pageOn: { value: 0 },
       pagePaper: { value: new THREE.Color() },
@@ -763,8 +836,49 @@ export class World {
   private wiped: { layers: Set<string>; paper: string | null } = { layers: new Set(), paper: null };
   /** The board the screen camera was last aimed with, so the blank page lines up with the frame */
   private board: Board = { zoom: 1, x: 0, y: 0 };
+  /** Subtle distant lightning flash behind dark silhouettes (0..1) */
+  private backdropFlash = 0;
+  /** Optional 3D drag look offset (yaw/pitch angles in radians) for inspecting the diorama */
+  private lookOffset = { yaw: 0, pitch: 0 };
   private orbitAimed = false;
   onPieceReady: (() => void) | null = null;
+
+  setBackdropFlash(amount: number) {
+    this.backdropFlash = Math.max(0, Math.min(1, amount));
+  }
+
+  setLookOffset(yaw: number, pitch: number) {
+    this.lookOffset.yaw = yaw;
+    this.lookOffset.pitch = pitch;
+  }
+
+  /**
+   * The look's swing in frame px, for the window and archetype scenes: they are
+   * drawn flat on one canvas, so they turn inside it (renderWindows' `look`, the
+   * Studio editors' own parallax) instead of the camera orbiting a flat card.
+   * With `flat` on, the camera holds straight and only the scenes turn.
+   */
+  setLook(x: number, y: number, flat: boolean) {
+    this.lookPx.x = x;
+    this.lookPx.y = y;
+    this.lookFlat = flat;
+  }
+  private lookPx = { x: 0, y: 0 };
+  /** Layers lifted off their place, in frame px (a book raised under the pointer) */
+  private nudges = new Map<string, number>();
+  /** Lifts a layer by px of the frame (0 puts it back) */
+  setNudge(layerId: string, px: number) {
+    if (Math.abs(px) < 0.01) this.nudges.delete(layerId);
+    else this.nudges.set(layerId, px);
+  }
+  /** Layers the player fades on its own (a line giving way to the next), 0–1 over their own opacity */
+  private fades = new Map<string, number>();
+  /** Fades a layer by k, 0–1 (1 leaves it as the book has it) */
+  setFade(layerId: string, k: number) {
+    if (k >= 0.999) this.fades.delete(layerId);
+    else this.fades.set(layerId, Math.max(0, k));
+  }
+  private lookFlat = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
@@ -907,6 +1021,7 @@ export class World {
       (node.mesh.material.uniforms.backMap.value as THREE.Texture | null)?.dispose();
       node.mesh.material.dispose();
       node.shadow.material.dispose();
+      this.unhang(node);
       this.layers.delete(id);
     }
     this.syncPath(project);
@@ -964,7 +1079,8 @@ export class World {
     const { w, h } = layer.source;
     const kit = kitOf(project);
     const paper = this.pagePaper(layer);
-    const key = `${paper}|${idleT}|${u}`;
+    const look = { ...this.lookPx };
+    const key = `${paper}|${idleT}|${u}|${look.x}|${look.y}`;
     if (live.drawn === key) return;
     live.drawn = key;
     renderWindows(live.ctx, {
@@ -973,10 +1089,12 @@ export class World {
       kit: { ...kit, paper },
       ...this.pageOut(node, paper, w, h),
       slots: windowSlots(project, sample),
-      active: u > 0 ? 0 : null,
+      // Stepping in goes through the top genre's window, wherever it stands
+      active: u > 0 ? Math.max(0, doorOrder(sample).indexOf(0)) : null,
       u,
       time: idleT,
       px: live.canvas.width / w,
+      look,
       // The world's frame light falls over this canvas, so it draws none of its own
       light: false,
       onReady: () => (live.drawn = ''),
@@ -1019,7 +1137,8 @@ export class World {
     const kit = sceneKitOf(project);
     const template = sceneFor(kit, sample.archetypeId ?? '');
     const u = revealAt(project, layer, template, t);
-    const key = `scene|${template?.id ?? ''}|${idleT}|${u}`;
+    const look = { ...this.lookPx };
+    const key = `scene|${template?.id ?? ''}|${idleT}|${u}|${look.x}|${look.y}`;
     if (live.drawn === key) return;
     live.drawn = key;
     const { w, h } = layer.source;
@@ -1034,6 +1153,7 @@ export class World {
       px: live.canvas.width / w,
       page: false,
       noun: 'scene',
+      look,
       // The world's frame light falls over this canvas, so it draws none of its own
       light: false,
       onReady: () => (live.drawn = ''),
@@ -1048,7 +1168,8 @@ export class World {
     const stretch = reducedMotion() ? null : jostleAt(project, layer, t, barWidths(sample));
     const data = [1, 2, 3, 4, 5].map((n) => `${sample[`genre${n}`] ?? ''}:${sample[`genre${n}Pct`] ?? ''}`).join('|');
     const paper = this.pagePaper(layer);
-    const key = `bars|${paper}|${data}|${idleT}|${u}|${stretch?.join(',') ?? ''}`;
+    const look = { ...this.lookPx };
+    const key = `bars|${paper}|${data}|${idleT}|${u}|${stretch?.join(',') ?? ''}|${look.x}|${look.y}`;
     if (live.drawn === key) return;
     live.drawn = key;
     const { w, h } = layer.source;
@@ -1066,6 +1187,7 @@ export class World {
       shape: 'pane',
       ...(stretch ? { stretch } : {}),
       insideKp,
+      look,
       // The world's frame light falls over this canvas, so it draws none of its own
       light: false,
       onReady: () => (live.drawn = ''),
@@ -1089,7 +1211,7 @@ export class World {
     hinge.add(shadow, mesh, outline);
     root.add(hinge);
     this.scene.add(root);
-    return { id, root, hinge, mesh, shadow, outline, key: '', size: { w: 0, h: 0 }, piece: null, pivot: 'center', text: false, scroll: false, tex: null, count: null, live: null };
+    return { id, root, hinge, mesh, shadow, outline, key: '', size: { w: 0, h: 0 }, piece: null, pivot: 'center', text: false, scroll: false, tex: null, count: null, live: null, hang: null };
   }
 
   private resize(node: LayerNode) {
@@ -1203,15 +1325,15 @@ export class World {
       const skippedData = !!layer.screen && skipped.has(layer.screen) && (layer.source.kind === 'text' || layer.source.kind === 'cover');
       node.root.visible = !layer.hidden && !this.wiped.layers.has(layer.id) && passes(layer, sample) && !noBook && !skippedData && !pageSheetHidden(project, layer, t);
       if (node.live && node.root.visible) this.drawLive(node, layer, project, sample, t, idleT);
-      node.root.position.set(p.x, p.y, p.z);
+      node.root.position.set(p.x, p.y + (this.nudges.get(layer.id) ?? 0) * ((eye.z - p.z) / project.focal), p.z);
       node.root.rotation.set(0, 0, (p.rotation * Math.PI) / 180);
       node.root.scale.set(p.scale, p.scale, 1);
       node.hinge.rotation.set((-p.tiltX * Math.PI) / 180, (p.tiltY * Math.PI) / 180, 0, 'XYZ');
       const d = eye.z - p.z;
       // Paper you fly through dissolves instead of filling the screen with blur
-      let fade = 1;
+      let fade = this.fades.get(layer.id) ?? 1;
       // Only what's about to touch the lens fades, so close-ups of small pieces stay solid
-      if (fadeNear) fade = d <= F * 0.015 ? 0 : d < F * 0.08 ? (d - F * 0.015) / (F * 0.065) : 1;
+      if (fadeNear) fade *= d <= F * 0.015 ? 0 : d < F * 0.08 ? (d - F * 0.015) / (F * 0.065) : 1;
       const hazeAmt = Math.min(0.85, Math.max(0, (d / F - 1.2) / 5) * project.haze);
       const reveal = Math.min(1, Math.max(0, p.reveal)) * fillOf(layer, sample);
       const from = { left: 0, right: 1, bottom: 2, top: 3, center: 4 }[layer.pivot];
@@ -1227,6 +1349,7 @@ export class World {
       node.shadow.material.uniforms.shadow.value = layer.shadow;
       node.shadow.visible = layer.shadow > 0.01;
       if (node.root.visible) lit.push({ node, layer, z: p.z, rot: (p.rotation * Math.PI) / 180, scale: p.scale });
+      this.hangFrom(node, layer, p, eye, p.opacity * fade, idleT);
       const mm = node.mesh.material.uniforms;
       packAdjust(this.compare ? undefined : lookAt(layer.looks, layer.adjust, project.screens, t), [mm.adjA.value, mm.adjB.value, mm.adjC.value]);
       // An archetype scene is graded in its own editor, so the book's grade doesn't darken it a second time
@@ -1234,6 +1357,85 @@ export class World {
       node.outline.visible = selected.includes(layer.id);
     }
     this.light(lit, project, eye);
+  }
+
+  /**
+   * Hangs a layer on its string: from above the top of the frame (as the story camera
+   * sees it, at the layer's depth) straight down to the layer's centre, bending as the
+   * layer moves. The spring steps on the idle clock, so a second pose in one frame (a
+   * page turn's) or a scrub back leaves it be.
+   */
+  private hangFrom(node: LayerNode, layer: Layer, p: { x: number; y: number; z: number }, eye: CameraPose, opacity: number, idleT: number) {
+    const project = this.project!;
+    if (!layer.hang) return this.unhang(node);
+    let h = node.hang;
+    if (!h) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(STRING.segments * 2 * 3), 3));
+      const idx: number[] = [];
+      for (let i = 0; i < STRING.segments - 1; i++) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
+      geo.setIndex(idx);
+      const mat = new THREE.MeshBasicMaterial({ color: rawColor(STRING.color), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+      h = node.hang = { mesh: new THREE.Mesh(geo, mat), last: null, bend: 0, vel: 0, side: hash(layer.id) < 0.5 ? -1 : 1 };
+      h.mesh.frustumCulled = false;
+      this.scene.add(h.mesh);
+    }
+    const F = project.focal;
+    const d = eye.z - p.z;
+    const px = d / F;
+    const roll = (eye.roll * Math.PI) / 180, cos = Math.cos(roll), sin = Math.sin(roll);
+    const cy = -(p.x - eye.x) * sin + (p.y - eye.y) * cos;
+    const topY = (project.frame.h / 2) * px * (1 + STRING.above * 2);
+    const len = (topY - cy) / px;
+    h.mesh.visible = node.root.visible && d > 0 && len > 1 && opacity > 0.01;
+
+    const dt = h.last ? idleT - h.last.t : 0;
+    if (dt > 1e-4) {
+      if (dt < 0.25) {
+        const vx = (p.x - h.last!.x) / px / dt, vy = (p.y - h.last!.y) / px / dt;
+        const fast = Math.hypot(vx, vy) > 2500;
+        const most = Math.min(STRING.cap, Math.max(0, len) * STRING.most);
+        const want = fast ? 0 : Math.max(-most, Math.min(most, -vx * STRING.sway + h.side * Math.max(0, vy) * STRING.slack));
+        for (let left = dt; left > 1e-6; left -= 1 / 120) {
+          const step = Math.min(left, 1 / 120);
+          h.vel += (STRING.k * (want - h.bend) - STRING.c * h.vel) * step;
+          h.bend += h.vel * step;
+        }
+        h.bend = Math.max(-most * 1.5, Math.min(most * 1.5, h.bend));
+      }
+      h.last = { x: p.x, y: p.y, t: idleT };
+    } else if (!h.last || dt < -1e-4) h.last = { x: p.x, y: p.y, t: idleT };
+    if (!h.mesh.visible) return;
+
+    h.mesh.material.opacity = STRING.opacity * opacity;
+    h.mesh.position.set(p.x, p.y, p.z + STRING.z);
+    const top = { x: 0, y: topY - cy };
+    const ctrl = { x: 2 * h.bend * px, y: top.y / 2 };
+    const half = (STRING.width / 2) * px;
+    const pos = h.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const n = STRING.segments;
+    for (let i = 0; i < n; i++) {
+      const u = i / (n - 1), a = (1 - u) * (1 - u), b = 2 * u * (1 - u);
+      const x = b * ctrl.x, y = a * top.y + b * ctrl.y;
+      let tx = 2 * (1 - u) * ctrl.x - 2 * u * ctrl.x, ty = 2 * (1 - u) * (ctrl.y - top.y) - 2 * u * ctrl.y;
+      const tl = Math.hypot(tx, ty) || 1;
+      tx /= tl;
+      ty /= tl;
+      for (const [k, sgn] of [[0, -1], [1, 1]] as const) {
+        const lx = x - ty * half * sgn, ly = y + tx * half * sgn;
+        pos.setXYZ(2 * i + k, lx * cos - ly * sin, lx * sin + ly * cos, 0);
+      }
+    }
+    pos.needsUpdate = true;
+  }
+
+  private unhang(node: LayerNode) {
+    const h = node.hang;
+    if (!h) return;
+    this.scene.remove(h.mesh);
+    h.mesh.geometry.dispose();
+    h.mesh.material.dispose();
+    node.hang = null;
   }
 
   /** Draws text's numbers as far as they've counted at t, or puts its finished piece back once they've landed */
@@ -1312,8 +1514,12 @@ export class World {
       const { w, h } = node.size;
       if (!w) continue;
       const sp = span.get(layer.screen)!;
-      // A windows layer has already dimmed its own scenery toward their back
-      node.mesh.material.uniforms.dim.value = !node.live && layer.screen != null && sp.front > sp.back ? (0.2 * (sp.front - z)) / (sp.front - sp.back) : 0;
+      // A windows layer has already dimmed its own scenery toward their back. Set type never dims, nor falls
+      // into the frame's shade: words read in the colour they're set in, wherever they stand (a scroll is paper, and does)
+      const type = layer.source.kind === 'text' && layer.source.style !== 'scroll';
+      const dims = !node.live && !type && layer.screen != null && sp.front > sp.back;
+      node.mesh.material.uniforms.dim.value = dims ? (0.2 * (sp.front - z)) / (sp.front - sp.back) : 0;
+      node.mesh.material.uniforms.typeset.value = type ? 1 : 0;
       const amt = layer.shadow;
       if (amt <= 0.01) continue;
       // World units per frame px, from the camera the layer was placed for (or the one in front of it, or the eye)
@@ -1364,8 +1570,23 @@ export class World {
     const n = 2;
     this.board = board;
     const c = this.screenCam;
-    c.position.set(cam.x, cam.y, cam.z);
-    c.rotation.set(0, 0, (cam.roll * Math.PI) / 180);
+    const { yaw, pitch } = this.lookFlat ? { yaw: 0, pitch: 0 } : this.lookOffset;
+    if (Math.abs(yaw) > 1e-4 || Math.abs(pitch) > 1e-4) {
+      // Orbit gently around the screen's focal plane so foreground/midground/background separate in 3D
+      const rollRad = (cam.roll * Math.PI) / 180;
+      const sx = Math.sin(yaw) * F * 0.42;
+      const sy = Math.sin(pitch) * F * 0.34;
+      const ox = sx * Math.cos(rollRad) - sy * Math.sin(rollRad);
+      const oy = sx * Math.sin(rollRad) + sy * Math.cos(rollRad);
+      const oz = (Math.cos(yaw) * Math.cos(pitch) - 1) * F * 0.42;
+      c.position.set(cam.x + ox, cam.y + oy, cam.z + oz);
+      c.up.set(-Math.sin(rollRad), Math.cos(rollRad), 0);
+      c.lookAt(cam.x, cam.y, cam.z - F);
+    } else {
+      c.position.set(cam.x, cam.y, cam.z);
+      c.up.set(0, 1, 0);
+      c.rotation.set(0, 0, (cam.roll * Math.PI) / 180);
+    }
     c.near = n;
     c.far = 2e6;
     c.updateMatrixWorld();
@@ -1409,6 +1630,45 @@ export class World {
     }
   }
 
+  /** The finish pass: what's been drawn, copied off the canvas, and the full-screen quad that draws it back graded */
+  private finishTex: THREE.FramebufferTexture | null = null;
+  private finishU = finishUniforms();
+  private finishScene = (() => {
+    const scene = new THREE.Scene();
+    const quad = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({ vertexShader: FINISH_VERT, fragmentShader: FINISH_FRAG, uniforms: this.finishU, depthTest: false, depthWrite: false, toneMapped: false }),
+    );
+    quad.frustumCulled = false;
+    scene.add(quad);
+    return scene;
+  })();
+  private finishCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+  /**
+   * Lays the book's finish (Project.finish) over the screen pane, once it holds
+   * the whole frame (after render and any page turn): every screen graded alike.
+   * Held off while comparing, like every other colour.
+   */
+  finish(pane: Rect, canvasH: number) {
+    const f = this.project?.finish;
+    if (this.compare || plainFinish(f)) return;
+    const r = this.renderer;
+    const dpr = r.getPixelRatio();
+    const y = canvasH - pane.y - pane.h;
+    const bw = Math.max(1, Math.round(pane.w * dpr)), bh = Math.max(1, Math.round(pane.h * dpr));
+    if (!this.finishTex || this.finishTex.image.width !== bw || this.finishTex.image.height !== bh) {
+      this.finishTex?.dispose();
+      this.finishTex = new THREE.FramebufferTexture(bw, bh);
+    }
+    r.copyFramebufferToTexture(this.finishTex, new THREE.Vector2(Math.round(pane.x * dpr), Math.round(y * dpr)));
+    this.finishU.src.value = this.finishTex;
+    packFinish(f!, this.finishU);
+    r.setViewport(pane.x, y, pane.w, pane.h);
+    r.setScissor(pane.x, y, pane.w, pane.h);
+    r.render(this.finishScene, this.finishCam);
+  }
+
   /** After a page wipe, lays the blank page down behind everything in the screen view. Needs the viewport set to the pane. */
   private drawBlank(pane: { w: number; h: number }) {
     const project = this.project;
@@ -1419,6 +1679,10 @@ export class World {
     u.zoom.value = this.board.zoom;
     u.halfSize.value.set(project.frame.w / 2, project.frame.h / 2);
     u.paper.value.copy(rawColor(this.wiped.paper));
+    if (this.backdropFlash > 0.001) {
+      // Subtle parchment-slate lightning flash behind the dark graveyard silhouettes
+      u.paper.value.lerp(new THREE.Color(0x525763), this.backdropFlash * 0.65);
+    }
     this.renderer.render(this.blank, this.curlCam);
   }
 
@@ -1668,8 +1932,10 @@ export class World {
       (node.mesh.material.uniforms.map.value as THREE.Texture | null)?.dispose();
       node.mesh.geometry.dispose();
       node.shadow.geometry.dispose();
+      this.unhang(node);
     }
     this.pageTarget?.dispose();
+    this.finishTex?.dispose();
     this.curl.geometry.dispose();
     this.curl.material.dispose();
     this.blank.geometry.dispose();

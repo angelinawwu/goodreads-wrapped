@@ -195,13 +195,16 @@ export function layoutLayers(kit: EndKit, card: EndCard, book: Book): WindowLaye
   });
 }
 
-/** Names that can run long: on a card they stay on one line, cut with an ellipsis at the layer's width */
-const ONE_LINE = /\{(topAuthor|genre1?)\}/;
+/** Names that can run long: on a card a genre stays on one line, cut with an ellipsis at the layer's width */
+const ONE_LINE = /\{genre1?\}/;
+/** An author's name may take two lines ("Naomi / Novik"), cut on the second if it runs past that */
+const TWO_LINES = /\{topAuthor\}/;
 
-/** A layout layer's source as the card draws it: in the card's ink, long names kept to one line */
+/** A layout layer's source as the card draws it: in the card's ink, long names kept short */
 function cardText(src: WindowLayer['source'], card: EndCard): WindowLayer['source'] {
   if (src.kind !== 'text') return src;
-  return { ...src, ...(card.ink ? { color: card.ink } : {}), ...(src.width && ONE_LINE.test(src.text) ? { oneLine: true } : {}) };
+  const fit = !src.width ? {} : TWO_LINES.test(src.text) ? { maxLines: 2 } : ONE_LINE.test(src.text) ? { oneLine: true } : {};
+  return { ...src, ...(card.ink ? { color: card.ink } : {}), ...fit };
 }
 
 export type CardDraw = {
@@ -216,6 +219,134 @@ export type CardDraw = {
   onReady?: () => void;
 };
 
+/** Colors used throughout the app, offered as simple textured paper end cards */
+export const SIMPLE_PAPERS: { id: string; label: string; backdrop: string; ink: string }[] = [
+  { id: 'dark', label: 'Dark paper', backdrop: '#1d1a16', ink: '#f4ecdc' },
+  { id: 'plum', label: 'Deep plum', backdrop: '#2a1420', ink: '#f4ecdc' },
+  { id: 'slate', label: 'Slate blue', backdrop: '#33476b', ink: '#f4ecdc' },
+  { id: 'terracotta', label: 'Terracotta', backdrop: '#c8553d', ink: '#f4ecdc' },
+  { id: 'parchment', label: 'Parchment', backdrop: '#efe5d0', ink: '#1d1a16' },
+  { id: 'sand', label: 'Warm sand', backdrop: '#d8c7a3', ink: '#1d1a16' },
+  { id: 'rose', label: 'Dusty rose', backdrop: '#e8b4b8', ink: '#1d1a16' },
+  { id: 'mist', label: 'Mist blue', backdrop: '#b9c4c9', ink: '#1d1a16' },
+];
+
+export const isSimpleCard = (card: EndCard) => card.id.startsWith('__simple_paper__');
+
+/** A quiet textured-paper end card reusing the book's layout with no cluttered scene */
+export function makeSimpleCard(kit: EndKit, paper: (typeof SIMPLE_PAPERS)[number]): EndCard {
+  return {
+    id: `__simple_paper__:${paper.id}`,
+    name: paper.label,
+    kind: 'classic',
+    genres: [],
+    shape: 'pane',
+    backdrop: paper.backdrop,
+    layout: kit.layouts[0]?.id,
+    layers: [],
+    enter: { duration: 0.4, ease: { id: 'out-quart' }, zoom: 1, pan: { x: 0, y: 0 } },
+  };
+}
+
+let paperGrain: HTMLCanvasElement | null = null;
+let darkGrain: HTMLCanvasElement | null = null;
+
+/**
+ * Grain for a dark paper: noise round middle grey, laid on with soft light, so
+ * it brings out fibres both ways without lifting the paper toward grey.
+ */
+function getDarkGrain() {
+  if (darkGrain || typeof document === 'undefined') return darkGrain;
+  const n = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(n, n);
+  let seed = 7331;
+  const rnd = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < n * n; i++) {
+    const v = 128 + Math.round((rnd() + rnd() - 1) * 70);
+    const o = i * 4;
+    img.data[o] = img.data[o + 1] = img.data[o + 2] = v;
+    img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return (darkGrain = c);
+}
+
+function getPaperGrain() {
+  if (paperGrain || typeof document === 'undefined') return paperGrain;
+  const n = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(n, n);
+  let seed = 1337;
+  const rnd = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < n * n; i++) {
+    const v = 228 + Math.round((rnd() - 0.5) * 34);
+    const o = i * 4;
+    img.data[o] = img.data[o + 1] = img.data[o + 2] = v;
+    img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  // Subtle laid horizontal paper fibres
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.lineWidth = 1;
+  for (let y = 0; y < n; y += 6) {
+    ctx.beginPath();
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(n, y + 0.5);
+    ctx.stroke();
+  }
+  return (paperGrain = c);
+}
+
+function drawPaperFinish(ctx: CanvasRenderingContext2D, W: number, H: number, px: number, dark: boolean) {
+  ctx.save();
+  ctx.scale(px, px);
+  const grain = dark ? getDarkGrain() : getPaperGrain();
+  if (grain) {
+    const pat = ctx.createPattern(grain, 'repeat');
+    if (pat) {
+      ctx.globalCompositeOperation = dark ? 'soft-light' : 'multiply';
+      ctx.globalAlpha = dark ? 0.5 : 0.4;
+      ctx.fillStyle = pat;
+      ctx.fillRect(0, 0, W, H);
+      // And the same grain three times as coarse, fainter: the paper's mottle
+      ctx.save();
+      ctx.scale(3, 3);
+      ctx.globalAlpha = dark ? 0.3 : 0.18;
+      ctx.fillRect(0, 0, W / 3, H / 3);
+      ctx.restore();
+    }
+  }
+  // Gentle vignette around edges like handled book paper
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  const g = ctx.createRadialGradient(W * 0.45, H * 0.38, Math.min(W, H) * 0.18, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+  g.addColorStop(0, 'rgba(0,0,0,0)');
+  g.addColorStop(1, dark ? 'rgba(0,0,0,0.34)' : 'rgba(54,38,20,0.16)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+function isDarkHex(hex: string) {
+  const h = hex.replace('#', '');
+  if (h.length !== 6) return false;
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 130;
+}
+
 /** Draws a card, scene then layout; returns where each was drawn, the layout's on top */
 export function drawCard(ctx: CanvasRenderingContext2D, project: Project, card: EndCard, o: CardDraw): { scene: Placement[]; layout: Placement[] } {
   const W = project.frame.w, H = project.frame.h;
@@ -224,6 +355,7 @@ export function drawCard(ctx: CanvasRenderingContext2D, project: Project, card: 
   const base = { W, H, kit, active: null, u: 0, time: o.time, px: o.px, selected: o.selected, page: false, plain: o.plain, noun: 'card', onReady: o.onReady ?? (() => {}) };
   const sceneCard = o.noScene ? { ...card, layers: [] } : card;
   const scene = renderWindows(ctx, { ...base, slots: [{ template: sceneCard, genre: card.name, book }] });
+  if (isSimpleCard(card)) drawPaperFinish(ctx, W, H, o.px, isDarkHex(card.backdrop));
   const over = layoutLayers(endKitOf(project), card, book);
   const layout = over.length ? renderWindows(ctx, { ...base, over: true, light: false, slots: [{ template: { ...card, layers: over, grade: undefined }, genre: card.name, book }] }) : [];
   return { scene, layout };
