@@ -76,6 +76,8 @@ body {
   font-optical-sizing: auto;
   background: var(--paper);
   color: var(--ink);
+  /* Inherited everywhere: no one-word last lines. Headlines keep balance. */
+  text-wrap-style: pretty;
   -webkit-tap-highlight-color: transparent;
 }
 

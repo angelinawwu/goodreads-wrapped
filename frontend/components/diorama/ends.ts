@@ -198,7 +198,7 @@ export function layoutLayers(kit: EndKit, card: EndCard, book: Book): WindowLaye
 /** Names that can run long: on a card a genre stays on one line, cut with an ellipsis at the layer's width */
 const ONE_LINE = /\{genre1?\}/;
 /** An author's name may take two lines ("Naomi / Novik"), cut on the second if it runs past that */
-const TWO_LINES = /\{topAuthor\}/;
+const TWO_LINES = /\{(topAuthor|cardAuthor)\}/;
 
 /** A layout layer's source as the card draws it: in the card's ink, long names kept short */
 function cardText(src: WindowLayer['source'], card: EndCard): WindowLayer['source'] {
