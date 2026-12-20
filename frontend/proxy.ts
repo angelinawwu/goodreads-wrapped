@@ -2,9 +2,9 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 /**
  * The deployed site is the reader's side only: the upload page (/), the story
- * (/wrapped) and what they call. Everything else (Diorama Studio, Cutout
- * Studio, experiments, the design APIs, and any route added later) is a 404
- * outside development.
+ * (/wrapped) and what they call. Any other route (a tool or experiment added
+ * later) is a 404 outside development. The studios and dev tools themselves
+ * live in ../goodreads-wrapped-archive.
  *
  * This is an allowlist, so a new route stays private until it's added here.
  * Files in public/ (fonts, /cutout/library.json, the OG image), Next's own

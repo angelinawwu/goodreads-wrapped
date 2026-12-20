@@ -3,8 +3,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import homeDesign from '@/designs/diorama/p_home.json';
 import pins from '@/designs/responsive.json';
-import { fontCss, fontVariables } from '../cutout/fonts';
-import type { GuideStep, StartPhase } from '@/components/wrapped26/Start26';
+import { fontCss, fontVariables } from './fonts';
+import type { GuideStep, StartPhase } from './home';
 import { cameraAt } from './anim';
 import { buildPiece, loadPlates } from './assets';
 import { devFit } from './devDevice';

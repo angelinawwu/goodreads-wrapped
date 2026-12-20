@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { track } from '@vercel/analytics';
-import type { GuideStep, StartPhase } from '@/components/wrapped26/Start26';
+import type { GuideStep, StartPhase } from '@/components/diorama/home';
 import h from '@/components/diorama/home.module.css';
 import { standInForDevice } from '@/components/diorama/devDevice';
 import { EXPORT_URL } from '@/components/diorama/home';

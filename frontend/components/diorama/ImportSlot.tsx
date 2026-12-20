@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { track } from '@vercel/analytics';
-import { fontCss } from '../cutout/fonts';
+import { fontCss } from './fonts';
 import type { HomeSlot, SlotState } from './model';
 import h from './home.module.css';
 

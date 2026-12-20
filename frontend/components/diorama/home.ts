@@ -54,6 +54,15 @@ export const newSlot = (): HomeSlot => ({
   },
 });
 
+/** Where the reader is in getting their library in: the export steps, or the profile link. */
+export type GuideStep = 'start' | 'exporting' | 'profile';
+
+/** What the home page is doing: idle, reading shelves, or looking up books. */
+export type StartPhase =
+  | { name: 'idle'; error?: string }
+  | { name: 'fetching'; count: number }
+  | { name: 'building'; shelved: number; total: number; current?: string };
+
 /** Goodreads' export page */
 export const EXPORT_URL = 'https://www.goodreads.com/review/import';
 
