@@ -157,7 +157,8 @@ export default function HomeBook({
     note = phase.error ? (
       phase.error
     ) : back ? (
-      'Welcome back — choose the .csv file you downloaded.'
+      // A phone's export usually opened in the Goodreads app's viewer, which doesn't save it
+      touch ? 'Welcome back! Save the export to Files if you haven’t, then select it.' : 'Welcome back — choose the .csv file you downloaded.'
     ) : undefined;
   } else if (phase.error) {
     note = phase.error;
