@@ -1,0 +1,4 @@
+# Never upload personal or test data with a CLI deploy (git deploys already leave these out)
+goodreads_library_export*.csv
+public/dev-readers.json
+.env*
