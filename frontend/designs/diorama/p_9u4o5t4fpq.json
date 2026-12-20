@@ -3817,7 +3817,7 @@
    "id": "l_topwas0001",
    "screen": "s_snxqr7x4nd",
    "x": -54.701171875,
-   "y": 584,
+   "y": 558,
    "z": -1761.5107323272089,
    "scale": 1,
    "rotation": 0,
@@ -3841,7 +3841,7 @@
      {
       "id": "k_mxvdpu5f4",
       "screen": "s_snxqr7x4nd",
-      "v": 584,
+      "v": 558,
       "ease": {
        "id": "travel"
       }
@@ -3849,7 +3849,7 @@
      {
       "id": "k_mxvdpu5f5",
       "screen": "s_8nnf21mta6",
-      "v": 475.26171875,
+      "v": 449.26171875,
       "ease": {
        "id": "travel"
       }
@@ -3897,7 +3897,7 @@
    "id": "l_topaside01",
    "screen": "s_snxqr7x4nd",
    "x": -54.701171875,
-   "y": 500,
+   "y": 514,
    "z": -1761.5107323272089,
    "scale": 1,
    "rotation": 0,
@@ -3921,7 +3921,7 @@
      {
       "id": "k_mxvdpu5f0",
       "screen": "s_snxqr7x4nd",
-      "v": 500,
+      "v": 514,
       "ease": {
        "id": "travel"
       }
@@ -3929,7 +3929,7 @@
      {
       "id": "k_mxvdpu5f1",
       "screen": "s_8nnf21mta6",
-      "v": 391.26171875,
+      "v": 405.26171875,
       "ease": {
        "id": "travel"
       }
@@ -4108,6 +4108,53 @@
     "initialColor": "#7a2e2a",
     "finish": "ink",
     "text": "{heightUnit} tall."
+   }
+  },
+  {
+   "id": "l_hgtaside01",
+   "screen": "s_diuvu3vqiu",
+   "x": -54.701171875,
+   "y": 648,
+   "z": -978.358388577209,
+   "scale": 0.21664754149899415,
+   "rotation": 0,
+   "tiltX": 0,
+   "tiltY": 0,
+   "opacity": 1,
+   "reveal": 1,
+   "pivot": "center",
+   "hidden": false,
+   "locked": false,
+   "border": 0,
+   "borderColor": "#f4ecdc",
+   "shadow": 0,
+   "idle": {
+    "type": "none",
+    "amount": 0.5,
+    "period": 4
+   },
+   "tracks": {},
+   "name": "Aside",
+   "source": {
+    "kind": "text",
+    "font": "serif",
+    "size": 22,
+    "weight": 400,
+    "italic": true,
+    "color": "#1d1a16",
+    "align": "center",
+    "width": 300,
+    "leading": 1.2,
+    "tracking": 0,
+    "initial": "none",
+    "initialColor": "#7a2e2a",
+    "finish": "ink",
+    "text": "{heightAside}"
+   },
+   "cue": {
+    "enter": "rise",
+    "delay": 0.35,
+    "enterDur": 0.5
    }
   },
   {
@@ -7072,12 +7119,12 @@
    "source": {
     "kind": "text",
     "font": "serif",
-    "size": 22,
+    "size": 23.576171875,
     "weight": 400,
-    "italic": true,
+    "italic": false,
     "color": "#f4ecdc",
     "align": "center",
-    "width": 300,
+    "width": 306.07421875,
     "leading": 1.2,
     "tracking": 0,
     "initial": "none",
@@ -8124,7 +8171,7 @@
   }
  ],
  "createdAt": 1797142717646,
- "updatedAt": 1797745992724,
+ "updatedAt": 1797793651731,
  "gradeKeys": [
   {
    "id": "c_hgxiarcc04",
