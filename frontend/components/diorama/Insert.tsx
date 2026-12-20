@@ -154,12 +154,12 @@ export function insertBars() {
   st.set('leftTab', 'layers');
 }
 
-/** Without a slot, the next favourite this screen doesn't show yet, so pressing B five times lays out the top five */
+/** Without a slot, the next book this screen doesn't show yet, so pressing B five times lays out the top five (never the author's photo) */
 export function insertCover(slot?: string) {
   const { st, eye, screen } = here();
   if (!slot) {
     const used = new Set(st.project.layers.flatMap((l) => (l.screen === screen && l.source.kind === 'cover' ? [l.source.slot] : [])));
-    slot = COVER_SLOTS.find((c) => !used.has(c.id))?.id ?? 'top1';
+    slot = COVER_SLOTS.find((c) => !used.has(c.id) && c.id !== 'topAuthor')?.id ?? 'top1';
   }
   const layer = placeCover(st.project, slot, eye, screen);
   layer.name = `Cover · ${COVER_SLOTS.find((x) => x.id === slot)?.label ?? slot}`;

@@ -1,3 +1,5 @@
+import type { AuthorMedia } from './author';
+
 /** One row of the Goodreads library export, cleaned up. */
 export interface LibraryBook {
   id: string;
@@ -111,7 +113,8 @@ export interface WrappedStats {
   topBooks: WrappedBook[];
 
   authorCount: number;
-  topAuthor: { name: string; key?: string; books: WrappedBook[] } | null;
+  /** `media`: their quote and photo (lib/wrapped/author.ts), looked up after the stats; unset when not looked up, null when the top spot is a tie */
+  topAuthor: { name: string; key?: string; books: WrappedBook[]; media?: AuthorMedia | null } | null;
 
   genreCount: number;
   genres: RankedGenre[];

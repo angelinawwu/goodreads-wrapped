@@ -1,3 +1,4 @@
+import { lookupAuthor, NO_MEDIA, within, type AuthorMedia, type LookupOptions } from './author';
 import { enrichBooks } from './enrich';
 import { SHELF_CAP } from './piratereads';
 import { computeStats, withReadDates } from './stats';
@@ -10,6 +11,27 @@ export interface OtherShelves {
   toRead?: Promise<number | null>;
   dnf?: Promise<number | null>;
   currentlyReading?: Promise<string[] | null>;
+}
+
+/** How the top author's quote and photo are found: off, or another lookup (the story check runs it offline) */
+export interface AuthorLookup {
+  lookup?: false | ((name: string, o: LookupOptions) => Promise<AuthorMedia>);
+  /** Longest to hold up the story for it; a slower lookup still lands in the cache for next time */
+  waitMs?: number;
+}
+
+/**
+ * The top author's quote and photo, unless the top spot is a tie (the story
+ * names everyone tied, so one face would be wrong) or the name isn't a person.
+ */
+export async function withAuthorMedia(stats: WrappedStats, { lookup = lookupAuthor, waitMs = 8000 }: AuthorLookup = {}): Promise<WrappedStats> {
+  const top = stats.topAuthor;
+  if (!top || !lookup) return stats;
+  const counts = new Map<string, number>();
+  stats.books.forEach((b) => counts.set(b.author, (counts.get(b.author) ?? 0) + 1));
+  const tied = [...counts.values()].filter((c) => c === top.books.length).length > 1;
+  const media = tied ? null : await within(lookup(top.name, { olKey: top.key, titles: top.books.map((b) => b.shortTitle) }), waitMs, NO_MEDIA);
+  return { ...stats, topAuthor: { ...top, media } };
 }
 
 /** The year's finished books, with finish dates filled in where Goodreads left them out. */
@@ -25,7 +47,8 @@ export async function buildWrapped(
   library: LibraryBook[],
   year: number,
   onBook?: (book: WrappedBook, done: number, total: number) => void,
-  shelves: OtherShelves = {}
+  shelves: OtherShelves = {},
+  author: AuthorLookup = {}
 ): Promise<WrappedStats> {
   const yearBooks = booksOfYear(library, year);
 
@@ -42,7 +65,7 @@ export async function buildWrapped(
   if (shelves.dnf) known.dnfThisYear = false; // A profile's DNF shelf has no dates
   if (reading) known.currentlyReading = reading;
 
-  const stats = computeStats(library, details, year, known);
+  const stats = await withAuthorMedia(computeStats(library, details, year, known), author);
   const onShelf = library.filter((b) => b.shelf === 'to-read').length;
   const toRead = shelves.toRead ? (toReadFetched ?? null) : library.length ? onShelf : null;
   return { ...stats, toRead, shelf: { ...stats.shelf, toReadCapped: toRead !== null && toRead >= SHELF_CAP } };

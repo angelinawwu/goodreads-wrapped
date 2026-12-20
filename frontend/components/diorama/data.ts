@@ -183,9 +183,12 @@ export const COVER_SLOTS = [
   { id: 'top4', label: 'Favourite 4' },
   { id: 'top5', label: 'Favourite 5' },
   { id: 'hotTake', label: 'Hot take' },
+  // Drawn as a cabinet card with their portrait, or their initial (portrait.ts)
+  { id: 'topAuthor', label: 'Top author photo' },
 ];
 
-/** A slot's sample book */
+/** A slot's sample book (for the top author's portrait, the author; none on a tie, so it hides) */
 export function coverBook(slot: string, sample: Record<string, string>) {
+  if (slot === 'topAuthor') return { title: sample.topAuthorTied === '1' ? '' : (sample.topAuthor ?? ''), author: '' };
   return { title: sample[`${slot}Title`] ?? sample[slot] ?? '', author: sample[`${slot}Author`] ?? '' };
 }

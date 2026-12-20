@@ -1,3 +1,4 @@
+import { normName } from '../author';
 import { LEGENDARY_GAP, type Reader } from './reader';
 
 /**
@@ -25,6 +26,8 @@ export const pl = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n =
 export const list = (items: string[]) => (items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 const stars = (n: number) => (Number.isInteger(n) ? pl(n, 'star') : `${n.toFixed(1)} stars`);
 const avg = (r: Reader) => r.avg.toFixed(1);
+/** "Left Hand of Darkness" is "The Left Hand of Darkness" */
+const sameTitle = (a: string, b: string) => normName(a).replace(/^(the|a|an)/, '') === normName(b).replace(/^(the|a|an)/, '');
 
 /** Height in the unit that reads best: "38 cm", "4.2 m" */
 export function heightOf(cm: number) {
@@ -140,6 +143,18 @@ export const LINES = {
     { id: 'hate-read', when: (r) => r.topAuthorAvg > 0 && r.topAuthorAvg <= 3, say: (r) => `Averaging ${r.topAuthorAvg.toFixed(1)} stars. So why do you keep going back?` },
     { id: 'two', when: (r) => r.topAuthor?.books.length === 2, say: 'A whopping two books. Low bar, but they cleared it.' },
     { id: 'default', when: (r) => !!r.topAuthor, say: 'Superfan much?' },
+    { id: 'none', when: always, say: '' },
+  ],
+  /** Sits over {quote}: whose words they are */
+  quoteIntro: [
+    { id: 'tie', when: (r) => r.topAuthorTies.length > 1, say: '' },
+    {
+      id: 'from-read',
+      when: (r) => r.quote.kind === 'author' && !!r.quote.from && !!r.topAuthor?.books.some((b) => sameTitle(b.shortTitle, r.quote.from)),
+      say: (r) => [`From ${r.quote.from}, in case it's been a while:`, `A line from ${r.quote.from}. You'll remember it:`],
+    },
+    { id: 'author', when: (r) => r.quote.kind === 'author', say: ['In their own words:', 'They put it better than we could:', 'A word from the author:'] },
+    { id: 'review', when: (r) => r.quote.kind === 'review', say: ['You said it best:', 'In your own words:', 'Your review, not ours:'] },
     { id: 'none', when: always, say: '' },
   ],
 

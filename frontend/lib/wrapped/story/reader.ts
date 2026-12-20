@@ -1,5 +1,6 @@
 import { archetypeFor, type Archetype } from '../archetype';
 import { strongestLine } from '../stats';
+import type { AuthorPhoto } from '../author';
 import type { RatingMoment, WrappedBook, WrappedStats } from '../types';
 
 /**
@@ -75,6 +76,16 @@ export interface Reader {
   topAuthorAvg: number;
   /** The reader's own strongest line about one of their books */
   topAuthorQuote: { text: string; title: string } | null;
+  /**
+   * The quote for the top author screen: their own words (Wikiquote), else the
+   * reader's line about them, else none. `from` is the book or essay; `by` is
+   * the author, or "you".
+   */
+  quote: { kind: 'author' | 'review' | 'none'; text: string; from: string; by: string };
+  /** Their portrait, null when there's none (the lookup skips ties) */
+  topAuthorPhoto: AuthorPhoto | null;
+  /** Wikipedia's line on them: "American novelist (1929–2018)" */
+  topAuthorAbout: string;
 
   // Genres
   genres: WrappedStats['genres'];
@@ -207,6 +218,10 @@ export function readerOf(stats: WrappedStats): Reader {
     topAuthorShare: top && n ? top.books.length / n : 0,
     topAuthorAvg: topRated.length ? topRated.reduce((s, b) => s + b.rating!, 0) / topRated.length : 0,
     topAuthorQuote: quoteBook ? { text: quoteBook.text, title: quoteBook.b.shortTitle } : null,
+    // A tie names everyone tied: one author's words (or the reader's about one of them) would pick a side
+    quote: topAuthorTies.length > 1 ? quoteOf(null, null) : quoteOf(top, quoteBook && { text: quoteBook.text, title: quoteBook.b.shortTitle }),
+    topAuthorPhoto: top?.media?.photo ?? null,
+    topAuthorAbout: top?.media?.about ?? '',
     genres: stats.genres,
     topGenre: g1?.name ?? null,
     topGenreShare: g1 ? Math.round(g1.share * 100) : 0,
@@ -221,4 +236,12 @@ export function readerOf(stats: WrappedStats): Reader {
     take: takeOf(stats),
     archetype: archetypeFor(stats),
   };
+}
+
+/** Their words, else the reader's, else nothing */
+function quoteOf(top: WrappedStats['topAuthor'], own: { text: string; title: string } | null | undefined): Reader['quote'] {
+  const theirs = top?.media?.quote;
+  if (top && theirs?.text) return { kind: 'author', text: theirs.text, from: theirs.work ?? '', by: top.name };
+  if (top && own) return { kind: 'review', text: own.text, from: own.title, by: 'you' };
+  return { kind: 'none', text: '', from: '', by: '' };
 }

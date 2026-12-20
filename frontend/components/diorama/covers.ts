@@ -3,6 +3,7 @@ import { loadImage } from './assets';
 import { coverBook, myReader, playingFor, sampleOf } from './data';
 import { COVER_SIZE, drawCover, paperGrain } from './make';
 import type { CoverSource, Project } from './model';
+import { drawPortrait, PORTRAIT_SLOT, portraitUrl, type Sitter } from './portrait';
 
 /**
  * Real covers for cover slots, so a screen looks the way a reader will see it.
@@ -13,11 +14,14 @@ import type { CoverSource, Project } from './model';
  * made-up libraries with no covers, so their books are looked up on Open
  * Library by title and author instead. With no cover found (or offline) the
  * slot keeps its drawn cloth cover.
+ *
+ * The top author slot is the author's portrait instead ({topAuthorPhoto}), on a
+ * cabinet card (portrait.ts).
  */
 
 /** A cover URL the reader set for a slot ('' when that reader has none), or null to look the sample book up. */
 function ownCover(slot: string, project: Pick<Project, 'sample'>): string | null {
-  const key = `${slot}Cover`;
+  const key = slot === PORTRAIT_SLOT ? 'topAuthorPhoto' : `${slot}Cover`;
   // A story playing for a reader has their covers, found by the same lookup, or none
   const reader = playingFor();
   if (reader) return reader[key] ?? '';
@@ -29,7 +33,11 @@ function ownCover(slot: string, project: Pick<Project, 'sample'>): string | null
 /** What a slot's cover depends on, for the piece cache */
 export function coverKey(src: CoverSource, project: Pick<Project, 'sample'>) {
   const book = coverBook(src.slot, sampleOf(project));
-  return `${src.slot}|${book.title}|${book.author}|${ownCover(src.slot, project) ?? '?'}`;
+  const own = `${src.slot}|${book.title}|${book.author}|${ownCover(src.slot, project) ?? '?'}`;
+  if (src.slot !== PORTRAIT_SLOT) return own;
+  // Whether the sample says there's no photo, and the initial drawn in its place
+  const sample = sampleOf(project);
+  return `${own}|${sample.hasTopAuthorPhoto ?? '?'}|${sample.topAuthorInitial ?? ''}`;
 }
 
 async function coverUrl(src: CoverSource, project: Pick<Project, 'sample'>): Promise<string | undefined> {
@@ -41,8 +49,30 @@ async function coverUrl(src: CoverSource, project: Pick<Project, 'sample'>): Pro
   return title ? findCover(title, book.author) : undefined;
 }
 
+/** The author the portrait slot shows, from the sample (or the reader the story is playing for) */
+function sitterOf(project: Pick<Project, 'sample'>): Sitter {
+  const sample = sampleOf(project);
+  const name = coverBook(PORTRAIT_SLOT, sample).title;
+  return { name, initial: sample.topAuthorInitial || (name.normalize('NFD').match(/\p{L}/u)?.[0] ?? '').toUpperCase(), photo: ownCover(PORTRAIT_SLOT, project) };
+}
+
+async function authorPortrait(project: Pick<Project, 'sample'>): Promise<HTMLCanvasElement> {
+  const sitter = sitterOf(project);
+  let img: HTMLImageElement | null = null;
+  try {
+    const url = await portraitUrl(sitter, sampleOf(project));
+    if (url) img = await loadImage(url);
+    if (img && (img.naturalWidth < 20 || img.naturalHeight < 20)) img = null;
+  } catch {
+    // Offline, or the image wouldn't load (or wouldn't share itself with a canvas): the initial instead
+    img = null;
+  }
+  return drawPortrait(sitter, img);
+}
+
 /** A slot's cover: the book's real one when it can be found, else a drawn one. */
 export async function bookCover(src: CoverSource, project: Pick<Project, 'sample'>): Promise<HTMLCanvasElement> {
+  if (src.slot === PORTRAIT_SLOT) return authorPortrait(project);
   try {
     const url = await coverUrl(src, project);
     if (url) {
