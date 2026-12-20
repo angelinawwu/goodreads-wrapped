@@ -4111,53 +4111,6 @@
    }
   },
   {
-   "id": "l_hgtaside01",
-   "screen": "s_diuvu3vqiu",
-   "x": -54.701171875,
-   "y": 648,
-   "z": -978.358388577209,
-   "scale": 0.21664754149899415,
-   "rotation": 0,
-   "tiltX": 0,
-   "tiltY": 0,
-   "opacity": 1,
-   "reveal": 1,
-   "pivot": "center",
-   "hidden": false,
-   "locked": false,
-   "border": 0,
-   "borderColor": "#f4ecdc",
-   "shadow": 0,
-   "idle": {
-    "type": "none",
-    "amount": 0.5,
-    "period": 4
-   },
-   "tracks": {},
-   "name": "Aside",
-   "source": {
-    "kind": "text",
-    "font": "serif",
-    "size": 22,
-    "weight": 400,
-    "italic": true,
-    "color": "#1d1a16",
-    "align": "center",
-    "width": 300,
-    "leading": 1.2,
-    "tracking": 0,
-    "initial": "none",
-    "initialColor": "#7a2e2a",
-    "finish": "ink",
-    "text": "{heightAside}"
-   },
-   "cue": {
-    "enter": "rise",
-    "delay": 0.35,
-    "enterDur": 0.5
-   }
-  },
-  {
    "id": "l_1nq9qcl11b",
    "screen": "s_fmf22cv391",
    "x": -4.312653164503498,
