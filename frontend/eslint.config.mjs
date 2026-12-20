@@ -12,8 +12,6 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Node (CommonJS) tools and Figma plugin fragments for the Figma handoff, not app code
-    "scripts/figma/**",
   ]),
 ]);
 

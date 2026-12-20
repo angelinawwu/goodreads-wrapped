@@ -1,6 +1,6 @@
 'use client';
 
-import { FONTS, fontCss, fontVariables } from '../cutout/fonts';
+import { FONTS, fontCss, fontVariables } from './fonts';
 import { coverBook, fillLines } from './data';
 import type { CoverSource, Hole, HoleShape, PaperSource, ShapeId, TextSource } from './model';
 
