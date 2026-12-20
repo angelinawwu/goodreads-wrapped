@@ -33,12 +33,6 @@ const subscribe = () => () => {};
 
 /** Goodreads beside this page rather than over it, so the steps stay in view. Phones just get a tab. */
 function openGoodreads() {
-  // A tapped link to goodreads.com opens the Goodreads app, which can't export. Phones go through
-  // our own hand-off page instead, which moves on to Goodreads without a tap (see to-goodreads/route.ts)
-  if (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
-    window.open('/to-goodreads', '_blank', 'noopener');
-    return;
-  }
   const w = 640;
   const h = Math.min(860, screen.availHeight);
   const left = Math.max(0, screen.availWidth - w);
