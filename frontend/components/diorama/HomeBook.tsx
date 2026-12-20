@@ -6,7 +6,7 @@ import { fontCss, fontVariables } from '../cutout/fonts';
 import type { GuideStep, StartPhase } from '@/components/wrapped26/Start26';
 import { cameraAt } from './anim';
 import { buildPiece, loadPlates } from './assets';
-import { slotOf } from './home';
+import { slotOf, TOUCH_COPY } from './home';
 import ImportSlot from './ImportSlot';
 import { upgradeBook } from './link';
 import type { Project, SlotState } from './model';
@@ -25,6 +25,8 @@ type Props = {
   onStep: (step: GuideStep) => void;
   onOpenGoodreads: () => void;
   back: boolean;
+  /** A phone or tablet: tap, not click, and no file to drop */
+  touch?: boolean;
   top?: ReactNode;
   fine: ReactNode;
 };
@@ -47,11 +49,15 @@ export default function HomeBook({
   onStep,
   onOpenGoodreads,
   back,
+  touch = false,
   top,
   fine,
 }: Props) {
   const project = useMemo(() => upgradeBook(homeDesign as unknown as Project), []);
-  const slot = useMemo(() => slotOf(project), [project]);
+  const slot = useMemo(() => {
+    const designed = slotOf(project);
+    return touch ? { ...designed, copy: { ...designed.copy, ...TOUCH_COPY } } : designed;
+  }, [project, touch]);
   const frameRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });

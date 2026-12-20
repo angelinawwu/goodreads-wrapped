@@ -257,6 +257,7 @@ export default function Home() {
         onStep={goTo}
         onOpenGoodreads={onOpenGoodreads}
         back={back}
+        touch={phone}
         top={
           <>
             <p>

@@ -54,6 +54,15 @@ export const newSlot = (): HomeSlot => ({
   },
 });
 
+/**
+ * On a phone there's nothing to click or drop onto: you tap, and the export lands in Downloads
+ * (iOS Safari asks first, Android saves it), where the file picker can find it.
+ */
+export const TOUCH_COPY: Partial<HomeSlot['copy']> = {
+  sub: 'It takes two taps on Goodreads.',
+  steps: 'Tap Export Library.\nWait for “Your export from…”, or refresh.\nTap it to download, then select it.',
+};
+
 /** Fills in anything an older slot is missing */
 export const slotOf = (p: Pick<Project, 'home'>): HomeSlot => {
   const d = newSlot();
