@@ -87,6 +87,8 @@ export default function Player({
   const rulesRef = useRef({ rules: responsive ?? null, version: 0 });
   // Laid out full screen: the frame, and where the genre windows page landed on it (its doors go there too)
   const [fit, setFit] = useState<{ fit: Fit; page: Box | null } | null>(null);
+  // The book as last laid out full screen: what the world must be synced with, never the book as designed
+  const fittedRef = useRef<Project | null>(null);
   const [dragging, setDragging] = useState(false);
   // Where the reader is: the screen it rests on (index into the book's screens), and whether a press-and-hold moves it on
   const [at, setAt] = useState<{ index: number; resting: boolean }>({ index: 0, resting: false });
@@ -190,6 +192,7 @@ export default function Player({
   useEffect(() => {
     // The reader's data, over the book's sample, for as long as their story is up
     playAs(tokens);
+    fittedRef.current = null;
     const world = new World(canvasRef.current!);
     worldRef.current = world;
     const fx = new DioramaFx();
@@ -262,6 +265,7 @@ export default function Player({
           // The rules can set layers apart or bind them, so groups follow them
           groups = groupsOf(project, rules.rules);
           const f = fitToDevice(project, { w, h }, rules.rules, groups);
+          fittedRef.current = f.project;
           world.sync(f.project);
           zoom = f.fit.zoom;
           const page = (guessLayer && f.layerBoxes.get(guessLayer.id)) ?? null;
@@ -473,11 +477,11 @@ export default function Player({
       world.setFade(id, 1);
       world.setNudge(id, 0);
     }
-    world.sync(project);
-    // Full screen, the pinned layout goes back over it on the next frame
-    rulesRef.current = { ...rulesRef.current, version: rulesRef.current.version + 1 };
+    world.sync(laidOut());
   };
   useEffect(() => () => window.clearTimeout(guessTimer.current), []);
+  /** The book the world draws: laid out for the screen when full screen */
+  const laidOut = () => (fitOn && fittedRef.current) || project;
   const lockIn = () => {
     const c = ctl.current;
     if (door.picked == null || door.locked || !c || !guessId) return;
@@ -490,7 +494,8 @@ export default function Player({
     const world = worldRef.current;
     if (world && guessLines.answer) world.setFade(guessLines.answer, 0);
     playAs({ ...tokens, guessVerdict: verdict, guessLocked: '1', ...(guessLines.answer ? {} : { guessPrompt: verdict }) });
-    world?.sync(project);
+    // Full screen, the laid-out book: the book as designed would letterbox every screen after this one
+    world?.sync(laidOut());
     answeredAt.current = performance.now() + 60;
     guessTimer.current = window.setTimeout(() => {
       c.open(guessId);
