@@ -5,6 +5,8 @@
  *
  *   npm run story:check              check every reader, print each one's story
  *   npm run story:check -- --write   also rewrite lib/wrapped/story/samples.json (Diorama Studio's sample readers)
+ *   npm run story:check -- --dump public/dev-readers.json
+ *                                    also write every reader's stats there; in dev, /wrapped?reader=<id> plays one
  *   npm run story:check -- --csv ~/goodreads_library_export.csv
  *                                    print a real export's story (Open Library, Wikiquote and Wikipedia lookups, nothing saved)
  *   npm run story:check -- --authors "Ursula K. Le Guin" "Becky Chambers"
@@ -196,11 +198,16 @@ async function main() {
 
   let failed = 0;
   const samples: Record<string, { label: string; values: Record<string, string> }> = {};
+  const everyone: Record<string, { label: string; stats: WrappedStats }> = {};
   for (const f of FIXTURES) {
-    const { problems, tokens } = check(f.label, statsOf(f));
+    const stats = statsOf(f);
+    const { problems, tokens } = check(f.label, stats);
     failed += problems;
-    if (['typical', 'light', 'avid', 'zero'].includes(f.id)) samples[f.id] = { label: f.label, values: tokens };
+    everyone[f.id] = { label: f.label, stats };
+    if (['typical', 'light', 'avid', 'zero', 'one', 'all-five'].includes(f.id)) samples[f.id] = { label: f.label, values: tokens };
   }
+  const dump = args.indexOf('--dump');
+  if (dump >= 0 && args[dump + 1]) writeFileSync(args[dump + 1], `${JSON.stringify(everyone)}\n`);
 
   failed += await checkAuthors(args);
 

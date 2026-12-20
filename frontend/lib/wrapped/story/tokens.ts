@@ -37,6 +37,9 @@ export function tokensFor(story: Story): Record<string, string> {
   t.halfStars = num(r.rated >= 2 ? Math.round(r.avg * 2) : 0);
 
   t.authors = num(r.authors);
+  // The end card's stats, never blank: zero books, or no author read twice
+  t.cardAuthor = r.topAuthor?.name ?? (r.n === 0 ? 'Nobody yet' : 'No repeats');
+  t.cardGenre = r.genres[0]?.name ?? (r.n === 0 ? 'None yet' : 'A mystery');
   t.topAuthor = r.topAuthor?.name ?? '';
   t.topAuthorBooks = num(r.topAuthor?.books.length ?? 0);
   t.topQuote = r.topAuthorQuote?.text ?? '';
@@ -102,6 +105,10 @@ export function tokensFor(story: Story): Record<string, string> {
   // Every line, said for this reader, whether or not its beat shows
   for (const beat of story.beats) for (const [id, line] of Object.entries(beat.lines)) t[id] = line!.text;
   for (const id of Object.keys(LINES) as LineId[]) t[id] ??= '';
+  // The authors page says its line and aside as one: "…19 authors… but you've got one to thank."
+  t.authorsSay = [t.authorsLine, t.authorsAside].filter(Boolean).join(' ').replace(/… …/, '… ');
+  // Whether there's an average to show as a number (one rating is a sample, not an average)
+  t.hasAverage = t.halfStars === '0' ? '0' : '1';
   // What the genre page asks; the story swaps in its verdict once a window is picked
   t.guessPrompt = t.guessLine || `Take a guess… what was your top genre of ${r.year}?`;
   // Its answer, once a window is locked in (the story fills both as the reader picks)

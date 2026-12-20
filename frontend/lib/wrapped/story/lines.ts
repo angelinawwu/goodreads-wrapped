@@ -54,7 +54,7 @@ export const LINES = {
     { id: 'default', when: always, say: (r) => `This year you finished ${pl(r.n, 'book')}.` },
   ],
   booksAside: [
-    { id: 'zero-undated', when: (r) => r.n === 0 && r.undated > 0, say: (r) => `(Goodreads does have ${pl(r.undated, 'read book')} with no date, though. Give them read dates and they'll count.)` },
+    { id: 'zero-undated', when: (r) => r.n === 0 && r.undated > 0, say: (r) => `Goodreads has ${pl(r.undated, 'read book')} with no date, though. Date them and they count.` },
     { id: 'zero-reading', when: (r) => r.n === 0 && r.currentlyReading.length > 0, say: (r) => `But you're in the middle of ${r.currentlyReading[0]}, so it counts emotionally.` },
     { id: 'zero-last-year', when: (r) => r.n === 0 && r.lastYear > 0, say: (r) => `Last year it was ${fmt(r.lastYear)}. We're not mad. Just disappointed.` },
     { id: 'zero', when: (r) => r.n === 0, say: 'A clean slate. Very zen.' },
@@ -73,23 +73,23 @@ export const LINES = {
   favouritesLine: [
     { id: 'none', when: (r) => r.n === 0, say: '' },
     { id: 'one', when: (r) => r.n === 1, say: (r) => `Your favorite book was ${r.favourites[0].shortTitle}. It beat a field of zero.` },
-    { id: 'unrated-reviews', when: (r) => r.favouritesBy === 'reviews', say: "You didn't rate a single book. So these are the ones you wrote the most about." },
-    { id: 'unrated', when: (r) => r.favouritesBy === 'recent', say: "You didn't rate a single book, so we can't tell what you loved. Here's what you finished last." },
+    { id: 'unrated-reviews', when: (r) => r.favouritesBy === 'reviews', say: 'No ratings, so here are the ones you wrote the most about.' },
+    { id: 'unrated', when: (r) => r.favouritesBy === 'recent', say: "You didn't rate anything, so here's what you finished last." },
     { id: 'low', when: (r) => (r.favourites[0]?.rating ?? 5) <= 3, say: 'These were your favorites. "Favorites" is doing a lot of work here.' },
-    { id: 'cuts', when: (r) => r.fives > 5, say: (r) => `You gave ${fmt(r.fives)} books five stars, so we had to make cuts. These made the final five.` },
-    { id: 'shelved', when: (r) => r.favouritesShelved >= 2, say: (r) => `These were some of your favorites. ${r.favouritesShelved === r.favourites.length ? 'All of them' : `${r.favouritesShelved} of them`} made it onto your faves shelf, so you clearly agree.` },
-    { id: 'one-author', when: (r) => !!r.favouritesAuthor, say: (r) => `These were some of your favorites. ${r.favouritesAuthor} shows up a suspicious number of times.` },
+    { id: 'cuts', when: (r) => r.fives > 5, say: (r) => `You gave ${fmt(r.fives)} books five stars, so we made cuts. These made it.` },
+    { id: 'shelved', when: (r) => r.favouritesShelved >= 2, say: (r) => `Some of your favorites. ${r.favouritesShelved === r.favourites.length ? 'All of them' : `${r.favouritesShelved} of them`} are on your faves shelf, too.` },
+    { id: 'one-author', when: (r) => !!r.favouritesAuthor, say: (r) => `Some of your favorites. ${r.favouritesAuthor} shows up suspiciously often.` },
     { id: 'default', when: always, say: 'These were some of your favorites.' },
   ],
 
   /* 4 · Height */
   heightLine: [
-    { id: 'none', when: (r) => r.n === 0, say: '' },
+    { id: 'zero', when: (r) => r.n === 0, say: 'Stacked up, that would be 0 centimeters tall.' },
     { id: 'estimated', when: (r) => r.pagesEstimated, say: (r) => `Stacked up, that would be about ${heightOf(r.heightCm).value} ${heightOf(r.heightCm).unit} tall.` },
     { id: 'default', when: always, say: (r) => `Stacked up, that would be ${heightOf(r.heightCm).value} ${heightOf(r.heightCm).unit} tall.` },
   ],
   heightAside: [
-    { id: 'none', when: (r) => r.n === 0, say: '' },
+    { id: 'zero', when: (r) => r.n === 0, say: 'Not even a bookmark.' },
     { id: 'pancakes', when: (r) => r.heightCm < 15, say: 'A short stack.' },
     { id: 'corgi', when: (r) => r.heightCm < 60, say: 'About as tall as a corgi.' },
     { id: 'person', when: (r) => r.heightCm < 190, say: 'Roughly as tall as you.' },
@@ -100,16 +100,16 @@ export const LINES = {
 
   /* 6 · Average rating */
   ratingLine: [
-    { id: 'none', when: (r) => r.n === 0, say: '' },
+    { id: 'zero', when: (r) => r.n === 0, say: 'On average, you rated these books… nothing. There were no books.' },
     { id: 'unrated', when: (r) => r.rated === 0, say: "On average, you gave these books… nothing. You don't rate. You just read." },
     { id: 'one', when: (r) => r.rated === 1, say: (r) => `You rated exactly one book, ${stars(r.avg)}. A small sample, but we'll allow it.` },
     { id: 'default', when: always, say: (r) => `On average, you gave these books ${avg(r)} stars.` },
   ],
   ratingAside: [
-    { id: 'none', when: (r) => r.n === 0, say: '' },
-    { id: 'unrated', when: (r) => r.rated === 0, say: 'Mysterious. Unknowable. A little suspicious.' },
-    { id: 'all-five', when: (r) => r.allFive, say: "Every single one got five stars. We appreciate the enthusiasm." },
-    { id: 'ones', when: (r) => r.ones >= 2, say: (r) => `You also handed out ${pl(r.ones, 'one-star rating')}. We'll come back to those.` },
+    { id: 'zero', when: (r) => r.n === 0, say: "Hard to rate books you didn't read." },
+    { id: 'unrated', when: (r) => r.rated === 0, say: "You don't rate. You just read." },
+    { id: 'all-five', when: (r) => r.allFive, say: 'Every single one got five. We love the enthusiasm.' },
+    { id: 'ones', when: (r) => r.ones >= 2, say: (r) => `Plus ${pl(r.ones, 'one-star rating')}. We'll come back to those.` },
     { id: 'generous', when: (r) => r.avg >= 4.3, say: 'Great at picking books, or a total pushover.' },
     { id: 'good', when: (r) => r.avg >= 3.8, say: 'There were a few gems in there.' },
     { id: 'picky', when: (r) => r.avg >= 3, say: 'Very discerning. Some would say picky.' },
@@ -121,7 +121,7 @@ export const LINES = {
     { id: 'zero', when: (r) => r.n === 0, say: 'You read from zero authors. They miss you.' },
     { id: 'one-book', when: (r) => r.n === 1, say: "One book and one author. You're very committed." },
     { id: 'one-author', when: (r) => r.authors === 1, say: (r) => `${pl(r.n, 'book')}, and only one author.` },
-    { id: 'default', when: always, say: (r) => `You read from ${pl(r.authors, 'author')}…` },
+    { id: 'default', when: always, say: (r) => `This year, you read from ${pl(r.authors, 'author')}…` },
   ],
   authorsAside: [
     { id: 'one-author', when: (r) => r.n > 1 && r.authors === 1, say: "We know exactly who you're thanking." },
@@ -136,6 +136,11 @@ export const LINES = {
     { id: 'tie', when: (r) => r.topAuthorTies.length > 1, say: (r) => `${list(r.topAuthorTies)} tied at ${pl(r.topAuthor?.books.length ?? 0, 'book')} each. We refuse to choose.` },
     { id: 'default', when: (r) => !!r.topAuthor, say: (r) => `${r.topAuthor!.name} was your top author. You read ${pl(r.topAuthor!.books.length, 'book')} from them.` },
     { id: 'none', when: always, say: '' },
+  ],
+  /** Under the top author's name */
+  topAuthorWas: [
+    { id: 'tie', when: (r) => r.topAuthorTies.length > 1, say: 'tied for your top author this year.' },
+    { id: 'default', when: always, say: 'was your top author this year.' },
   ],
   topAuthorAside: [
     { id: 'tie', when: (r) => r.topAuthorTies.length > 1, say: '' },
@@ -160,7 +165,6 @@ export const LINES = {
 
   /* 9 · Take a guess */
   guessLine: [
-    { id: 'close', when: (r) => r.genreCloseRace, say: "Take a guess… what was your top genre this year? (Hint: it was a close race.)" },
     { id: 'default', when: always, say: 'Take a guess… what was your top genre this year?' },
   ],
   guessRight: [{ id: 'default', when: always, say: ['Correct. Obviously.', 'Correct. You know yourself.', 'Nailed it. No notes.'] }],
@@ -285,6 +289,7 @@ export const LINES = {
     { id: 'adventurer', when: (r) => r.archetype.id === 'adventurer', say: 'You never read the same thing twice.' },
     { id: 'villain', when: (r) => r.archetype.id === 'villain', say: 'Hard to impress.' },
     { id: 'rebel', when: (r) => r.archetype.id === 'rebel', say: 'Rarely agrees with the crowd.' },
+    { id: 'blank-zero', when: (r) => r.archetype.id === 'blank-page' && r.n === 0, say: 'Wait… why are you even here?' },
     { id: 'blank', when: (r) => r.archetype.id === 'blank-page', say: 'A fresh shelf for next year.' },
     { id: 'everyman-field', when: (r) => r.archetype.id === 'everyman' && r.n >= 3 && !r.topAuthor, say: 'A little of everything.' },
     { id: 'default', when: always, say: 'A little of everything.' },
