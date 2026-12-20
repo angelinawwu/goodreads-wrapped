@@ -667,14 +667,26 @@ export function doorOrder(sample: Record<string, string>, n = 3): number[] {
   return ok ? order : Array.from({ length: n }, (_, i) => i);
 }
 
-/** The windows' outlines on the genre page, top to bottom, in page px: where a guess can land */
+/** How far a door's outline stands out from its window, about the window's middle: just outside its white torn edge */
+const DOOR_OUT = 1.03;
+
+/**
+ * The windows' outlines on the genre page, top to bottom, in page px: where a
+ * guess can land. Each stands just outside its window's torn edge already, so
+ * the page never grows it with a CSS transform: Safari places a transform on an
+ * SVG path inside a stretched SVG from the wrong origin, and the outline slid
+ * off its window as soon as it was picked.
+ */
 export function doorOutlines(project: Project, sample: Record<string, string>, w: number, h: number): ({ x: number; y: number }[] | null)[] {
   const kit = kitOf(project);
   return windowSlots(project, sample).map((slot, i) => {
     const at = kit.slots[i];
     if (!slot || !at) return null;
     const shape = slot.template?.shape ?? 'pane';
-    return holeOutline(holeFor(shape, at, i), w, h).map(([x, y]) => ({ x, y }));
+    const pts = holeOutline(holeFor(shape, at, i), w, h);
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    return pts.map(([x, y]) => ({ x: cx + (x - cx) * DOOR_OUT, y: cy + (y - cy) * DOOR_OUT }));
   });
 }
 
