@@ -134,12 +134,17 @@
     "l_qlp989ixrz": {
       "y": "bottom",
       "scale": "frame"
+    },
+    "l_siv4n9vtjz": {
+      "y": "top",
+      "scale": "frame"
     }
   },
   "alone": [
     "l_2bhtgjb63l",
     "l_sz4pxehb3e",
-    "l_qlp989ixrz"
+    "l_qlp989ixrz",
+    "l_siv4n9vtjz"
   ],
   "together": [
     [
