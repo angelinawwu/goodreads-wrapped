@@ -21,7 +21,7 @@ export default function WrappedPage() {
   useEffect(() => {
     if (playTestReader()) return;
     // Read storage directly: during hydration `stats` is still the server's null
-    if (!loadStats()) router.replace('/make');
+    if (!loadStats()) router.replace('/');
   }, [router]);
 
   return stats ? <BookStory stats={stats} /> : blank;

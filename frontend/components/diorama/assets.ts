@@ -6,6 +6,7 @@ import { countables, countLine, sampleOf } from './data';
 import { bookCover, coverKey } from './covers';
 import { COVER_SIZE, drawPaper, drawText, layoutText, loadFaces, resFor, TEXT_PAD, withThread, type TextLayout } from './make';
 import { blankParchment, drawParchment, inkParchment, scrollBox } from './parchment';
+import WEB_IMAGES from './webImages.json';
 
 /* ----------------------------------------------------------------- plates -- */
 
@@ -54,7 +55,17 @@ export async function findAssetAsync(project: Pick<Project, 'assets'>, id: strin
 
 const images = new Map<string, Promise<HTMLImageElement>>();
 
-export function loadImage(src: string): Promise<HTMLImageElement> {
+/**
+ * The story and home page load the books' pictures as web copies, shrunk to
+ * what's ever drawn of them (scripts/web-images.mjs); the Studio (/diorama)
+ * keeps the originals, since cutting needs every pixel. Code drawing a part
+ * of a picture scales by its natural size over the asset's, so either works.
+ */
+const webSrc = (src: string) =>
+  typeof location !== 'undefined' && !location.pathname.startsWith('/diorama') ? ((WEB_IMAGES as Record<string, string>)[src] ?? src) : src;
+
+export function loadImage(original: string): Promise<HTMLImageElement> {
+  const src = webSrc(original);
   let p = images.get(src);
   if (!p) {
     p = new Promise((resolve, reject) => {
@@ -341,12 +352,18 @@ export function countedText(layer: Layer, project: Book, k: number): { L: TextLa
   const lines = L.lines.map((l) => {
     const text = countLine(l.text, counts, k);
     if (text === l.text) return l;
-    ctx.font = l.font;
     ctx.letterSpacing = `${(src.tracking / 1000) * l.size}px`;
-    const w = ctx.measureText(text).width;
+    // Numbers set heavier are runs of their own: each counts in its own weight
+    const runs = l.runs?.map((r) => ({ ...r, text: countLine(r.text, counts, k) }));
+    const w = runs
+      ? runs.reduce((sum, r) => {
+          ctx.font = r.font;
+          return sum + ctx.measureText(r.text).width;
+        }, 0)
+      : ((ctx.font = l.font), ctx.measureText(text).width);
     // Held where the finished line is aligned: centred on its middle, or to its side
     const x = l.x + (l.w - w) * (src.align === 'center' ? 0.5 : src.align === 'right' ? 1 : 0);
-    return { ...l, text, w, x };
+    return { ...l, text, w, x, ...(runs ? { runs } : {}) };
   });
   return { L: { ...L, lines }, shown: lines.map((l) => l.text).join('\n') };
 }
@@ -486,7 +503,9 @@ async function buildBase(layer: Layer, project: Book, key: string): Promise<Base
   // The art, clipped by the mask
   const art = makeCanvas(alpha.width, alpha.height);
   const art2 = art.getContext('2d')!;
-  art2.drawImage(img, bbox.x, bbox.y, bbox.w, bbox.h, 0, 0, art.width, art.height);
+  // The image may be a web copy smaller than the asset: the cut's rectangle scales with it
+  const k = img.width / asset.w;
+  art2.drawImage(img, bbox.x * k, bbox.y * k, bbox.w * k, bbox.h * k, 0, 0, art.width, art.height);
   art2.globalCompositeOperation = 'destination-in';
   art2.drawImage(alpha, 0, 0);
   const c = makeCanvas(W, H);

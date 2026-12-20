@@ -10,7 +10,8 @@
     "start": "next start",
     "lint": "eslint",
     "prepare": "git config core.hooksPath .githooks || true",
-    "story:check": "tsx scripts/story-check.ts"
+    "story:check": "tsx scripts/story-check.ts",
+    "images": "node scripts/web-images.mjs"
   },
   "dependencies": {
     "@huggingface/transformers": "^3.8.1",

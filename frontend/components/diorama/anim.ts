@@ -268,6 +268,19 @@ export function travelEaseAt(screens: Screen[], a: number, b: number): Easing {
   return best;
 }
 
+/** Seconds a key under a page turn takes to cut over: next to nothing, but keeps the track's points in order */
+const PAGE_KEY_CUT = 1e-3;
+
+/** When the page turn a key spans (from a to b) starts to turn, if the span is exactly one page-turn travel. */
+function pageTurnOver(screens: Screen[], a: number, b: number): number | null {
+  for (let i = 1; i < screens.length; i++) {
+    if (screens[i].travel.mode !== 'page') continue;
+    const lo = screens[i - 1].t + screens[i - 1].hold, hi = screens[i].t;
+    if (Math.abs(a - lo) < 1e-4 && Math.abs(b - hi) < 1e-4) return lo;
+  }
+  return null;
+}
+
 /** A track's keys as plain timed points; a screen key holds across its rest. */
 export function keyPoints<K extends Timed>(keys: K[], screens: Screen[], value: (k: K) => number = (k) => (k as unknown as Key).v): Point[] {
   const pts: Point[] = [];
@@ -284,10 +297,22 @@ export function keyPoints<K extends Timed>(keys: K[], screens: Screen[], value: 
   }
   pts.sort((a, b) => a.t - b.t);
   // A key that matches the travel takes the curve of the travel it plays during
+  const cuts: Point[] = [];
   for (let i = 0; i < pts.length; i++) {
     if (pts[i].ease.id !== 'travel') continue;
     const from = i > 0 ? pts[i - 1].t : pts[i].t;
+    const turn = i > 0 ? pageTurnOver(screens, from, pts[i].t) : null;
+    if (turn != null) {
+      // Under a page turn it cuts as the page starts to turn, like the camera: the curl hides the cut
+      cuts.push({ t: Math.min(pts[i].t, turn + PAGE_KEY_CUT), v: pts[i].v, ease: { id: 'linear' } });
+      pts[i] = { ...pts[i], ease: { id: 'linear' } };
+      continue;
+    }
     pts[i] = { ...pts[i], ease: travelEaseAt(screens, from, pts[i].t) };
+  }
+  if (cuts.length) {
+    pts.push(...cuts);
+    pts.sort((a, b) => a.t - b.t);
   }
   return pts;
 }

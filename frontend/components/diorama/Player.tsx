@@ -627,10 +627,22 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
             )}
           </svg>
         )}
-        {onGuess && door.picked != null && !door.locked && (
-          <div className={s.lockBar} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+        {onGuess && door.picked != null && !door.locked && guessLayer?.source.kind === 'windows' && doors[door.picked] && (
+          // Pops up on the window picked, in its middle
+          <div
+            key={door.picked}
+            className={s.lockBar}
+            style={(() => {
+              const pts = doors[door.picked]!;
+              const src = guessLayer.source as { w: number; h: number };
+              const cx = pts.reduce((a, q) => a + q.x, 0) / pts.length, cy = pts.reduce((a, q) => a + q.y, 0) / pts.length;
+              return { left: `${(cx / src.w) * 100}%`, top: `${(cy / src.h) * 100}%` };
+            })()}
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+          >
             <button type="button" className={s.lockIn} onClick={lockIn}>
-              Lock in my guess
+              Lock it in
               <ArrowRight strokeWidth={2.2} aria-hidden className={s.lockArrow} />
             </button>
           </div>

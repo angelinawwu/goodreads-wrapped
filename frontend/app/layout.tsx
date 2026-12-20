@@ -44,14 +44,14 @@ export const metadata: Metadata = {
     siteName: title,
     locale: 'en_US',
     type: 'website',
-    images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'Goodreads Wrapped 2026 is still being written…' }],
+    images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'Goodreads Wrapped 2026' }],
   },
   twitter: { card: 'summary_large_image', title, description, images: ['/og-image.png'] },
   alternates: { canonical: process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000' },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#F6F6F3',
+  themeColor: '#1b1915',
   viewportFit: 'cover',
 };
 

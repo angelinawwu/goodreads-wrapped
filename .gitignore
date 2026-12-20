@@ -25,3 +25,6 @@ dist-ssr
 
 # Personal Goodreads exports (never commit reading data)
 goodreads_library_export*.csv
+
+# Next build output run from the repo root
+/.next

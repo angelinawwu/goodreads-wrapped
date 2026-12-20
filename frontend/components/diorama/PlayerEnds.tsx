@@ -247,7 +247,7 @@ export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel 
                 aria-roledescription="slide"
                 aria-label={`${kindOf(c)}: ${labelOf(c)}, ${i + 1} of ${allCards.length}`}
               >
-                <LiveCard project={project} card={c} width={cardW} />
+                <LiveCard project={project} card={c} width={cardW} live={i === at} />
               </button>
             ))}
         </div>
@@ -309,8 +309,12 @@ export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel 
   );
 }
 
-/** A card drawn every frame at `width` px across */
-function LiveCard({ project, card, width }: { project: Project; card: EndCard; width: number }) {
+/**
+ * A card at `width` px across: drawn every frame while it's the one in front
+ * (`live`); off to the side it's drawn once, and again only when a picture it
+ * waits on comes in, so sliding the row never waits on cards no one's looking at
+ */
+function LiveCard({ project, card, width, live }: { project: Project; card: EndCard; width: number; live: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const W = project.frame.w, H = project.frame.h;
   /** The card it showed before this one, and when it changed: the new one fades in over it */
@@ -324,8 +328,13 @@ function LiveCard({ project, card, width }: { project: Project; card: EndCard; w
     shown.current = card;
     let over: HTMLCanvasElement | null = null;
     let raf = 0;
+    const again = () => {
+      if (!raf) raf = requestAnimationFrame(draw);
+    };
+    const onReady = () => again();
     const draw = (now: number) => {
-      raf = requestAnimationFrame(draw);
+      raf = 0;
+      if (live || was.current.card) again();
       const px = (width / W) * Math.min(2, window.devicePixelRatio || 1);
       const bw = Math.round(W * px), bh = Math.round(H * px);
       if (c.width !== bw || c.height !== bh) {
@@ -336,11 +345,11 @@ function LiveCard({ project, card, width }: { project: Project; card: EndCard; w
       const u = old && !matchMedia('(prefers-reduced-motion: reduce)').matches ? Math.min(1, (now - was.current.at) / RECOLOUR) : 1;
       if (u >= 1) {
         if (old) was.current = { card: null, at: 0 };
-        drawCard(ctx, project, card, { px, time: now / 1000 });
+        drawCard(ctx, project, card, { px, time: now / 1000, onReady });
         return;
       }
       // Mid-change: the old paper, and the new one over it, coming up
-      drawCard(ctx, project, old!, { px, time: now / 1000 });
+      drawCard(ctx, project, old!, { px, time: now / 1000, onReady });
       if (!over || over.width !== bw || over.height !== bh) {
         over = document.createElement('canvas');
         over.width = bw;
@@ -348,15 +357,20 @@ function LiveCard({ project, card, width }: { project: Project; card: EndCard; w
       }
       const octx = over.getContext('2d')!;
       octx.clearRect(0, 0, bw, bh);
-      drawCard(octx, project, card, { px, time: now / 1000 });
+      drawCard(octx, project, card, { px, time: now / 1000, onReady });
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = u * (2 - u);
       ctx.drawImage(over, 0, 0);
       ctx.restore();
     };
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
-  }, [project, card, width, W, H]);
+    again();
+    // And a few more times early on, for type whose face was still loading
+    const late = live ? [] : [300, 1000, 2500].map((ms) => window.setTimeout(again, ms));
+    return () => {
+      cancelAnimationFrame(raf);
+      late.forEach((id) => window.clearTimeout(id));
+    };
+  }, [project, card, width, W, H, live]);
   return <canvas ref={ref} className={s.endCanvas} draggable={false} />;
 }
