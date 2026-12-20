@@ -7,7 +7,8 @@ the browser, on a server, or in a script.
 
 ```
 library (CSV export, or a profile via PirateReads)
-  → buildWrapped()       lib/wrapped/process.ts   Open Library lookups, stats, other shelves
+  → buildWrapped()       lib/wrapped/process.ts   Open Library lookups, stats, other shelves,
+                                                  the top author's quote and photo (lib/wrapped/author.ts)
   → storyAndTokens()     lib/wrapped/story        branched story + flat {token} map
   → Diorama screens      {tokens} in text, "show when", "fill from", cover slots
 ```
@@ -20,7 +21,34 @@ library (CSV export, or a profile via PirateReads)
 | PirateReads profile | ⛔ down | Every shelf returns 500, even public profiles: its server-side Goodreads cookie has stopped working. The app still tries it, and its errors now point to the export. |
 | Goodreads RSS feeds | ✗ gone | `goodreads.com/review/list_rss/<id>?shelf=read` and `/user/updates_rss/<id>` return 404 for every user (re-tested 2026-12-17). Goodreads removed them, which is also why PirateReads stopped using them on 2026-11-14. Don't plan a "paste your profile" path on RSS. |
 | [piloterr/goodreads-scraper](https://github.com/piloterr/goodreads-scraper) | ✗ can't be used | A paid API (key, 200 credits a call) with only book and search endpoints. It can't read a user's shelves. |
-| [nesaku/BiblioReads](https://github.com/nesaku/BiblioReads) | ✗ can't be used | A Goodreads front-end for books, authors, quotes and lists. It has no user or shelf pages. Its author-quotes scraper could someday fill `{topQuote}` with a real author quote. |
+| [nesaku/BiblioReads](https://github.com/nesaku/BiblioReads) | ✗ can't be used | A Goodreads front-end for books, authors, quotes and lists, with no user or shelf pages. Its quote scraper would have been the author-quote source, but every public instance is now behind a bot wall (2026-12-20: biblioreads.vercel.app shows a Vercel Security Checkpoint, biblioreads.eu.org a Cloudflare challenge, bl.vern.cc has a broken certificate). Goodreads' own quote pages are behind the same kind of wall. |
+| **[Wikiquote](https://en.wikiquote.org)** | ✅ author quotes | Free, open, CORS-enabled API. Has pages for most well-known authors (Le Guin, Tolkien, Márquez, King, bell hooks, John Green) and none for many newer ones (Becky Chambers, V.E. Schwab, Rebecca Yarros), so a miss is normal and falls back (below). |
+| **Wikipedia, Open Library** | ✅ author photos | Wikipedia's portrait from its page summary (most authors), else Open Library's author photo (fewer, and some are odd). |
+
+### The top author's quote and photo
+
+`buildWrapped()` looks the top author up after the stats (`lib/wrapped/author.ts`),
+in the browser, so there's no API route to allow in production. Only the
+author's name leaves the browser. It waits at most 8 s; a slower lookup still
+finishes and is cached (localStorage, 30 days) for next time.
+
+- **Quote:** their Wikiquote page (the name as given, else a search result
+  with the same name, so "J.R.R. Tolkien" finds "J. R. R. Tolkien"). A page is
+  rejected when it's a disambiguation page or the person isn't a writer (a
+  footballer with the same name), unless it names one of the reader's books.
+  Quotes come from the page's own sections (never "Quotes about", "Disputed" or
+  "Misattributed"), cleaned of wiki markup. A quote must be 40–240 characters,
+  in English, not dialogue, and not sweary. A quote from a book the reader
+  read this year wins; Wikiquote's bolded line in a long passage is preferred.
+- **Fallbacks for the quote:** their words, else the reader's own strongest
+  review line about one of their books, else none (`quoteKind` 2, 1, 0).
+- **Photo:** Wikipedia's portrait (500 px), else Open Library's, else none. The
+  Studio's portrait slot draws their initial, illuminated, in its place.
+- **Ties** (two authors at the top) are never looked up: the story names
+  everyone tied, so one face or quote would be wrong. "Unknown Author",
+  "Anonymous" and blank names aren't looked up either.
+- **Rate limits, timeouts, offline, garbage answers:** never an error. What
+  couldn't be reached is left empty and not cached, so it's tried next time.
 
 ## What a story is
 
@@ -56,6 +84,8 @@ a real reader's story, hand those same functions `tokens` instead of
 | Wall of doors (beat 9) | Labels `{guess1}`…`{guess4}`; the right door is `guessAnswer` (1–4). After the pick, show `{guessRight}`, `{guessClose}`, `{guessWrong}` or `{guessSkip}`. The beat's `interaction` is `'choose'`. |
 | Double doors (beat 16) | `interaction: 'hold'` |
 | Covers | Slots `top1`…`top5` and `hotTake`. Real cover URLs are in `{top1Cover}`… and `{hotTakeCover}` (Open Library's, else Goodreads'). |
+| Top author's photo (beat 8) | Insert → Cover → **Top author photo**: a cabinet card with their portrait in an oval (`{topAuthorPhoto}`), else their illuminated initial (`{topAuthorInitial}`). `hasTopAuthorPhoto` is 1 or 0. Credit is in `{topAuthorPhotoCredit}`. |
+| Top author's quote (beat 8) | `{quoteIntro}` over `{quote}`, then `— {quoteBy}, {quoteFrom}`. Show when `quoteKind ≥ 1` (any quote) or `= 2` (only their own words). `{authorQuote}` is their words alone, `{topQuote}` the reader's alone. `{topAuthorAbout}` is Wikipedia's line on them ("American author (1929–2018)"). |
 | Villain or soft spot (beat 14) | `isVillain` is 1 when they rated it lower, 0 when higher, so one screen can carry both looks. |
 
 `storyboard` on each beat is its row in `storyboard.md`. **`dnf`** ("you
@@ -78,6 +108,10 @@ the backend does with each:
 | Open Library knows nothing | Pages are estimated ("about"), and the genre beats are skipped. |
 | Pile at the count cap | Shows as "7,680+". |
 | Other profile shelves failed | Those beats are skipped. |
+| Top author has no Wikiquote page, or no printable quote | `{quote}` is their own review line ("You said it best:"), else empty. |
+| Top author has no photo anywhere, or it won't load | The portrait slot shows their initial. |
+| Top author is a tie | No lookup, no quote (`quoteKind` 0), and the portrait slot hides itself. `topAuthorTied` is 1. |
+| Top author is "Unknown Author" or blank | No lookup; the quote is the reader's own line if any, and the portrait shows an initial. |
 
 ## Changing the copy
 
@@ -103,9 +137,14 @@ booksAside: [
 ## Checking it
 
 ```
-npm run story:check --prefix frontend                   # 23 edge-case readers; fails on any broken token or empty line
+npm run story:check --prefix frontend                   # 26 edge-case readers and the author lookup against a fake web; fails on anything broken
 npm run story:check --prefix frontend -- --write        # also regenerate the Studio's sample readers
 npm run story:check --prefix frontend -- --csv ~/goodreads_library_export.csv   # print your own story (nothing saved)
+npm run story:check --prefix frontend -- --authors "Ursula K. Le Guin" "Becky Chambers"   # look real authors up live
 ```
+
+The sample readers' author media is Le Guin's real quote and portrait
+(`LE_GUIN` in `scripts/author-check.ts`), never made-up words for a real
+author.
 
 Run `--write` after changing copy, so the Studio's samples match.
