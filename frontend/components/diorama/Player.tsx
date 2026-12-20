@@ -11,7 +11,7 @@ import { fitReader } from './fitReader';
 import { upgradeBook } from './link';
 import type { Project } from './model';
 import PlayerEnds from './PlayerEnds';
-import { fitToDevice, groupsOf, keepInView, type Box, type Fit, type Group, type Responsive } from './responsive';
+import { fitToDevice, groupsOf, keepInView, textOnTop, type Box, type Fit, type Group, type Responsive } from './responsive';
 import { createLookDrag } from './useLookDrag';
 import { doorOrder, doorOutlines, World } from './world';
 import s from './player.module.css';
@@ -270,7 +270,8 @@ export default function Player({
         if (fitOn && rules.rules) {
           // The rules can set layers apart or bind them, so groups follow them
           groups = groupsOf(project, rules.rules);
-          const f = keepInView(fitToDevice(project, { w, h }, rules.rules, groups), keep, insetsOf(el));
+          // Informative type always reads on top of whatever its new place puts it under
+          const f = textOnTop(keepInView(fitToDevice(project, { w, h }, rules.rules, groups), keep, insetsOf(el)));
           fittedRef.current = f.project;
           world.sync(f.project);
           zoom = f.fit.zoom;

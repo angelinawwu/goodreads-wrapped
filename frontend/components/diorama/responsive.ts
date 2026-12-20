@@ -106,15 +106,18 @@ type Placed = { layer: Layer; screen: Screen; box: Box; depth: number; pivot: { 
 /** When a screen is looked at: partway into its rest, once things have settled */
 const restOf = (s: Screen) => s.t + Math.min(s.hold, 1) * 0.5;
 
-const PIVOT: Record<Layer['pivot'], [number, number]> = { center: [0, 0], bottom: [0, 0.5], top: [0, -0.5], left: [0.5, 0], right: [-0.5, 0] };
-
-/** Where a layer sits on its own screen, as that screen's camera sees it, in design frame px. Null when it's behind the camera or on no screen. */
-function place(project: Project, layer: Layer): Placed | null {
-  const screen = project.screens.find((s) => s.id === layer.screen);
+/**
+ * Where a layer sits on its own screen (or, given `view`, on that one), as that
+ * screen's camera sees it, in design frame px. Null when it's behind the camera
+ * or on no screen.
+ */
+function place(project: Project, layer: Layer, view?: Screen): Placed | null {
+  const screen = view ?? project.screens.find((s) => s.id === layer.screen);
   if (!screen || layer.hidden) return null;
   const F = project.focal;
   const cam = screen.camera;
   const p = poseAt(layer, project.screens, restOf(screen), false);
+  if (view && p.opacity < 0.05) return null;
   const depth = cam.z - p.z;
   if (depth <= F * 0.02) return null;
   const k = F / depth;
@@ -132,10 +135,10 @@ function place(project: Project, layer: Layer): Placed | null {
     size = { w: 0, h: 0 };
   }
   const w = size.w * p.scale, h = size.h * p.scale;
-  const [ox, oy] = PIVOT[layer.pivot];
+  // A layer's pivot is only where it tilts from: the world draws its paper centred on its position whatever the pivot
   const rot = (p.rotation * Math.PI) / 180;
   const corners = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(([u, v]) => {
-    const lx = (u + ox) * w, ly = (v + oy) * h;
+    const lx = u * w, ly = v * h;
     return toPx(p.x + lx * Math.cos(rot) - ly * Math.sin(rot), p.y + lx * Math.sin(rot) + ly * Math.cos(rot));
   });
   const xs = corners.map((c) => c.x), ys = corners.map((c) => c.y);
@@ -480,4 +483,53 @@ export function keepInView(fitted: Fitted, ids: Iterable<string>, insets: { top:
     return { ...l, x: l.x + mx, y: l.y + my, tracks };
   });
   return { ...fitted, project: { ...project, layers }, layerBoxes };
+}
+
+/* ------------------------------------------------------------ text on top -- */
+
+/** How much nearer the camera than whatever it overlapped text is brought, as a share of that layer's depth */
+const AHEAD = 0.03;
+/** How much of a text block another layer must cover, as a share of its box, to count as over it */
+const OVER = 0.02;
+
+/**
+ * Type that tells the reader something is never under another layer: once the
+ * book is laid out for a screen, a piece that ends up over a text layer (on the
+ * text's own screen, as its camera sees it) would hide it, so the text is drawn
+ * nearer the camera than it. It's moved along its line of sight and grown to
+ * match, so on its own screen it reads exactly where and as big as it was.
+ */
+export function textOnTop(fitted: Fitted): Fitted {
+  const { project } = fitted;
+  const F = project.focal;
+  const others = project.layers.filter((l) => l.source.kind !== 'text' && !l.hidden);
+  const moves = new Map<string, number>();
+  for (const screen of project.screens) {
+    const seen = others.map((l) => place(project, l, screen)).filter((p): p is Placed => !!p);
+    for (const t of project.layers) {
+      if (t.screen !== screen.id || t.source.kind !== 'text') continue;
+      const p = place(project, t);
+      if (!p) continue;
+      const area = (p.box.x1 - p.box.x0) * (p.box.y1 - p.box.y0);
+      let nearest = p.depth;
+      for (const o of seen)
+        if (o.depth < nearest && area > 0 && insideShare(p.box, o.box) >= OVER) nearest = o.depth;
+      if (nearest < p.depth) moves.set(t.id, Math.max(F * 0.05, nearest * (1 - AHEAD)) / p.depth);
+    }
+  }
+  if (!moves.size) return fitted;
+  const layers = project.layers.map((l) => {
+    const r = moves.get(l.id);
+    const cam = project.screens.find((s) => s.id === l.screen)?.camera;
+    if (r == null || !cam) return l;
+    // Scaled about the camera: nearer by r, and r times the size, so it projects just as before
+    const dz = (cam.z - l.z) * (1 - r);
+    const tracks = { ...l.tracks };
+    if (tracks.x) tracks.x = tracks.x.map((k) => ({ ...k, v: cam.x + (k.v - cam.x) * r }));
+    if (tracks.y) tracks.y = tracks.y.map((k) => ({ ...k, v: cam.y + (k.v - cam.y) * r }));
+    if (tracks.z) tracks.z = tracks.z.map((k) => ({ ...k, v: k.v + dz }));
+    if (tracks.scale) tracks.scale = tracks.scale.map((k) => ({ ...k, v: k.v * r }));
+    return { ...l, x: cam.x + (l.x - cam.x) * r, y: cam.y + (l.y - cam.y) * r, z: l.z + dz, scale: l.scale * r, tracks };
+  });
+  return { ...fitted, project: { ...project, layers } };
 }
