@@ -12,6 +12,7 @@ import { isBars } from './bars';
 import { looksOf, selectedLayerIds, useStudio, type KeyRef } from './store';
 import { Slider, Toggle } from './cut/CutTable';
 import ColourFolder, { LookKeyPanel } from './Adjust';
+import { HomeBookNote, SlotPanel } from './HomePanel';
 import s from './diorama.module.css';
 
 export default function Inspector() {
@@ -28,6 +29,7 @@ export default function Inspector() {
   else if (selection.kind === 'keys') body = <KeysPanel refs={selection.keys} />;
   else if (selection.kind === 'travel') body = <TravelPanel id={selection.id} />;
   else if (selection.kind === 'screen') body = <ScreenPanel id={selection.id} />;
+  else if (selection.kind === 'slot') body = <SlotPanel />;
   else if (layers.length === 1) body = <LayerPanel layer={layers[0]} />;
   else if (layers.length > 1) body = <MultiPanel layers={layers} />;
   else body = <BookPanel />;
@@ -1085,6 +1087,7 @@ function BookPanel() {
         <Swatches value={p.background} onChange={(c) => st.edit((q) => ({ ...q, background: c }), 'bg')} />
         <Slider label="Haze with depth" value={Math.round(p.haze * 100)} min={0} max={100} unit="%" onChange={(v) => st.edit((q) => ({ ...q, haze: v / 100 }), 'haze')} />
       </Section>
+      {p.home && <HomeBookNote />}
       <ColourFolder owners={[null]} title="Colour grade" />
       <SampleReader />
     </>
