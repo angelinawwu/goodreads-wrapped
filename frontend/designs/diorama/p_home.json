@@ -1,0 +1,2036 @@
+{
+ "version": 1,
+ "id": "p_home",
+ "name": "Home page",
+ "frame": {
+  "w": 390,
+  "h": 844
+ },
+ "focal": 1000,
+ "background": "#1b1915",
+ "haze": 0.35,
+ "assets": [
+  {
+   "id": "u_p4mfwyc22s",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/d8d1419d66922be4.png",
+   "w": 2044,
+   "h": 3076
+  },
+  {
+   "id": "u_40k8k6nkfm",
+   "kind": "upload",
+   "name": "arkivism-bl_books-000158052_0_307_1",
+   "src": "/diorama/uploads/14e454282ad846e6.jpg",
+   "w": 1479,
+   "h": 2277
+  },
+  {
+   "id": "u_6lrpy53ca3",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/6a2f26c780177586.png",
+   "w": 534,
+   "h": 800
+  },
+  {
+   "id": "u_v7r4jbh1ba",
+   "kind": "upload",
+   "name": "arkivism-met-11130",
+   "src": "/diorama/uploads/c0c192d40d30faf2.jpg",
+   "w": 3811,
+   "h": 2613
+  },
+  {
+   "id": "u_f5jz0fas8d",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/6dc109804a47c987.png",
+   "w": 600,
+   "h": 966
+  },
+  {
+   "id": "u_tposhxrqpx",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/5b28624457d37712.png",
+   "w": 400,
+   "h": 565
+  },
+  {
+   "id": "u_7l9mkbjh9s",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/42cb88b8cf3aa80a.png",
+   "w": 334,
+   "h": 502
+  },
+  {
+   "id": "u_lirj5c00uc",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/f47f18068cbc1ff6.png",
+   "w": 1317,
+   "h": 2000
+  },
+  {
+   "id": "u_tmmq5av07h",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/ebc0dc9a85f3a33f.png",
+   "w": 1600,
+   "h": 2425
+  },
+  {
+   "id": "u_p5lbzks83y",
+   "kind": "upload",
+   "name": "Edward_Gennys_Fanshawe,_Ancient_tower_at_Cloyne,_Feby_1856_(Ireland)",
+   "src": "/diorama/uploads/6931b7823c18623b.jpg",
+   "w": 1280,
+   "h": 1109
+  },
+  {
+   "id": "u_h93yp4a4iy",
+   "kind": "upload",
+   "name": "arkivism-nga-139458",
+   "src": "/diorama/uploads/82756192de256c1f.jpg",
+   "w": 4096,
+   "h": 3066
+  },
+  {
+   "id": "u_z2y7nyfmyf",
+   "kind": "upload",
+   "name": "arkivism-nga-139458",
+   "src": "/diorama/uploads/82756192de256c1f.jpg",
+   "w": 4096,
+   "h": 3066
+  },
+  {
+   "id": "u_9g3g8ykgtc",
+   "kind": "upload",
+   "name": "arkivism-met-438643",
+   "src": "/diorama/uploads/45e0fb0cb2c9e5cb.jpg",
+   "w": 1951,
+   "h": 1487
+  },
+  {
+   "id": "u_o5pmw6ghoe",
+   "kind": "upload",
+   "name": "939269ilsdl",
+   "src": "/diorama/uploads/60a2d85bdcdfce3e.jpg",
+   "w": 1800,
+   "h": 968
+  },
+  {
+   "id": "u_ydqv7y56ct",
+   "kind": "upload",
+   "name": "940309ilsdl",
+   "src": "/diorama/uploads/fdf82e8481b1e5d0.jpg",
+   "w": 1262,
+   "h": 1800
+  },
+  {
+   "id": "u_zuwz61dvhb",
+   "kind": "upload",
+   "name": "arkivism-mia-1851",
+   "src": "/diorama/uploads/f99bb7b5d63e6be6.jpg",
+   "w": 2560,
+   "h": 1452
+  },
+  {
+   "id": "u_pbkfa20prh",
+   "kind": "upload",
+   "name": "arkivism-rijks-SK-A-4682",
+   "src": "/diorama/uploads/2405cc6d754b11b8.jpg",
+   "w": 3914,
+   "h": 2520
+  },
+  {
+   "id": "u_86sc126eqr",
+   "kind": "upload",
+   "name": "arkivism-bhl-65015547",
+   "src": "/diorama/uploads/84e220dea226a89b.jpg",
+   "w": 3354,
+   "h": 4346
+  },
+  {
+   "id": "u_rhn8odx2n4",
+   "kind": "upload",
+   "name": "arkivism-bhl-5073079",
+   "src": "/diorama/uploads/496d29d8b5bb3a58.webp",
+   "w": 1971,
+   "h": 2884
+  },
+  {
+   "id": "u_22mi2ivap7",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/6029da11c0bee97c.png",
+   "w": 5054,
+   "h": 8192
+  },
+  {
+   "id": "u_4r61afgjuu",
+   "kind": "upload",
+   "name": "arkivism-met-359883",
+   "src": "/diorama/uploads/454cfd5116aae59b.jpg",
+   "w": 3811,
+   "h": 2714
+  },
+  {
+   "id": "u_xum7u5gwx1",
+   "kind": "upload",
+   "name": "arkivism-nasa-Moon to Mars Infrastructure",
+   "src": "/diorama/uploads/05facdd9ff75306b.png",
+   "w": 7776,
+   "h": 11580
+  },
+  {
+   "id": "u_c9wudxwu9h",
+   "kind": "upload",
+   "name": "arkivism-nasa-ARC-1975-AC75-1919",
+   "src": "/diorama/uploads/528194ace6e344f0.jpg",
+   "w": 3072,
+   "h": 2048
+  },
+  {
+   "id": "u_054a77fo10",
+   "kind": "upload",
+   "name": "arkivism-nasa-ARC-1975-AC75-1921",
+   "src": "/diorama/uploads/06604f8f4b04f2b7.jpg",
+   "w": 2048,
+   "h": 3072
+  },
+  {
+   "id": "u_gsovjxuywn",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/8518c5a4a226ec2b.png",
+   "w": 5354,
+   "h": 7726
+  },
+  {
+   "id": "u_wmxphq6j1r",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/f42e9fe1e76cf065.png",
+   "w": 7724,
+   "h": 5968
+  },
+  {
+   "id": "u_37n5gnyj3d",
+   "kind": "upload",
+   "name": "arkivism-nga-126145",
+   "src": "/diorama/uploads/0d67fccb806582cf.jpg",
+   "w": 4096,
+   "h": 1861
+  },
+  {
+   "id": "u_iwzl23gl7y",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/7a47861a40e934e2.png",
+   "w": 4716,
+   "h": 3216
+  },
+  {
+   "id": "u_40jgp9a1vb",
+   "kind": "upload",
+   "name": "arkivism-mia-3296",
+   "src": "/diorama/uploads/63833b8a585f565b.jpg",
+   "w": 2480,
+   "h": 1924
+  },
+  {
+   "id": "u_72qpg4849c",
+   "kind": "upload",
+   "name": "arkivism-aic-129639",
+   "src": "/diorama/uploads/ddbe7efe904a594f.jpg",
+   "w": 6017,
+   "h": 7729
+  },
+  {
+   "id": "u_4rvp9fn495",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/d2f75d638d1620d0.png",
+   "w": 1920,
+   "h": 1476
+  },
+  {
+   "id": "u_dwz5ocjmjc",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/e1b466bedb8a5a34.png",
+   "w": 2948,
+   "h": 2366
+  },
+  {
+   "id": "u_9ss6euz8kq",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/f537afa0d6d95692.png",
+   "w": 1880,
+   "h": 2400
+  },
+  {
+   "id": "u_7zmexqwflh",
+   "kind": "upload",
+   "name": "arkivism-fsg-FS-7424_12",
+   "src": "/diorama/uploads/b44abb3ec1c8b615.jpg",
+   "w": 2834,
+   "h": 3520
+  },
+  {
+   "id": "u_hosm796333",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/e76d85b1fe638920.png",
+   "w": 6364,
+   "h": 8000
+  },
+  {
+   "id": "u_gx8w1333v4",
+   "kind": "upload",
+   "name": "arkivism-met-439122",
+   "src": "/diorama/uploads/ee6feb5cca3c4ca7.jpg",
+   "w": 3164,
+   "h": 4000
+  },
+  {
+   "id": "u_4faka6cyp0",
+   "kind": "upload",
+   "name": "arkivism-met-51488",
+   "src": "/diorama/uploads/550578f9ffa57055.jpg",
+   "w": 2010,
+   "h": 2766
+  },
+  {
+   "id": "u_2kmtm2w924",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/0512288207825b82.png",
+   "w": 8192,
+   "h": 6256
+  },
+  {
+   "id": "u_7pi0se8ihp",
+   "kind": "upload",
+   "name": "arkivism-mia-118825",
+   "src": "/diorama/uploads/d9a3a3f1d31ff218.jpg",
+   "w": 4868,
+   "h": 9575
+  },
+  {
+   "id": "u_cg34x4zd90",
+   "kind": "upload",
+   "name": "arkivism-rijks-SK-A-3224",
+   "src": "/diorama/uploads/10c05b68f63fe1d1.jpg",
+   "w": 5519,
+   "h": 7654
+  },
+  {
+   "id": "u_41hd4h32ce",
+   "kind": "upload",
+   "name": "arkivism-bhl-60546778",
+   "src": "/diorama/uploads/096e04623dbea16a.jpg",
+   "w": 3765,
+   "h": 4874
+  },
+  {
+   "id": "u_lr26lo29er",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/aa4402b146d8853e.png",
+   "w": 6328,
+   "h": 8192
+  },
+  {
+   "id": "u_ra50mn07nw",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/293dadc74094162b.png",
+   "w": 3460,
+   "h": 4538
+  },
+  {
+   "id": "u_yrntstk8jn",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/b6214f0e8812ce4c.png",
+   "w": 2139,
+   "h": 3112
+  },
+  {
+   "id": "u_8hl1m2yr4d",
+   "kind": "upload",
+   "name": "arkivism-masterworks-q334360",
+   "src": "/diorama/uploads/8d5b4c8688981477.jpg",
+   "w": 4000,
+   "h": 2563
+  },
+  {
+   "id": "u_phb5eke4so",
+   "kind": "upload",
+   "name": "Stagnogley",
+   "src": "/diorama/uploads/51ea2103658f290e.jpg",
+   "w": 1511,
+   "h": 1179
+  },
+  {
+   "id": "u_f7oxiuehoh",
+   "kind": "upload",
+   "name": "Antigo_(soil)",
+   "src": "/diorama/uploads/240ab972dd022979.jpg",
+   "w": 748,
+   "h": 1050
+  },
+  {
+   "id": "u_qg6k3v625j",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/fd317c2819837088.png",
+   "w": 3218,
+   "h": 8192
+  },
+  {
+   "id": "u_suosxdyc6d",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/f74654d50826462a.png",
+   "w": 3992,
+   "h": 6166
+  },
+  {
+   "id": "u_kde36djc2w",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/9da8564650956bda.png",
+   "w": 1658,
+   "h": 2400
+  },
+  {
+   "id": "u_9la9bp60kz",
+   "kind": "upload",
+   "name": "arkivism-nps-cd9b9221-c141-4a30-8735-036837f72775",
+   "src": "/diorama/uploads/1e6c0e8f9183bebe.jpg",
+   "w": 1377,
+   "h": 970
+  },
+  {
+   "id": "u_p08ohc0qwz",
+   "kind": "upload",
+   "name": "108140idxsdl",
+   "src": "/diorama/uploads/cbc5ba3d2f59b3ac.jpg",
+   "w": 1800,
+   "h": 1420
+  },
+  {
+   "id": "u_dynd34iogx",
+   "kind": "upload",
+   "name": "arkivism-masterworks-q311243",
+   "src": "/diorama/uploads/a30896fd8e36e60d.jpg",
+   "w": 1962,
+   "h": 2500
+  },
+  {
+   "id": "u_j9axh69isx",
+   "kind": "upload",
+   "name": "arkivism-kmb-440",
+   "src": "/diorama/uploads/614216dcc40ec4fd.jpg",
+   "w": 1200,
+   "h": 770
+  },
+  {
+   "id": "u_5m0ukirw0o",
+   "kind": "upload",
+   "name": "arkivism-nga-98872",
+   "src": "/diorama/uploads/58dbc637232c7233.jpg",
+   "w": 4096,
+   "h": 2389
+  },
+  {
+   "id": "u_ifnz1rsiwb",
+   "kind": "upload",
+   "name": "arkivism-kb_dk-object633080",
+   "src": "/diorama/uploads/8267fa9f96e11ee7.jpg",
+   "w": 6299,
+   "h": 4968
+  },
+  {
+   "id": "u_soxs4ce1k7",
+   "kind": "upload",
+   "name": "arkivism-masterworks-q4109849",
+   "src": "/diorama/uploads/9dc21c6b45a0542f.jpg",
+   "w": 2676,
+   "h": 3200
+  },
+  {
+   "id": "u_arp6ni1pq4",
+   "kind": "upload",
+   "name": "arkivism-rijks-SK-A-4081",
+   "src": "/diorama/uploads/b485da5f1080748d.jpg",
+   "w": 5928,
+   "h": 4385
+  },
+  {
+   "id": "u_v72dt76uxf",
+   "kind": "upload",
+   "name": "arkivism-kmb-26176",
+   "src": "/diorama/uploads/1fad805d1b57f1b9.jpg",
+   "w": 1200,
+   "h": 851
+  },
+  {
+   "id": "u_anabbm6msq",
+   "kind": "upload",
+   "name": "arkivism-kmb-808",
+   "src": "/diorama/uploads/aa91232c6d499b1f.jpg",
+   "w": 1200,
+   "h": 1091
+  },
+  {
+   "id": "u_b5c4jkovr9",
+   "kind": "upload",
+   "name": "970014ilsdl",
+   "src": "/diorama/uploads/8439591884f15539.jpg",
+   "w": 1800,
+   "h": 1368
+  },
+  {
+   "id": "u_gfdcizro9l",
+   "kind": "upload",
+   "name": "arkivism-met-846945",
+   "src": "/diorama/uploads/be8176df021d82f4.jpg",
+   "w": 3372,
+   "h": 4000
+  },
+  {
+   "id": "u_pqzghs4zqy",
+   "kind": "upload",
+   "name": "arkivism-cma-170890",
+   "src": "/diorama/uploads/7116be1794f030c2.jpg",
+   "w": 11192,
+   "h": 7391
+  },
+  {
+   "id": "u_q3hcv2g3sc",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/6e8636014e65c9dd.png",
+   "w": 3206,
+   "h": 7720
+  },
+  {
+   "id": "u_lkxd1wjzhm",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/9c7ef5ddab59ec53.png",
+   "w": 6452,
+   "h": 5208
+  },
+  {
+   "id": "u_6f5ytn97tc",
+   "kind": "upload",
+   "name": "arkivism-nga-214136",
+   "src": "/diorama/uploads/3e3c96cc6c30debc.jpg",
+   "w": 3268,
+   "h": 4096
+  },
+  {
+   "id": "u_oyh0uuo4cr",
+   "kind": "upload",
+   "name": "arkivism-nga-214135",
+   "src": "/diorama/uploads/1bf72f17f2bae89d.jpg",
+   "w": 2698,
+   "h": 4096
+  },
+  {
+   "id": "u_h8rj0cjmdv",
+   "kind": "upload",
+   "name": "arkivism-nga-32684",
+   "src": "/diorama/uploads/585474e6559371ae.jpg",
+   "w": 3209,
+   "h": 4096
+  },
+  {
+   "id": "u_isxncsa9ed",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/6893830999658936.png",
+   "w": 2490,
+   "h": 7568
+  },
+  {
+   "id": "u_fd5xpg7rss",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/74482761d48c5075.png",
+   "w": 5782,
+   "h": 5042
+  },
+  {
+   "id": "u_dxc229urae",
+   "kind": "upload",
+   "name": "arkivism-nga-126135",
+   "src": "/diorama/uploads/4dacfb6faff06505.jpg",
+   "w": 572,
+   "h": 768
+  },
+  {
+   "id": "u_74ooi4q0hl",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/96f15955e2bbfc49.png",
+   "w": 880,
+   "h": 1362
+  },
+  {
+   "id": "u_c8bk2iwepk",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/eb5c8d4b740db5db.png",
+   "w": 6384,
+   "h": 8192
+  },
+  {
+   "id": "u_gtfbnkn3kq",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/062e645cae765c01.png",
+   "w": 2896,
+   "h": 3904
+  },
+  {
+   "id": "u_jdjh6ly08m",
+   "kind": "upload",
+   "name": "arkivism-met-436455",
+   "src": "/diorama/uploads/2e83c2074a15009b.jpg",
+   "w": 3241,
+   "h": 3697
+  },
+  {
+   "id": "u_n5uz2sgrl9",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/eca7b6a7fa68957e.png",
+   "w": 1898,
+   "h": 2730
+  },
+  {
+   "id": "u_24x5oe0pvn",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/445ca7ae90147eff.png",
+   "w": 2400,
+   "h": 1546
+  },
+  {
+   "id": "u_zef56rru4f",
+   "kind": "upload",
+   "name": "arkivism-kmb-9",
+   "src": "/diorama/uploads/8a65691af4fad54f.jpg",
+   "w": 1200,
+   "h": 985
+  },
+  {
+   "id": "u_gcqbbqzkqg",
+   "kind": "upload",
+   "name": "arkivism-nga-175339",
+   "src": "/diorama/uploads/9514ec1148e66139.jpg",
+   "w": 4096,
+   "h": 2692
+  },
+  {
+   "id": "u_ieh0zqi777",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/b9d98c03c710dac7.png",
+   "w": 6412,
+   "h": 4792
+  },
+  {
+   "id": "u_z7ryoenluy",
+   "kind": "upload",
+   "name": "254641fgsdl",
+   "src": "/diorama/uploads/79fea5a8f20eb3b8.jpg",
+   "w": 1173,
+   "h": 1800
+  },
+  {
+   "id": "u_37cqya6v78",
+   "kind": "upload",
+   "name": "arkivism-masterworks-q17512050",
+   "src": "/diorama/uploads/b958fe829e439549.jpg",
+   "w": 7615,
+   "h": 4679
+  },
+  {
+   "id": "u_5msrugz59l",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/d1aff9a092d8579c.png",
+   "w": 1542,
+   "h": 1732
+  },
+  {
+   "id": "u_vnqdduk5nv",
+   "kind": "upload",
+   "name": "arkivism-met-441354",
+   "src": "/diorama/uploads/65af4a0d3f5455f7.jpg",
+   "w": 4000,
+   "h": 2630
+  },
+  {
+   "id": "u_n2nz0towtl",
+   "kind": "upload",
+   "name": "220044fgsdl",
+   "src": "/diorama/uploads/972da44652723f6b.jpg",
+   "w": 1800,
+   "h": 937
+  },
+  {
+   "id": "u_q7yephadsx",
+   "kind": "upload",
+   "name": "603836slsdl",
+   "src": "/diorama/uploads/e350e9dc97bd6020.jpg",
+   "w": 1800,
+   "h": 1500
+  },
+  {
+   "id": "u_a7cbo7szai",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/3b4b706f726b3fd8.png",
+   "w": 2752,
+   "h": 2698
+  },
+  {
+   "id": "u_umw8e34iz8",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/7ea2fb41b7a574af.png",
+   "w": 2060,
+   "h": 3000
+  },
+  {
+   "id": "u_sott9c29zh",
+   "kind": "upload",
+   "name": "arkivism-met-440726",
+   "src": "/diorama/uploads/346ab6b0c65eb719.jpg",
+   "w": 3352,
+   "h": 3848
+  },
+  {
+   "id": "u_4qzw3h4hp0",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/dd4d8170be9beaa7.png",
+   "w": 2484,
+   "h": 2968
+  },
+  {
+   "id": "u_rwtslqfpu9",
+   "kind": "upload",
+   "name": "arkivism-kmb-782",
+   "src": "/diorama/uploads/3881217ce329fc55.jpg",
+   "w": 1200,
+   "h": 792
+  },
+  {
+   "id": "u_pvx4hosj01",
+   "kind": "upload",
+   "name": "arkivism-nga-163323",
+   "src": "/diorama/uploads/9565ff1e2382ad5a.jpg",
+   "w": 4096,
+   "h": 3215
+  },
+  {
+   "id": "u_tuxrjayjd5",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/eea38ce5982d2bbc.png",
+   "w": 8192,
+   "h": 3836
+  },
+  {
+   "id": "u_6o59i7urac",
+   "kind": "upload",
+   "name": "arkivism-aic-28086",
+   "src": "/diorama/uploads/7c3b67e542629fb1.jpg",
+   "w": 1547,
+   "h": 2250
+  },
+  {
+   "id": "u_3ngy67a4qo",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/d2b5c5c9ea61c648.png",
+   "w": 3094,
+   "h": 4256
+  },
+  {
+   "id": "u_o5bz2416yf",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/44d231130c4e3a7f.png",
+   "w": 2752,
+   "h": 1910
+  },
+  {
+   "id": "u_6ywbk2h4zh",
+   "kind": "upload",
+   "name": "arkivism-rijks-SK-A-730",
+   "src": "/diorama/uploads/edcb56d7b60677f4.jpg",
+   "w": 5649,
+   "h": 1720
+  },
+  {
+   "id": "u_65354zucgc",
+   "kind": "upload",
+   "name": "arkivism-rijks-SK-A-1395",
+   "src": "/diorama/uploads/9e301c910425026c.jpg",
+   "w": 8377,
+   "h": 5043
+  },
+  {
+   "id": "u_3a9xg4zdhi",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/0d95c4c655e27dab.png",
+   "w": 6158,
+   "h": 7330
+  },
+  {
+   "id": "u_kmqpnj1c9y",
+   "kind": "upload",
+   "name": "arkivism-masterworks-q588695",
+   "src": "/diorama/uploads/8df2034b6a40f6b4.jpg",
+   "w": 6209,
+   "h": 7377
+  },
+  {
+   "id": "u_6zjks655dm",
+   "kind": "upload",
+   "name": "arkivism-aic-191183",
+   "src": "/diorama/uploads/9cb9fa9ca54f5393.jpg",
+   "w": 6766,
+   "h": 9696
+  },
+  {
+   "id": "u_enmakj27we",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/13d83086fd0171f5.png",
+   "w": 1896,
+   "h": 2308
+  },
+  {
+   "id": "u_2mho8pvqp4",
+   "kind": "upload",
+   "name": "arkivism-met-13210",
+   "src": "/diorama/uploads/2642b3fdce7ba030.jpg",
+   "w": 2888,
+   "h": 3878
+  },
+  {
+   "id": "u_lflk8v6qbb",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/b5f902e9395f4921.png",
+   "w": 6790,
+   "h": 5430
+  },
+  {
+   "id": "u_vcc98ykroq",
+   "kind": "upload",
+   "name": "arkivism-rijks-SK-A-23",
+   "src": "/diorama/uploads/fdd08ffb33256f13.jpg",
+   "w": 5244,
+   "h": 6268
+  },
+  {
+   "id": "u_tw5xr7g9g7",
+   "kind": "upload",
+   "name": "arkivism-aic-5288",
+   "src": "/diorama/uploads/06e863cd2f9b1da6.jpg",
+   "w": 1686,
+   "h": 1381
+  },
+  {
+   "id": "u_80o2t3o8dj",
+   "kind": "upload",
+   "name": "arkivism-met-437479",
+   "src": "/diorama/uploads/a0996545894190ce.jpg",
+   "w": 1161,
+   "h": 1936
+  },
+  {
+   "id": "u_hh89zhnhzv",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/59a1cb4d69dee012.png",
+   "w": 1176,
+   "h": 2057
+  },
+  {
+   "id": "u_v4ps2la1pe",
+   "kind": "upload",
+   "name": "arkivism-met-10922",
+   "src": "/diorama/uploads/5520c91f8579a92a.jpg",
+   "w": 2319,
+   "h": 1726
+  },
+  {
+   "id": "u_fe37unhq15",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/2cfbbe66ecbdd143.png",
+   "w": 2464,
+   "h": 3830
+  },
+  {
+   "id": "u_fvpxuz0bfd",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/db8a42728832950f.png",
+   "w": 2560,
+   "h": 2770
+  },
+  {
+   "id": "u_h6c3qi0ago",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/94382656af105f06.png",
+   "w": 1018,
+   "h": 1626
+  }
+ ],
+ "cutouts": [
+  {
+   "id": "c_d5xetz2jsn",
+   "name": "Plate 189 · piece 1",
+   "assetId": "plate-189",
+   "bbox": {
+    "x": 0,
+    "y": 153,
+    "w": 1028,
+    "h": 1384
+   },
+   "mask": "/diorama/uploads/d798cd6befc9f6f8.png",
+   "rev": 1,
+   "createdAt": 1797146688695
+  },
+  {
+   "id": "c_lkouhresks",
+   "name": "Plate 204 · piece 1",
+   "assetId": "plate-204",
+   "bbox": {
+    "x": 0,
+    "y": 2,
+    "w": 1932,
+    "h": 1525
+   },
+   "mask": "/diorama/uploads/e4745543228c0d82.png",
+   "rev": 1,
+   "createdAt": 1797146793388
+  },
+  {
+   "id": "c_ba7sgcp9i4",
+   "name": "arkivism-bl_books-000158052_0_307_1 · piece 1",
+   "assetId": "u_40k8k6nkfm",
+   "bbox": {
+    "x": 516,
+    "y": 36,
+    "w": 819,
+    "h": 2170
+   },
+   "mask": "/diorama/uploads/50f13851c710d9ed.png",
+   "rev": 3,
+   "createdAt": 1797151620892
+  },
+  {
+   "id": "c_iop674td2m",
+   "name": "Pasted image · piece 1",
+   "assetId": "u_p4mfwyc22s",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 2044,
+    "h": 3076
+   },
+   "mask": "/diorama/uploads/97aa4a5a48f9dcc2.png",
+   "rev": 3,
+   "createdAt": 1797152092078
+  },
+  {
+   "id": "c_0kb6s9fo7v",
+   "name": "arkivism-met-11130 · piece 1",
+   "assetId": "u_v7r4jbh1ba",
+   "bbox": {
+    "x": 0,
+    "y": 31,
+    "w": 3811,
+    "h": 2582
+   },
+   "mask": "/diorama/uploads/6203c6fda2983df9.png",
+   "rev": 1,
+   "createdAt": 1797192603931
+  },
+  {
+   "id": "c_6fa3ds7s51",
+   "name": "Pasted image · piece 1",
+   "assetId": "u_tmmq5av07h",
+   "bbox": {
+    "x": 386,
+    "y": 56,
+    "w": 1214,
+    "h": 1704
+   },
+   "mask": "/diorama/uploads/a69cf028284b135c.png",
+   "rev": 3,
+   "createdAt": 1797198161077
+  },
+  {
+   "id": "c_nki7wdyptz",
+   "name": "Edward_Gennys_Fanshawe,_Ancient_tower_at_Cloyne,_Feby_1856_(Ireland) · piece 1",
+   "assetId": "u_p5lbzks83y",
+   "bbox": {
+    "x": 10,
+    "y": 40,
+    "w": 1257,
+    "h": 879
+   },
+   "mask": "/diorama/uploads/52d1b40aefce9f1d.png",
+   "rev": 3,
+   "createdAt": 1797200304263
+  },
+  {
+   "id": "c_fw5rdqk3gp",
+   "name": "arkivism-nga-139458 · piece 1",
+   "assetId": "u_z2y7nyfmyf",
+   "bbox": {
+    "x": 0,
+    "y": 17,
+    "w": 4096,
+    "h": 1678
+   },
+   "mask": "/diorama/uploads/7e9b5d3b12ecadc8.png",
+   "rev": 1,
+   "createdAt": 1797251550217
+  },
+  {
+   "id": "c_f16lqz9dji",
+   "name": "arkivism-met-438643 · piece 1",
+   "assetId": "u_9g3g8ykgtc",
+   "bbox": {
+    "x": 4,
+    "y": 729,
+    "w": 1944,
+    "h": 754
+   },
+   "mask": "/diorama/uploads/97ab416867924554.png",
+   "rev": 1,
+   "createdAt": 1797252449742
+  },
+  {
+   "id": "c_eunl9psumn",
+   "name": "939269ilsdl · piece 1",
+   "assetId": "u_o5pmw6ghoe",
+   "bbox": {
+    "x": 5,
+    "y": 1,
+    "w": 1790,
+    "h": 965
+   },
+   "mask": "/diorama/uploads/a67f8b2570d8a629.png",
+   "rev": 2,
+   "createdAt": 1797286437455
+  },
+  {
+   "id": "c_6fsb1afogh",
+   "name": "940309ilsdl · piece 1",
+   "assetId": "u_ydqv7y56ct",
+   "bbox": {
+    "x": 439,
+    "y": 1042,
+    "w": 376,
+    "h": 385
+   },
+   "mask": "/diorama/uploads/747f78512dc50324.png",
+   "rev": 1,
+   "createdAt": 1797286989329
+  },
+  {
+   "id": "c_0ek40qa0ff",
+   "name": "940309ilsdl · piece 2",
+   "assetId": "u_ydqv7y56ct",
+   "bbox": {
+    "x": 435,
+    "y": 1032,
+    "w": 214,
+    "h": 402
+   },
+   "mask": "/diorama/uploads/101fbaa4440c6efe.png",
+   "rev": 3,
+   "createdAt": 1797287284779
+  },
+  {
+   "id": "c_xkq1wpmwg4",
+   "name": "Plate 197 · piece 1",
+   "assetId": "plate-197",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 1144,
+    "h": 1546
+   },
+   "mask": "/diorama/uploads/74a9c6d931da7b90.png",
+   "rev": 3,
+   "createdAt": 1797404946052
+  },
+  {
+   "id": "c_sx5fc4b914",
+   "name": "arkivism-mia-1851 · piece 1",
+   "assetId": "u_zuwz61dvhb",
+   "bbox": {
+    "x": 25,
+    "y": 11,
+    "w": 2519,
+    "h": 1441
+   },
+   "mask": "/diorama/uploads/99326c846f0e3028.png",
+   "rev": 1,
+   "createdAt": 1797448399096
+  },
+  {
+   "id": "c_dexh3ek5yd",
+   "name": "Plate 175 · piece 1",
+   "assetId": "plate-175",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 1101,
+    "h": 1500
+   },
+   "mask": "/diorama/uploads/76a552f73c6482dd.png",
+   "rev": 1,
+   "createdAt": 1797448815013
+  },
+  {
+   "id": "c_gna4rloo9b",
+   "name": "Plate 222 · piece 1",
+   "assetId": "plate-222",
+   "bbox": {
+    "x": 3,
+    "y": 0,
+    "w": 926,
+    "h": 1551
+   },
+   "mask": "/diorama/uploads/9d52c794c1faf715.png",
+   "rev": 1,
+   "createdAt": 1797466521359
+  },
+  {
+   "id": "c_tfs1ycezaz",
+   "name": "arkivism-rijks-SK-A-4682 · piece 1",
+   "assetId": "u_pbkfa20prh",
+   "bbox": {
+    "x": 0,
+    "y": 762,
+    "w": 3914,
+    "h": 1758
+   },
+   "mask": "/diorama/uploads/7c2464e4cf4aaf26.png",
+   "rev": 2,
+   "createdAt": 1797472087739
+  },
+  {
+   "id": "c_1kli3c4i07",
+   "name": "Plate 203 · piece 1",
+   "assetId": "plate-203",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 887,
+    "h": 1541
+   },
+   "mask": "/diorama/uploads/535d2e81f04f9848.png",
+   "rev": 1,
+   "createdAt": 1797472298599
+  },
+  {
+   "id": "c_t1l1lmdb5o",
+   "name": "arkivism-bhl-65015547 · piece 1",
+   "assetId": "u_86sc126eqr",
+   "bbox": {
+    "x": 395,
+    "y": 578,
+    "w": 2959,
+    "h": 3317
+   },
+   "mask": "/diorama/uploads/b61b8910b3b410ab.png",
+   "rev": 1,
+   "createdAt": 1797472616316
+  },
+  {
+   "id": "c_2awmf2radp",
+   "name": "arkivism-bhl-5073079 · piece 1",
+   "assetId": "u_rhn8odx2n4",
+   "bbox": {
+    "x": 103,
+    "y": 130,
+    "w": 1726,
+    "h": 2568
+   },
+   "mask": "/diorama/uploads/feedd707f8faf40b.png",
+   "rev": 1,
+   "createdAt": 1797472801933
+  },
+  {
+   "id": "c_4kuj4ezwhp",
+   "name": "arkivism-nasa-Moon to Mars Infrastructure · piece 1",
+   "assetId": "u_xum7u5gwx1",
+   "bbox": {
+    "x": 2032,
+    "y": 4644,
+    "w": 5744,
+    "h": 6936
+   },
+   "mask": "/diorama/uploads/9459fc5142123958.png",
+   "rev": 3,
+   "createdAt": 1797480435517
+  },
+  {
+   "id": "c_2lh94rboyj",
+   "name": "arkivism-nasa-ARC-1975-AC75-1919 · piece 1",
+   "assetId": "u_c9wudxwu9h",
+   "bbox": {
+    "x": 676,
+    "y": 638,
+    "w": 1380,
+    "h": 532
+   },
+   "mask": "/diorama/uploads/dc81cdaddca8c1c0.png",
+   "rev": 2,
+   "createdAt": 1797488917147
+  },
+  {
+   "id": "c_t7gker388g",
+   "name": "arkivism-nasa-ARC-1975-AC75-1921 · piece 1",
+   "assetId": "u_054a77fo10",
+   "bbox": {
+    "x": 242,
+    "y": 386,
+    "w": 1563,
+    "h": 2300
+   },
+   "mask": "/diorama/uploads/b68715595b083753.png",
+   "rev": 1,
+   "createdAt": 1797489222064
+  },
+  {
+   "id": "c_dlbhr9ezo7",
+   "name": "Pasted image · piece 1",
+   "assetId": "u_22mi2ivap7",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 5054,
+    "h": 8192
+   },
+   "mask": "/diorama/uploads/d533b19bdce6e0a7.png",
+   "rev": 1,
+   "createdAt": 1797491543767
+  },
+  {
+   "id": "c_a7vy81rm4r",
+   "name": "arkivism-aic-129639 · piece 1",
+   "assetId": "u_72qpg4849c",
+   "bbox": {
+    "x": 0,
+    "y": 2344,
+    "w": 6017,
+    "h": 5385
+   },
+   "mask": "/diorama/uploads/52ff98921aaa5cb3.png",
+   "rev": 3,
+   "createdAt": 1797538975371
+  },
+  {
+   "id": "c_ya7kts36fl",
+   "name": "Pasted image · piece 1",
+   "assetId": "u_4rvp9fn495",
+   "bbox": {
+    "x": 82,
+    "y": 100,
+    "w": 1349,
+    "h": 1223
+   },
+   "mask": "/diorama/uploads/73fe72e86e1e596c.png",
+   "rev": 2,
+   "createdAt": 1797540121425
+  },
+  {
+   "id": "c_974h8zfaxh",
+   "name": "arkivism-fsg-FS-7424_12 · piece 1",
+   "assetId": "u_7zmexqwflh",
+   "bbox": {
+    "x": 1106,
+    "y": 308,
+    "w": 1619,
+    "h": 1644
+   },
+   "mask": "/diorama/uploads/2f937e1eb897d069.png",
+   "rev": 2,
+   "createdAt": 1797542646677
+  },
+  {
+   "id": "c_bxrwwgtaap",
+   "name": "arkivism-met-439122 · piece 1",
+   "assetId": "u_gx8w1333v4",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 3164,
+    "h": 4000
+   },
+   "mask": "/diorama/uploads/5f5fc0dc02e2bc06.png",
+   "rev": 2,
+   "createdAt": 1797543252385
+  },
+  {
+   "id": "c_68b15cnnbi",
+   "name": "arkivism-rijks-SK-A-3224 · piece 1",
+   "assetId": "u_cg34x4zd90",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 5519,
+    "h": 7654
+   },
+   "mask": "/diorama/uploads/b517b8627e843b4f.png",
+   "rev": 1,
+   "createdAt": 1797543735822
+  },
+  {
+   "id": "c_tv0vnjm92u",
+   "name": "Pasted image · piece 1",
+   "assetId": "u_lr26lo29er",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 6328,
+    "h": 8192
+   },
+   "mask": "/diorama/uploads/3d166e3e58ac9fce.png",
+   "rev": 1,
+   "createdAt": 1797544323894
+  },
+  {
+   "id": "c_v9baskjgpo",
+   "name": "Pasted image · piece 1",
+   "assetId": "u_yrntstk8jn",
+   "bbox": {
+    "x": 192,
+    "y": 1580,
+    "w": 705,
+    "h": 1477
+   },
+   "mask": "/diorama/uploads/5fab3185dd24c967.png",
+   "rev": 1,
+   "createdAt": 1797565095709
+  },
+  {
+   "id": "c_7spy87f8k3",
+   "name": "Stagnogley · piece 1",
+   "assetId": "u_phb5eke4so",
+   "bbox": {
+    "x": 0,
+    "y": 47,
+    "w": 1511,
+    "h": 1126
+   },
+   "mask": "/diorama/uploads/dcd4e029c6e3e13c.png",
+   "rev": 2,
+   "createdAt": 1797565365075
+  },
+  {
+   "id": "c_2m8uvy46qm",
+   "name": "Antigo_(soil) · piece 1",
+   "assetId": "u_f7oxiuehoh",
+   "bbox": {
+    "x": 119,
+    "y": 0,
+    "w": 629,
+    "h": 967
+   },
+   "mask": "/diorama/uploads/fc1014cdb94e5c95.png",
+   "rev": 3,
+   "createdAt": 1797566202526
+  },
+  {
+   "id": "c_x8nrdk7wkl",
+   "name": "Pasted image · piece 1",
+   "assetId": "u_qg6k3v625j",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 3218,
+    "h": 8192
+   },
+   "mask": "/diorama/uploads/030b8ed9544098f4.png",
+   "rev": 1,
+   "createdAt": 1797566842533
+  },
+  {
+   "id": "c_qp1mpfyqdy",
+   "name": "arkivism-nps-cd9b9221-c141-4a30-8735-036837f72775 · piece 1",
+   "assetId": "u_9la9bp60kz",
+   "bbox": {
+    "x": 76,
+    "y": 0,
+    "w": 1280,
+    "h": 970
+   },
+   "mask": "/diorama/uploads/55c6854e8791b880.png",
+   "rev": 2,
+   "createdAt": 1797567487702
+  },
+  {
+   "id": "c_xurgpzunbd",
+   "name": "Pasted image · piece 1",
+   "assetId": "u_kde36djc2w",
+   "bbox": {
+    "x": 164,
+    "y": 46,
+    "w": 1470,
+    "h": 2260
+   },
+   "mask": "/diorama/uploads/91e0151c4efe9ea4.png",
+   "rev": 1,
+   "createdAt": 1797570236425
+  },
+  {
+   "id": "c_i2v1kge14s",
+   "name": "108140idxsdl · piece 1",
+   "assetId": "u_p08ohc0qwz",
+   "bbox": {
+    "x": 453,
+    "y": 111,
+    "w": 448,
+    "h": 1299
+   },
+   "mask": "/diorama/uploads/84db9da9a049c36e.png",
+   "rev": 1,
+   "createdAt": 1797574126780
+  },
+  {
+   "id": "c_rbnaozrcf2",
+   "name": "108140idxsdl · piece 2",
+   "assetId": "u_p08ohc0qwz",
+   "bbox": {
+    "x": 822,
+    "y": 145,
+    "w": 397,
+    "h": 1266
+   },
+   "mask": "/diorama/uploads/e6148833d56dbd4c.png",
+   "rev": 1,
+   "createdAt": 1797574374686
+  },
+  {
+   "id": "c_2ylcd64nm5",
+   "name": "arkivism-masterworks-q311243 · piece 1",
+   "assetId": "u_dynd34iogx",
+   "bbox": {
+    "x": 0,
+    "y": 836,
+    "w": 1962,
+    "h": 1664
+   },
+   "mask": "/diorama/uploads/01f6a3f52cd0b69d.png",
+   "rev": 2,
+   "createdAt": 1797621091853
+  },
+  {
+   "id": "c_26g58we3r2",
+   "name": "arkivism-nga-98872 · piece 1",
+   "assetId": "u_5m0ukirw0o",
+   "bbox": {
+    "x": 0,
+    "y": 353,
+    "w": 4096,
+    "h": 2036
+   },
+   "mask": "/diorama/uploads/0ca0103f9a3adada.png",
+   "rev": 1,
+   "createdAt": 1797621439358
+  },
+  {
+   "id": "c_8qxkqas5n0",
+   "name": "arkivism-kb_dk-object633080 · piece 1",
+   "assetId": "u_ifnz1rsiwb",
+   "bbox": {
+    "x": 442,
+    "y": 647,
+    "w": 5765,
+    "h": 4188
+   },
+   "mask": "/diorama/uploads/ae3db037d9f079fe.png",
+   "rev": 1,
+   "createdAt": 1797621675084
+  },
+  {
+   "id": "c_qin6rao0gd",
+   "name": "arkivism-masterworks-q4109849 · piece 1",
+   "assetId": "u_soxs4ce1k7",
+   "bbox": {
+    "x": 435,
+    "y": 187,
+    "w": 1283,
+    "h": 3013
+   },
+   "mask": "/diorama/uploads/c2e6593f8245da21.png",
+   "rev": 3,
+   "createdAt": 1797622041613
+  },
+  {
+   "id": "c_ges6xg9s5i",
+   "name": "arkivism-kmb-26176 · piece 1",
+   "assetId": "u_v72dt76uxf",
+   "bbox": {
+    "x": 72,
+    "y": 74,
+    "w": 1062,
+    "h": 618
+   },
+   "mask": "/diorama/uploads/84ccca88581e50a6.png",
+   "rev": 1,
+   "createdAt": 1797622264134
+  },
+  {
+   "id": "c_6dvsbwjksp",
+   "name": "arkivism-kmb-808 · piece 1",
+   "assetId": "u_anabbm6msq",
+   "bbox": {
+    "x": 90,
+    "y": 111,
+    "w": 1027,
+    "h": 929
+   },
+   "mask": "/diorama/uploads/dc9678ae5d5bc2f5.png",
+   "rev": 1,
+   "createdAt": 1797622581193
+  },
+  {
+   "id": "c_gmeq9wm259",
+   "name": "970014ilsdl · piece 1",
+   "assetId": "u_b5c4jkovr9",
+   "bbox": {
+    "x": 273,
+    "y": 784,
+    "w": 693,
+    "h": 323
+   },
+   "mask": "/diorama/uploads/00903f10b40a5f3f.png",
+   "rev": 2,
+   "createdAt": 1797622743645
+  },
+  {
+   "id": "c_cumynw9m77",
+   "name": "arkivism-met-846945 · piece 1",
+   "assetId": "u_gfdcizro9l",
+   "bbox": {
+    "x": 106,
+    "y": 630,
+    "w": 3160,
+    "h": 3272
+   },
+   "mask": "/diorama/uploads/9edab3130b155cb4.png",
+   "rev": 1,
+   "createdAt": 1797623002915
+  },
+  {
+   "id": "c_23l5td0mbq",
+   "name": "Pasted image · piece 1",
+   "assetId": "u_lkxd1wjzhm",
+   "bbox": {
+    "x": 2,
+    "y": 0,
+    "w": 6450,
+    "h": 5206
+   },
+   "mask": "/diorama/uploads/6a96a8bc22347009.png",
+   "rev": 1,
+   "createdAt": 1797624449414
+  },
+  {
+   "id": "c_8dprgptm4k",
+   "name": "arkivism-nga-214136 · piece 1",
+   "assetId": "u_6f5ytn97tc",
+   "bbox": {
+    "x": 276,
+    "y": 350,
+    "w": 2539,
+    "h": 3225
+   },
+   "mask": "/diorama/uploads/a63184dbd18e9e21.png",
+   "rev": 1,
+   "createdAt": 1797624682436
+  },
+  {
+   "id": "c_wxi6a6uwwh",
+   "name": "arkivism-nga-214135 · piece 1",
+   "assetId": "u_oyh0uuo4cr",
+   "bbox": {
+    "x": 0,
+    "y": 56,
+    "w": 2517,
+    "h": 3766
+   },
+   "mask": "/diorama/uploads/502da25b2f0f5dd4.png",
+   "rev": 1,
+   "createdAt": 1797624789713
+  },
+  {
+   "id": "c_db9m82fo5z",
+   "name": "Pasted image · piece 1",
+   "assetId": "u_74ooi4q0hl",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 880,
+    "h": 1362
+   },
+   "mask": "/diorama/uploads/f645d6cd13492f7d.png",
+   "rev": 1,
+   "createdAt": 1797626364695
+  },
+  {
+   "id": "c_36v3v1tt3b",
+   "name": "Pasted image · piece 1",
+   "assetId": "u_c8bk2iwepk",
+   "bbox": {
+    "x": 2,
+    "y": 0,
+    "w": 6382,
+    "h": 8192
+   },
+   "mask": "/diorama/uploads/be9322acbfd725fb.png",
+   "rev": 1,
+   "createdAt": 1797626790983
+  },
+  {
+   "id": "c_cx7y0objkd",
+   "name": "arkivism-kmb-9 · piece 1",
+   "assetId": "u_zef56rru4f",
+   "bbox": {
+    "x": 0,
+    "y": 75,
+    "w": 1200,
+    "h": 858
+   },
+   "mask": "/diorama/uploads/e4d8c3de69a090f8.png",
+   "rev": 2,
+   "createdAt": 1797628038349
+  },
+  {
+   "id": "c_m5dgu8p465",
+   "name": "254641fgsdl · piece 1",
+   "assetId": "u_z7ryoenluy",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 1173,
+    "h": 1800
+   },
+   "mask": "/diorama/uploads/ce3a8b93b788918f.png",
+   "rev": 1,
+   "createdAt": 1797628531613
+  },
+  {
+   "id": "c_oftcldoegt",
+   "name": "arkivism-met-441354 · piece 1",
+   "assetId": "u_vnqdduk5nv",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 4000,
+    "h": 2630
+   },
+   "mask": "/diorama/uploads/79e6dcf9b5332e78.png",
+   "rev": 3,
+   "createdAt": 1797630597821
+  },
+  {
+   "id": "c_1yn1f2gj8m",
+   "name": "220044fgsdl · piece 1",
+   "assetId": "u_n2nz0towtl",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 1800,
+    "h": 937
+   },
+   "mask": "/diorama/uploads/ccdbcaa537b4b4d8.png",
+   "rev": 2,
+   "createdAt": 1797630930598
+  },
+  {
+   "id": "c_xe4dqixsio",
+   "name": "Pasted image · piece 1",
+   "assetId": "u_4qzw3h4hp0",
+   "bbox": {
+    "x": 2,
+    "y": 0,
+    "w": 2482,
+    "h": 2968
+   },
+   "mask": "/diorama/uploads/3e4a11fec1a129f5.png",
+   "rev": 1,
+   "createdAt": 1797636354720
+  },
+  {
+   "id": "c_f1xj8015ij",
+   "name": "arkivism-nga-163323 · piece 1",
+   "assetId": "u_pvx4hosj01",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 4096,
+    "h": 3215
+   },
+   "mask": "/diorama/uploads/f8c784531b6e07ea.png",
+   "rev": 1,
+   "createdAt": 1797636464875
+  },
+  {
+   "id": "c_67qoac7wyt",
+   "name": "arkivism-rijks-SK-A-730 · piece 1",
+   "assetId": "u_6ywbk2h4zh",
+   "bbox": {
+    "x": 1503,
+    "y": 328,
+    "w": 1545,
+    "h": 815
+   },
+   "mask": "/diorama/uploads/bf30429f24571f53.png",
+   "rev": 1,
+   "createdAt": 1797705924581
+  },
+  {
+   "id": "c_a4yt05jdxj",
+   "name": "arkivism-masterworks-q588695 · piece 1",
+   "assetId": "u_kmqpnj1c9y",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 2875,
+    "h": 7377
+   },
+   "mask": "/diorama/uploads/b59b3ad16de21edc.png",
+   "rev": 2,
+   "createdAt": 1797708465991
+  },
+  {
+   "id": "c_lr9t677l68",
+   "name": "arkivism-aic-5288 · piece 1",
+   "assetId": "u_tw5xr7g9g7",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 1686,
+    "h": 1381
+   },
+   "mask": "/diorama/uploads/0b610f30e6e6b31e.png",
+   "rev": 2,
+   "createdAt": 1797720652592
+  },
+  {
+   "id": "c_d22196mh4n",
+   "name": "arkivism-met-437479 · piece 1",
+   "assetId": "u_80o2t3o8dj",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 1161,
+    "h": 1936
+   },
+   "mask": "/diorama/uploads/7b566bd994ddb5de.png",
+   "rev": 1,
+   "createdAt": 1797720833975
+  },
+  {
+   "id": "c_toaimllzkp",
+   "name": "arkivism-masterworks-q334360 · piece 1",
+   "assetId": "u_8hl1m2yr4d",
+   "bbox": {
+    "x": 0,
+    "y": 788,
+    "w": 4000,
+    "h": 1775
+   },
+   "mask": "/diorama/uploads/217f7d6a96a05e24.png",
+   "rev": 1,
+   "createdAt": 1797721651033
+  },
+  {
+   "id": "c_4x8u9sfa9w",
+   "name": "Plate 259 · piece 1",
+   "assetId": "plate-259",
+   "bbox": {
+    "x": 0,
+    "y": 0,
+    "w": 1017,
+    "h": 1546
+   },
+   "mask": "/diorama/uploads/a7cc259471543d47.png",
+   "rev": 3,
+   "createdAt": 1797733235588
+  }
+ ],
+ "layers": [
+  {
+   "id": "l_hd1re3m0i1",
+   "screen": "s_cgiocd6bpb",
+   "x": -4.23565644883028,
+   "y": 34.9013009325259,
+   "z": -1316.1171875,
+   "scale": 0.697111897078279,
+   "rotation": 0,
+   "tiltX": 0,
+   "tiltY": 0,
+   "opacity": 1,
+   "reveal": 1,
+   "pivot": "center",
+   "hidden": false,
+   "locked": false,
+   "border": 0,
+   "borderColor": "#f4ecdc",
+   "shadow": 1,
+   "idle": {
+    "type": "none",
+    "amount": 0.5,
+    "period": 4
+   },
+   "tracks": {},
+   "name": "Plate 252",
+   "source": {
+    "kind": "asset",
+    "id": "plate-252"
+   }
+  },
+  {
+   "id": "l_252of1wd6k",
+   "screen": "s_cgiocd6bpb",
+   "x": 23.526789367477143,
+   "y": 47.864585971526466,
+   "z": -475.96484375000006,
+   "scale": 0.34226581971878806,
+   "rotation": 0,
+   "tiltX": 0,
+   "tiltY": 0,
+   "opacity": 1,
+   "reveal": 1,
+   "pivot": "center",
+   "hidden": false,
+   "locked": false,
+   "border": 0,
+   "borderColor": "#f4ecdc",
+   "shadow": 1,
+   "idle": {
+    "type": "none",
+    "amount": 0.5,
+    "period": 4
+   },
+   "tracks": {},
+   "name": "Plate 259 · piece 1",
+   "source": {
+    "kind": "cutout",
+    "id": "c_4x8u9sfa9w"
+   },
+   "adjust": {
+    "warmth": -100,
+    "contrast": 23,
+    "brightness": -54,
+    "saturation": -54
+   }
+  },
+  {
+   "id": "l_ug4x3bt7bb",
+   "screen": "s_cgiocd6bpb",
+   "x": -143.86461050168512,
+   "y": -92.97696315067584,
+   "z": -995.5,
+   "scale": 0.1712033434315391,
+   "rotation": 0,
+   "tiltX": 0,
+   "tiltY": 0,
+   "opacity": 1,
+   "reveal": 1,
+   "pivot": "center",
+   "hidden": false,
+   "locked": false,
+   "border": 0,
+   "borderColor": "#f4ecdc",
+   "shadow": 0.24,
+   "idle": {
+    "type": "none",
+    "amount": 0.5,
+    "period": 4
+   },
+   "tracks": {},
+   "name": "arkivism-rijks-SK-A-3224 · piece 1",
+   "source": {
+    "kind": "cutout",
+    "id": "c_68b15cnnbi"
+   },
+   "adjust": {
+    "brightness": -32,
+    "warmth": -41
+   }
+  },
+  {
+   "id": "l_rht9cgh6kh",
+   "screen": "s_cgiocd6bpb",
+   "x": 142.20788364492927,
+   "y": 306.9143958910063,
+   "z": -937.3984375,
+   "scale": 0.7620434228547038,
+   "rotation": 0,
+   "tiltX": 0,
+   "tiltY": 0,
+   "opacity": 1,
+   "reveal": 1,
+   "pivot": "center",
+   "hidden": false,
+   "locked": false,
+   "border": 0,
+   "borderColor": "#f4ecdc",
+   "shadow": 1,
+   "idle": {
+    "type": "none",
+    "amount": 0.5,
+    "period": 4
+   },
+   "tracks": {},
+   "name": "arkivism-kmb-9 · piece 1",
+   "source": {
+    "kind": "cutout",
+    "id": "c_cx7y0objkd"
+   },
+   "adjust": {
+    "warmth": -75,
+    "saturation": -63,
+    "brightness": -38,
+    "contrast": 3,
+    "hue": 2
+   }
+  },
+  {
+   "id": "l_siv4n9vtjz",
+   "screen": "s_cgiocd6bpb",
+   "x": 0,
+   "y": 48.55923642188745,
+   "z": -228.67187500000009,
+   "scale": 0.23039987405541562,
+   "rotation": 0,
+   "tiltX": 0,
+   "tiltY": 0,
+   "opacity": 1,
+   "reveal": 1,
+   "pivot": "center",
+   "hidden": false,
+   "locked": false,
+   "border": 0,
+   "borderColor": "#f4ecdc",
+   "shadow": 0,
+   "idle": {
+    "type": "none",
+    "amount": 0.5,
+    "period": 4
+   },
+   "tracks": {},
+   "name": "Caption",
+   "source": {
+    "kind": "text",
+    "font": "aktura",
+    "size": 66.060546875,
+    "weight": 400,
+    "italic": false,
+    "color": "#ffffff",
+    "align": "center",
+    "width": 300,
+    "leading": 1,
+    "tracking": 0,
+    "initial": "none",
+    "initialColor": "#7a2e2a",
+    "finish": "raised",
+    "text": "Goodreads Wrapped"
+   }
+  }
+ ],
+ "screens": [
+  {
+   "id": "s_cgiocd6bpb",
+   "name": "Home",
+   "t": 0,
+   "hold": 1.5,
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "z": 0,
+    "roll": 0
+   },
+   "travel": {
+    "ease": {
+     "id": "in-out-cubic"
+    },
+    "mode": "zoom",
+    "twist": 0
+   }
+  }
+ ],
+ "matchTravel": true,
+ "fullShadow": true,
+ "textCues": true,
+ "createdAt": 1797733004159,
+ "updatedAt": 1797733571257,
+ "home": {
+  "slot": {
+   "x": 0.505,
+   "y": 0.762,
+   "w": 0.82,
+   "h": 0.24,
+   "rotation": 0,
+   "paper": "#c4c2c0",
+   "radius": 0,
+   "pad": 16,
+   "shadow": 1,
+   "align": "center",
+   "ink": "#2b2620",
+   "font": "aktura",
+   "size": 35,
+   "weight": 400,
+   "italic": false,
+   "bodyFont": "serif",
+   "bodySize": 15,
+   "button": "#1d1a16",
+   "buttonInk": "#f4ecdc",
+   "copy": {
+    "title": "Start with your export",
+    "sub": "It takes two clicks on Goodreads.",
+    "go": "Open Goodreads",
+    "quiet": "I have the file!",
+    "steps": "Click Export Library.\nWait for “Your export from…”, or refresh.\nClick it, then drop the file here.",
+    "choose": "Select file",
+    "reopen": "Reopen Goodreads",
+    "drop": "Let go to start",
+    "reading": "Reading your shelves…",
+    "readingSub": "This can take a few seconds."
+   }
+  }
+ }
+}

@@ -45,7 +45,7 @@
 
 .state {
   width: 100%;
-  animation: rise 0.26s cubic-bezier(0.165, 0.84, 0.44, 1);
+  animation: rise 0.24s cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @keyframes rise {
@@ -93,7 +93,9 @@
   padding: 0.55em 1.1em;
   cursor: pointer;
   border: 1.5px solid var(--slot-button);
-  transition: opacity 200ms ease;
+  transition:
+    opacity 200ms ease,
+    transform 150ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
 }
 
 /* Under the slot, so the studio's own button styles don't win */
@@ -116,7 +118,8 @@
 
 .go:active,
 .quiet:active {
-  opacity: 0.7;
+  opacity: 0.78;
+  transform: scale(0.97);
 }
 
 .handle,
@@ -172,6 +175,10 @@
   .state {
     animation-name: fade;
   }
+  .go:active,
+  .quiet:active {
+    transform: none;
+  }
   @keyframes fade {
     from {
       opacity: 0;
@@ -188,4 +195,266 @@
 .copyInput {
   width: 100%;
   box-sizing: border-box;
+}
+
+/* Full-page /make view playing the Diorama Studio homepage book */
+.pageRoot {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pageFrame {
+  position: relative;
+  height: min(100dvh, calc(100vw / var(--frame-ratio)));
+  touch-action: none;
+  cursor: grab;
+  overflow: hidden;
+}
+
+.pageFrame[data-dragging] {
+  cursor: grabbing;
+}
+
+.pageCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pageSlotWrap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.pageTop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: grid;
+  gap: 5px;
+  padding: max(14px, env(safe-area-inset-top)) 20px 28px;
+  background: linear-gradient(
+    to bottom,
+    rgba(27, 25, 21, 0.78) 0%,
+    rgba(27, 25, 21, 0.42) 68%,
+    transparent 100%
+  );
+  text-align: center;
+  font: 400 11px/1.45 var(--font-serif), Georgia, serif;
+  color: rgba(244, 236, 220, 0.78);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+}
+
+.pageTop p {
+  margin: 0;
+}
+
+.pageTop a {
+  color: rgba(244, 236, 220, 0.94);
+  text-decoration: underline;
+  text-decoration-color: rgba(244, 236, 220, 0.48);
+  text-underline-offset: 2px;
+  transition: opacity 200ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pageTop a:hover {
+    opacity: 0.75;
+  }
+}
+
+.pageFine {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  font: 400 11.5px/1.4 var(--font-serif), Georgia, serif;
+  color: rgba(244, 236, 220, 0.78);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+
+.pageFine p {
+  margin: 0;
+}
+
+.fineInner {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.finePhone {
+  max-width: 300px;
+}
+
+.fineRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.lastBtn,
+.helpBtn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1px solid rgba(244, 236, 220, 0.28);
+  border-radius: 999px;
+  background: rgba(27, 25, 21, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: rgba(244, 236, 220, 0.92);
+  font: 400 12px/1 var(--font-serif), Georgia, serif;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    opacity 200ms ease,
+    transform 150ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+.lastBtn {
+  height: 32px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.helpBtn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 13px;
+}
+
+.lastBtn:focus-visible,
+.helpBtn:focus-visible {
+  outline: 2px solid rgba(244, 236, 220, 0.72);
+  outline-offset: 2px;
+}
+
+.lastBtn:disabled,
+.helpBtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.lastBtn:active:not(:disabled),
+.helpBtn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lastBtn:hover:not(:disabled),
+  .helpBtn:hover:not(:disabled) {
+    background: rgba(244, 236, 220, 0.14);
+    border-color: rgba(244, 236, 220, 0.46);
+  }
+}
+
+.helpPopoverPos {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%);
+  width: min(296px, 100%);
+  pointer-events: auto;
+}
+
+.helpPopover {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(244, 236, 220, 0.22);
+  background: rgba(27, 25, 21, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  color: rgba(244, 236, 220, 0.88);
+  text-align: left;
+  text-shadow: none;
+  font: 400 12px/1.48 var(--font-serif), Georgia, serif;
+  transform-origin: bottom center;
+}
+
+.helpPopover strong {
+  color: rgba(244, 236, 220, 0.98);
+  font-weight: 500;
+}
+
+.helpPopover code {
+  font-family: var(--font-mono-plex), ui-monospace, monospace;
+  font-size: 0.9em;
+  color: rgba(244, 236, 220, 0.96);
+}
+
+.helpPopover a {
+  color: rgba(244, 236, 220, 0.96);
+  text-decoration: underline;
+  text-decoration-color: rgba(244, 236, 220, 0.48);
+  text-underline-offset: 2px;
+  transition: opacity 200ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .helpPopover a:hover {
+    opacity: 0.75;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lastBtn:active:not(:disabled),
+  .helpBtn:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+.profileForm {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.profileInput {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1.5px solid var(--slot-button);
+  border-radius: 999px;
+  padding: 8px 14px;
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--slot-ink);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+  transition: background-color 200ms ease;
+}
+
+.profileInput:focus {
+  background: rgba(255, 255, 255, 0.92);
 }
