@@ -557,20 +557,28 @@
   transform: scale(1.02);
 }
 
-/* Lock in: a plain button at the right, over the foot of the page */
+/* Lock in: pops up in the middle of the window picked (Player places it) */
 .lockBar {
   position: absolute;
-  right: 3.5cqw;
-  /* Under the bottom window's name at any frame size: the page leaves about 7% of its height there */
-  bottom: max(1.1cqh, env(safe-area-inset-bottom));
+  z-index: 2;
+  transform: translate(-50%, -50%);
   display: flex;
-  justify-content: flex-end;
-  animation: lockIn 0.24s cubic-bezier(0.23, 1, 0.32, 1) both;
+  justify-content: center;
+}
+.lockBar .lockIn {
+  animation: lockIn 0.2s cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 @keyframes lockIn {
   from {
     opacity: 0;
-    transform: translateX(8px);
+    transform: scale(0.9);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes lockIn {
+    from {
+      opacity: 0;
+    }
   }
 }
 .lockIn {
@@ -584,6 +592,7 @@
   border-radius: 999px;
   background: #f4ecdc;
   color: #1d1a16;
+  white-space: nowrap;
   font: 500 max(12px, 2.05cqh) var(--font-serif), Georgia, serif;
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.6) inset,
