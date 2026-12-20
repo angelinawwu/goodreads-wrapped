@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Finish, Tone } from './model';
+import type { Finish, Project, Tone } from './model';
 
 /**
  * The book's finish: one colour grade laid over the whole finished frame, so
@@ -59,10 +59,11 @@ export const FINISH_PRESETS: { id: string; label: string; finish: Finish }[] = [
   },
 ];
 
-const v = (f: Finish, k: keyof Omit<Finish, ToneId>) => (f[k] ?? 0) / 100;
+const v = (f: Finish, k: keyof Omit<Finish, ToneId | 'paper'>) => (f[k] ?? 0) / 100;
 
 /** Nothing set (or no strength): the frame is left as it is */
 export function plainFinish(f: Finish | undefined): boolean {
+  if (f?.paper && (f.paperAmount ?? 100) > 0) return false;
   if (!f || (f.strength ?? 100) <= 0) return true;
   const any = FINISH_SLIDERS.some((s) => f[s.id]) || TONES.some((t) => (f[t.id]?.amount ?? 0) > 0 || (f[t.id]?.lum ?? 0) !== 0);
   return !any;
@@ -74,6 +75,8 @@ export function tidyFinish(f: Finish): Finish | undefined {
   for (const s of FINISH_SLIDERS) if (f[s.id]) out[s.id] = f[s.id];
   if (f.balance) out.balance = f.balance;
   if (f.strength != null && f.strength !== 100) out.strength = f.strength;
+  if (f.paper) out.paper = f.paper;
+  if (f.paper && f.paperAmount != null && f.paperAmount !== 100) out.paperAmount = f.paperAmount;
   for (const t of TONES) {
     const tone = f[t.id];
     if (tone && (tone.amount > 0 || tone.lum !== 0)) out[t.id] = tone;
@@ -114,8 +117,34 @@ uniform vec4 fB;
 uniform vec4 toneS;
 uniform vec4 toneM;
 uniform vec4 toneH;
+// The paper texture: its grain for light paper and for dark, how much shows, the frame in px
+uniform sampler2D grainLight;
+uniform sampler2D grainDark;
+uniform float grainK;
+uniform vec2 paneSize;
 varying vec2 vUv;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+vec3 softLight(vec3 b, float s) {
+  vec3 d = mix(((16.0 * b - 12.0) * b + 4.0) * b, sqrt(b), step(0.25, b));
+  return s <= 0.5 ? b - (1.0 - 2.0 * s) * b * (1.0 - b) : b + (2.0 * s - 1.0) * (d - b);
+}
+// As the paper end cards are drawn (drawPaperFinish in ends.ts): light paper takes its grain
+// multiplied, dark paper soft-lit, each fine and three times as coarse, then a vignette
+vec3 paper(vec3 o) {
+  vec2 px = vUv * paneSize;
+  vec2 gu = px / 256.0;
+  float gl = texture2D(grainLight, gu).r, gl3 = texture2D(grainLight, gu / 3.0).r;
+  float gd = texture2D(grainDark, gu).r, gd3 = texture2D(grainDark, gu / 3.0).r;
+  vec3 light = mix(o, o * gl, 0.4);
+  light = mix(light, light * gl3, 0.18);
+  vec3 dark = mix(o, softLight(o, gd), 0.5);
+  dark = mix(dark, softLight(dark, gd3), 0.3);
+  float r0 = 0.18 * min(paneSize.x, paneSize.y), r1 = 0.72 * max(paneSize.x, paneSize.y);
+  float v = clamp((length(px - vec2(0.45, 0.62) * paneSize) - r0) / (r1 - r0), 0.0, 1.0);
+  light = mix(light, vec3(54.0, 38.0, 20.0) / 255.0, 0.16 * v);
+  dark = mix(dark, vec3(0.0), 0.34 * v);
+  return mix(dark, light, smoothstep(0.25, 0.5, dot(o, LUMA)));
+}
 void main() {
   vec3 c0 = texture2D(src, vUv).rgb;
   vec3 c = c0 * exp2(fA.x);
@@ -135,7 +164,9 @@ void main() {
   // Fade lifts the blacks and softens the whites, like ink on old paper
   c = mix(c, c * 0.84 + 0.085, fA.w);
   c = clamp(c, 0.0, 1.0);
-  gl_FragColor = vec4(mix(c0, c, fB.w), 1.0);
+  vec3 o = mix(c0, c, fB.w);
+  if (grainK > 0.0) o = mix(o, paper(o), grainK);
+  gl_FragColor = vec4(o, 1.0);
 }`;
 
 export function finishUniforms() {
@@ -146,11 +177,87 @@ export function finishUniforms() {
     toneS: { value: new THREE.Vector4() },
     toneM: { value: new THREE.Vector4() },
     toneH: { value: new THREE.Vector4() },
+    grainLight: { value: null as THREE.Texture | null },
+    grainDark: { value: null as THREE.Texture | null },
+    grainK: { value: 0 },
+    paneSize: { value: new THREE.Vector2(1, 1) },
   };
 }
 
-/** Sets a finish's uniforms */
-export function packFinish(f: Finish, u: ReturnType<typeof finishUniforms>) {
+/**
+ * The paper texture's grain, light and dark, as the end cards make it (ends.ts),
+ * tiled across the frame
+ */
+let grains: { light: THREE.CanvasTexture; dark: THREE.CanvasTexture } | null = null;
+export function paperGrains() {
+  if (grains || typeof document === 'undefined') return grains;
+  const make = (seed: number, value: (rnd: () => number) => number) => {
+    const n = 256;
+    const c = document.createElement('canvas');
+    c.width = c.height = n;
+    const ctx = c.getContext('2d')!;
+    const img = ctx.createImageData(n, n);
+    const rnd = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < n * n; i++) {
+      const v = value(rnd);
+      img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v;
+      img.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.NoColorSpace;
+    return { t, ctx };
+  };
+  const light = make(1337, (rnd) => 228 + Math.round((rnd() - 0.5) * 34));
+  // Laid fibres across the light paper
+  light.ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  for (let y = 0; y < 256; y += 6) {
+    light.ctx.beginPath();
+    light.ctx.moveTo(0, y + 0.5);
+    light.ctx.lineTo(256, y + 0.5);
+    light.ctx.stroke();
+  }
+  light.t.needsUpdate = true;
+  const dark = make(7331, (rnd) => 128 + Math.round((rnd() + rnd() - 1) * 70));
+  return (grains = { light: light.t, dark: dark.t });
+}
+
+/**
+ * How much of the frame at time t is a blank page, 0–1: a screen a page turn
+ * lands on, and the turns that stay on its paper, eased across each travel.
+ */
+export function blankAt(project: Pick<Project, 'screens' | 'layers'>, t: number): number {
+  const { screens } = project;
+  if (!screens.length) return 0;
+  const blank: boolean[] = [];
+  screens.forEach((s, i) => {
+    const own = project.layers.some((l) => l.screen === s.id && !l.hidden && (l.source.kind === 'cutout' || l.source.kind === 'asset'));
+    blank[i] = s.travel?.mode === 'page' || (s.travel?.mode === 'turn' && i > 0 && blank[i - 1] && !own);
+  });
+  for (let i = 1; i < screens.length; i++) {
+    const from = screens[i - 1], to = screens[i];
+    const leave = from.t + from.hold;
+    if (t <= leave) return blank[i - 1] ? 1 : 0;
+    if (t < to.t) {
+      const u = (t - leave) / Math.max(1e-3, to.t - leave);
+      return (blank[i - 1] ? 1 : 0) + ((blank[i] ? 1 : 0) - (blank[i - 1] ? 1 : 0)) * u * u * (3 - 2 * u);
+    }
+  }
+  return blank[screens.length - 1] ? 1 : 0;
+}
+
+/** Sets a finish's uniforms; `blank` is how much of the frame is a blank page now (blankAt) */
+export function packFinish(f: Finish, u: ReturnType<typeof finishUniforms>, blank = 0) {
+  const g = f.paper ? paperGrains() : null;
+  u.grainK.value = g ? ((f.paperAmount ?? 100) / 100) * (f.paper === 'all' ? 1 : blank) : 0;
+  if (g) {
+    u.grainLight.value = g.light;
+    u.grainDark.value = g.dark;
+  }
   u.fA.value.set(v(f, 'exposure'), v(f, 'contrast'), v(f, 'saturation'), v(f, 'fade'));
   u.fB.value.set(v(f, 'warmth'), v(f, 'tint'), v(f, 'balance'), (f.strength ?? 100) / 100);
   toneVec(f.shadows, u.toneS.value);
