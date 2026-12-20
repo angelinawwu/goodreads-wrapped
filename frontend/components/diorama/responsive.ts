@@ -393,14 +393,15 @@ function stretchPages(
 
 /* ----------------------------------------------------------------- report -- */
 
-export type Issue = { group: string; screen: string; kind: 'clipped' | 'under-bar'; text: string };
+export type Issue = { group: string; screen: string; kind: 'clipped' | 'under-bar' | 'overlap'; text: string };
 
 /** Height of the progress bars' band below the safe area, CSS px */
 const BAR_BAND = 22;
 
 /**
  * What's off on a device: groups that sat inside the design's frame but are cut
- * off by this one, and type that runs under the progress bars.
+ * off by this one, type that runs under the progress bars, and type that runs
+ * into other type it stood clear of as designed (two groups pinned apart).
  */
 export function issuesFor(project: Project, fitted: Fitted, safeTop: number): Issue[] {
   const { fit, groups, layerBoxes } = fitted;
@@ -423,6 +424,19 @@ export function issuesFor(project: Project, fitted: Fitted, safeTop: number): Is
     if (clipped) out.push({ group: g.id, screen: g.screen, kind: 'clipped', text: 'cut off by the screen edge' });
     if (under) out.push({ group: g.id, screen: g.screen, kind: 'under-bar', text: 'type runs under the progress bar' });
   }
+  // Type on type: a pair that stood apart as designed, now laid over each other
+  const groupOf = new Map(groups.flatMap((g) => g.layers.map((id) => [id, g] as const)));
+  const type = project.layers.filter((l) => l.source.kind === 'text' && groupOf.has(l.id) && layerBoxes.has(l.id));
+  const runInto = new Set<Group>();
+  for (let i = 0; i < type.length; i++)
+    for (let j = i + 1; j < type.length; j++) {
+      const a = type[i], b = type[j], ga = groupOf.get(a.id)!, gb = groupOf.get(b.id)!;
+      if (a.screen !== b.screen || ga === gb) continue;
+      const pa = place(project, a), pb = place(project, b);
+      if (!pa || !pb || overlaps(pa.box, pb.box, 0)) continue;
+      if (overlaps(layerBoxes.get(a.id)!, layerBoxes.get(b.id)!, 0)) runInto.add(ga).add(gb);
+    }
+  for (const g of runInto) out.push({ group: g.id, screen: g.screen, kind: 'overlap', text: 'type runs into other type' });
   return out;
 }
 
