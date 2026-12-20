@@ -72,8 +72,8 @@ function mainCharacter(stats: WrappedStats): Candidate {
   // A day's import is old reading caught up on, not a big year
   const n = stats.books.length - (stats.backfill?.count ?? 0);
   // Goodreads users read a lot, so only a truly big year counts
-  const volume = ramp(n, 40, 100);
-  const size = n >= 4 ? ramp(stats.averagePages, 350, 550) : 0;
+  const volume = ramp(n, 35, 80);
+  const size = n >= 4 ? ramp(stats.averagePages, 380, 480) : 0;
   const longest = stats.longest && pagesOf(stats.longest);
   const because =
     volume >= size
@@ -99,9 +99,9 @@ function villain(stats: WrappedStats): Candidate {
   if (stats.ratedCount < 5) return { id: 'villain', score: 0, because: '' };
   const crowd = crowdOf(stats);
   const low = stats.ratingCounts[0] + stats.ratingCounts[1];
-  const own = ramp(3.6 - stats.averageRating, 0, 0.8);
+  const own = ramp(3.7 - stats.averageRating, 0, 0.6);
   // With the crowd to compare against, harsh means below it; low stars alone could be a Rebel's
-  const score = crowd ? Math.max(own, ramp(-crowd.signed, 0.3, 1)) : Math.max(own, ramp(low / stats.ratedCount, 0.15, 0.4));
+  const score = crowd ? Math.max(own, ramp(-crowd.signed, 0.15, 0.6)) : Math.max(own, ramp(low / stats.ratedCount, 0.1, 0.3));
   const because =
     crowd && crowd.signed <= -0.5 && own < 0.5
       ? `${Math.abs(crowd.signed).toFixed(1)} stars harsher than everyone else, on average`
@@ -129,9 +129,9 @@ function mentor(stats: WrappedStats): Candidate {
   const { books } = stats;
   const dated = books.map(yearOf).filter((y): y is number => y !== null);
   const old = dated.filter((y) => y < 1950);
-  const oldScore = dated.length >= 4 ? ramp(old.length / dated.length, 0.15, 0.45) : 0;
+  const oldScore = dated.length >= 4 ? ramp(old.length / dated.length, 0.2, 0.5) : 0;
   const wise = genreShare(books, WISE);
-  const wiseScore = ramp(wise, 0.3, 0.6) * GENRE_WEIGHT;
+  const wiseScore = ramp(wise, 0.35, 0.65) * GENRE_WEIGHT;
   const because =
     oldScore >= wiseScore
       ? `${plural(old.length, 'book')} written before 1950, the oldest from ${formatYear(Math.min(...old))}`
@@ -150,8 +150,8 @@ function hopelessRomantic(stats: WrappedStats): Candidate {
 function sidekick(stats: WrappedStats): Candidate {
   const n = stats.books.length;
   const top = stats.topAuthor;
-  const loyal = top && top.books.length >= 3 ? ramp(top.books.length / n, 0.15, 0.4) : 0;
-  const rereads = ramp(stats.rereads.length, 1, 4);
+  const loyal = top && top.books.length >= 3 ? ramp(top.books.length / n, 0.25, 0.5) : 0;
+  const rereads = ramp(stats.rereads.length, 1, 5);
   // No author read twice leaves `top` null, so fall back to rereads even when both score 0
   const because = top && loyal >= rereads ? `${plural(top.books.length, 'book')} by ${top.name}` : `${plural(stats.rereads.length, 'reread')}`;
   return { id: 'sidekick', score: Math.max(loyal, rereads), because };
@@ -159,9 +159,9 @@ function sidekick(stats: WrappedStats): Candidate {
 
 function comicRelief(stats: WrappedStats): Candidate {
   if (stats.books.length < 5) return { id: 'comic-relief', score: 0, because: '' };
-  const short = stats.averagePages ? ramp(300 - stats.averagePages, 0, 100) : 0;
+  const short = stats.averagePages ? ramp(320 - stats.averagePages, 0, 80) : 0;
   const light = genreShare(stats.books, LIGHT);
-  const lightScore = ramp(light, 0.2, 0.4) * GENRE_WEIGHT;
+  const lightScore = ramp(light, 0.15, 0.35) * GENRE_WEIGHT;
   const because = short >= lightScore ? `${fmt(stats.averagePages)} pages a book` : `${Math.round(light * 100)}% humor and graphic novels`;
   return { id: 'comic-relief', score: Math.max(short, lightScore), because };
 }
@@ -169,7 +169,7 @@ function comicRelief(stats: WrappedStats): Candidate {
 function adventurer(stats: WrappedStats): Candidate {
   const n = stats.books.length;
   if (n < 8) return { id: 'adventurer', score: 0, because: '' };
-  const spread = ramp(stats.genreCount, 6, 12) * ramp(stats.authorCount / n, 0.6, 0.9);
+  const spread = ramp(stats.genreCount, 8, 16) * ramp(stats.authorCount / n, 0.6, 0.9);
   // A runaway favorite genre isn't exploring
   const score = (stats.genres[0]?.share ?? 0) >= 0.5 ? spread * 0.6 : spread;
   return { id: 'adventurer', score, because: `${stats.genreCount} genres and ${fmt(stats.authorCount)} different authors` };
@@ -178,7 +178,7 @@ function adventurer(stats: WrappedStats): Candidate {
 function narrator(stats: WrappedStats): Candidate {
   const n = stats.books.length;
   if (stats.reviewCount < 3) return { id: 'narrator', score: 0, because: '' };
-  const score = Math.max(ramp(stats.reviewCount / n, 0.3, 0.7), ramp(stats.reviewWords, 1000, 5000));
+  const score = Math.max(ramp(stats.reviewCount / n, 0.2, 0.5), ramp(stats.reviewWords, 500, 3000));
   return { id: 'narrator', score, because: `${plural(stats.reviewCount, 'review')} and ${fmt(stats.reviewWords)} words` };
 }
 
