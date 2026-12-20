@@ -184,10 +184,11 @@
   position: absolute;
   top: 50%;
   translate: 0 -50%;
-  display: none;
+  display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  /* Small on a phone, where a swipe does most of the work; a bigger target than it looks */
+  width: 30px;
+  height: 30px;
   padding: 0;
   border: 1px solid rgba(244, 236, 220, 0.35);
   border-radius: 50%;
@@ -213,14 +214,20 @@
   outline-offset: 2px;
 }
 .endsPrev {
-  left: 10px;
+  left: 8px;
 }
 .endsNext {
-  right: 10px;
+  right: 8px;
+}
+.endsArrow::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
 }
 @media (hover: hover) and (pointer: fine) {
   .endsArrow {
-    display: grid;
+    width: 36px;
+    height: 36px;
   }
   .endsArrow:hover {
     background: rgba(27, 25, 21, 0.85);
