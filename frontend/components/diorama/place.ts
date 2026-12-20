@@ -284,7 +284,7 @@ export function placeScrollCaption(project: Project, screen: Screen, text: strin
   const cam = screen.camera;
   return newLayer({
     name: 'Caption',
-    source: { ...TEXT_DEFAULT, text, size: 20, width: 290, style: 'scroll', lineStyles: [{ italic: true }, { font: 'avestrava', size: 80 }] },
+    source: { ...TEXT_DEFAULT, text, size: 20, width: 290, style: 'scroll', lineStyles: [{ italic: true }, { font: 'aktura', size: 80 }] },
     cue: { rest: 'roll' },
     screen: screen.id,
     x: cam.x,
