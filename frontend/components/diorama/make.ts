@@ -566,7 +566,9 @@ export function layoutText(t: TextSource, sample: Record<string, string>): TextL
     return out;
   });
   const under = Math.max(0, Math.ceil(base(last.st) + Math.max(...lines.filter((l) => l.st === last.st).map((l) => l.descent)) - slot(last.st)));
-  const H = Math.max(y + under, initial ? initial.h + t.size * 0.2 : 0, lineH);
+  // Capped at so many lines: keep room for them all, so a short one hangs from the top like a full one
+  const held = t.width && !t.oneLine && t.maxLines && t.maxLines > lines.length ? y + (t.maxLines - lines.length) * slot(last.st) : 0;
+  const H = Math.max(y + under, held, initial ? initial.h + t.size * 0.2 : 0, lineH);
   return { w: Math.ceil(W), h: Math.ceil(H), lineH, baseline: base(t), initial: initial && { ...initial, y: initial.y + over }, lines: placed };
 }
 

@@ -145,7 +145,11 @@ export type TextSource = {
   width: number;
   /** Keep each line to one, cut with an ellipsis where it runs past the width, instead of wrapping */
   oneLine?: boolean;
-  /** Wraps to at most this many lines (with a width), the last cut with an ellipsis if it runs on */
+  /**
+   * Wraps to at most this many lines (with a width), the last cut with an
+   * ellipsis if it runs on. The box keeps room for all of them, so fewer
+   * lines hang from the top instead of sinking to the middle.
+   */
   maxLines?: number;
   /** Line height, as a multiple of the size */
   leading: number;
