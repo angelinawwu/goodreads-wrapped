@@ -11,7 +11,7 @@ import { fitReader } from './fitReader';
 import { upgradeBook } from './link';
 import type { Project } from './model';
 import PlayerEnds from './PlayerEnds';
-import { fitToDevice, groupsOf, type Box, type Fit, type Group, type Responsive } from './responsive';
+import { fitToDevice, groupsOf, keepInView, type Box, type Fit, type Group, type Responsive } from './responsive';
 import { createLookDrag } from './useLookDrag';
 import { doorOrder, doorOutlines, World } from './world';
 import s from './player.module.css';
@@ -87,6 +87,8 @@ export default function Player({
   const rulesRef = useRef({ rules: responsive ?? null, version: 0 });
   // Laid out full screen: the frame, and where the genre windows page landed on it (its doors go there too)
   const [fit, setFit] = useState<{ fit: Fit; page: Box | null } | null>(null);
+  // The book as last laid out full screen: what the world must be synced with, never the book as designed
+  const fittedRef = useRef<Project | null>(null);
   const [dragging, setDragging] = useState(false);
   // Where the reader is: the screen it rests on (index into the book's screens), and whether a press-and-hold moves it on
   const [at, setAt] = useState<{ index: number; resting: boolean }>({ index: 0, resting: false });
@@ -180,6 +182,11 @@ export default function Player({
     () => project.layers.filter((l) => l.source.kind === 'cover' && /^top\d$/.test(l.source.slot)).map((l) => ({ id: l.id, slot: l.source.kind === 'cover' ? l.source.slot : '', screen: l.screen })),
     [project],
   );
+  /** A hold screen's type ("press and hold"): never cut off, whatever the screen's shape */
+  const keep = useMemo(() => {
+    const hold = new Set(screens.filter((sc) => sc.advance === 'hold').map((sc) => sc.id));
+    return project.layers.filter((l) => l.source.kind === 'text' && l.screen && hold.has(l.screen)).map((l) => l.id);
+  }, [project, screens]);
   /** The guess page's question and the answer that takes its place */
   const guessLines = useMemo(() => {
     const on = project.layers.filter((l) => l.screen === guessId && l.source.kind === 'text');
@@ -190,6 +197,7 @@ export default function Player({
   useEffect(() => {
     // The reader's data, over the book's sample, for as long as their story is up
     playAs(tokens);
+    fittedRef.current = null;
     const world = new World(canvasRef.current!);
     worldRef.current = world;
     const fx = new DioramaFx();
@@ -224,6 +232,7 @@ export default function Player({
     let fitted = -1;
     let groups: Group[] | undefined;
     let alive = true;
+    let release = 0;
     // Dev (/devices): new pins, laid out again on the next frame
     if (process.env.NODE_ENV !== 'production')
       Object.assign(window, {
@@ -261,7 +270,8 @@ export default function Player({
         if (fitOn && rules.rules) {
           // The rules can set layers apart or bind them, so groups follow them
           groups = groupsOf(project, rules.rules);
-          const f = fitToDevice(project, { w, h }, rules.rules, groups);
+          const f = keepInView(fitToDevice(project, { w, h }, rules.rules, groups), keep, insetsOf(el));
+          fittedRef.current = f.project;
           world.sync(f.project);
           zoom = f.fit.zoom;
           const page = (guessLayer && f.layerBoxes.get(guessLayer.id)) ?? null;
@@ -375,13 +385,27 @@ export default function Player({
       const pieces = Promise.all(project.layers.map((l) => buildPiece(l, project).catch(() => null)));
       await Promise.race([pieces, new Promise((r) => setTimeout(r, PRELOAD_CAP))]);
       if (!alive) return;
+      // Once on the GPU, the pieces' canvases go (a phone can't hold both), and so does any built later
+      world.releaseCanvases();
+      world.onPieceReady = () => {
+        window.clearTimeout(release);
+        // After every layer sharing the piece has it
+        release = window.setTimeout(() => alive && world.releaseCanvases(), 250);
+      };
       setReady(true);
       raf = requestAnimationFrame(loop);
       c.start();
     })();
 
+    // A phone's browser can take the WebGL context back under memory pressure: its textures go with it
+    const canvas = canvasRef.current!;
+    const restored = () => world.rebuild();
+    canvas.addEventListener('webglcontextrestored', restored);
+
     return () => {
       alive = false;
+      window.clearTimeout(release);
+      canvas.removeEventListener('webglcontextrestored', restored);
       cancelAnimationFrame(raf);
       look.dispose();
       world.dispose();
@@ -391,7 +415,7 @@ export default function Player({
     };
     // `paused` is read once, so a remount keeps it; toggling it goes through setPaused
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, skipped, tokens, cards, screens, shown, hotTakeLandT, guessId, guessLayer, flat, hinted, favs, guessLines, fitOn]);
+  }, [project, skipped, tokens, cards, screens, shown, hotTakeLandT, guessId, guessLayer, flat, hinted, favs, guessLines, keep, fitOn]);
 
   // Keys: → Space Enter on, ← back, Esc out. Space or Enter held on a hold screen holds.
   useEffect(() => {
@@ -473,11 +497,11 @@ export default function Player({
       world.setFade(id, 1);
       world.setNudge(id, 0);
     }
-    world.sync(project);
-    // Full screen, the pinned layout goes back over it on the next frame
-    rulesRef.current = { ...rulesRef.current, version: rulesRef.current.version + 1 };
+    world.sync(laidOut());
   };
   useEffect(() => () => window.clearTimeout(guessTimer.current), []);
+  /** The book the world draws: laid out for the screen when full screen */
+  const laidOut = () => (fitOn && fittedRef.current) || project;
   const lockIn = () => {
     const c = ctl.current;
     if (door.picked == null || door.locked || !c || !guessId) return;
@@ -490,7 +514,8 @@ export default function Player({
     const world = worldRef.current;
     if (world && guessLines.answer) world.setFade(guessLines.answer, 0);
     playAs({ ...tokens, guessVerdict: verdict, guessLocked: '1', ...(guessLines.answer ? {} : { guessPrompt: verdict }) });
-    world?.sync(project);
+    // Full screen, the laid-out book: the book as designed would letterbox every screen after this one
+    world?.sync(laidOut());
     answeredAt.current = performance.now() + 60;
     guessTimer.current = window.setTimeout(() => {
       c.open(guessId);
@@ -541,12 +566,14 @@ export default function Player({
           // A finger down holds the autoplay, as in a story
           c.pause(true);
           const pt = pointOf(e, e.currentTarget);
+          // A finger hides what's under it: the ring fills just above it
+          const ring = ringAt(pt, e.pointerType === 'touch');
           // Pressed while a hold screen is still arriving: it holds once it's there
-          press.current = { hold: c.holdable(), pending: !c.holdable() && c.arrivingHold(), x: pt.x, y: pt.y };
+          press.current = { hold: c.holdable(), pending: !c.holdable() && c.arrivingHold(), x: ring.x, y: ring.y };
           if (!press.current.hold) return;
           heldBy.current = 'pointer';
           c.holdStart();
-          setHeld({ x: pt.x, y: pt.y });
+          setHeld(ring);
         }}
         onPointerMove={(e) => {
           if (endsRef.current) return;
@@ -741,6 +768,24 @@ export default function Player({
 }
 
 const RING = 2 * Math.PI * 19;
+/** On a touchscreen the ring fills this far above the finger, CSS px, so the thumb doesn't hide it */
+const RING_LIFT = 84;
+/** Keeps the ring this far inside the frame's top, CSS px */
+const RING_TOP = 44;
+
+/** Where a press's ring goes, as a share of the frame: over the point, or above a finger */
+const ringAt = (pt: { x: number; y: number; r: DOMRect }, touch: boolean) =>
+  touch ? { x: pt.x, y: Math.max(RING_TOP / pt.r.height, pt.y - RING_LIFT / pt.r.height) } : { x: pt.x, y: pt.y };
+
+/** The screen's safe areas (CSS px), as the page's --safe-* give them */
+function insetsOf(el: HTMLElement) {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;width:var(--safe-top);height:var(--safe-bottom)';
+  el.appendChild(probe);
+  const out = { top: probe.offsetWidth, bottom: probe.offsetHeight };
+  probe.remove();
+  return out;
+}
 
 /** ease-out-cubic */
 const easeOut = (u: number) => 1 - Math.pow(1 - u, 3);

@@ -435,3 +435,49 @@ export function toViewport(box: Box, fit: Fit): { left: number; top: number; wid
     height: (box.y1 - box.y0) * fit.zoom,
   };
 }
+
+/* ---------------------------------------------------------- keep in view -- */
+
+/** Space kept clear at the top (the progress bars) and the bottom of the screen, CSS px past the safe area */
+const CLEAR = { top: 44, bottom: 28 };
+
+/**
+ * Moves the given layers (a hold screen's "press and hold") back inside the
+ * screen when their pins leave them cut off, or under the progress bars or a
+ * home indicator: each is nudged up or down only as far as it takes. `insets`
+ * are the screen's safe areas, CSS px.
+ */
+export function keepInView(fitted: Fitted, ids: Iterable<string>, insets: { top: number; bottom: number }): Fitted {
+  const { fit, project } = fitted;
+  const B = fit.frame.h / 2;
+  const lo = -B + (insets.top + CLEAR.top) / fit.zoom;
+  const hi = B - (Math.max(insets.bottom, 0) + CLEAR.bottom) / fit.zoom;
+  const shifts = new Map<string, number>();
+  for (const id of ids) {
+    const box = fitted.layerBoxes.get(id);
+    if (!box) continue;
+    // Frame px, y down: up past the bottom line first, then down past the top one
+    let dy = 0;
+    if (box.y1 > hi) dy = hi - box.y1;
+    if (box.y0 + dy < lo) dy = lo - box.y0;
+    if (Math.abs(dy) >= 0.5) shifts.set(id, dy);
+  }
+  if (!shifts.size) return fitted;
+  const layerBoxes = new Map(fitted.layerBoxes);
+  const layers = project.layers.map((l) => {
+    const dy = shifts.get(l.id);
+    const p = dy == null ? null : place(project, l);
+    if (dy == null || !p) return l;
+    const box = layerBoxes.get(l.id)!;
+    layerBoxes.set(l.id, { ...box, y0: box.y0 + dy, y1: box.y1 + dy });
+    // Frame px back to world units at the layer's depth, turned by the camera's roll
+    const k = p.depth / project.focal;
+    const py = -dy * k;
+    const mx = -py * Math.sin(p.roll), my = py * Math.cos(p.roll);
+    const tracks = { ...l.tracks };
+    if (tracks.x) tracks.x = tracks.x.map((key) => ({ ...key, v: key.v + mx }));
+    if (tracks.y) tracks.y = tracks.y.map((key) => ({ ...key, v: key.v + my }));
+    return { ...l, x: l.x + mx, y: l.y + my, tracks };
+  });
+  return { ...fitted, project: { ...project, layers }, layerBoxes };
+}

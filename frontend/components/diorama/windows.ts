@@ -194,6 +194,9 @@ export function valueAt(l: WindowLayer, prop: InsideProp, u: number): number {
 const ready = new Map<string, Piece>();
 const pending = new Set<string>();
 
+/** Whether the windows draw from this piece (built or on its way), so its canvas must be kept */
+export const windowsUse = (key: string) => ready.has(key) || pending.has(key);
+
 /** A layer's built piece if it's ready; otherwise starts building it and calls back once it is */
 export function pieceNow(layer: WindowLayer, book: Book, onReady: () => void): Piece | null {
   const key = pieceKey(layer, book);

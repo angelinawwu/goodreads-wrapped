@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import type { Asset, Cutout, Layer, Project, TextSource } from './model';
 import { countables, countLine, sampleOf } from './data';
 import { bookCover, coverKey } from './covers';
-import { COVER_SIZE, drawPaper, drawText, layoutText, loadFaces, resFor, TEXT_PAD, withThread, type TextLayout } from './make';
+import { COVER_SIZE, drawPaper, drawText, layoutText, loadFaces, MAX_EDGE, resFor, TEXT_PAD, withThread, type TextLayout } from './make';
 import { blankParchment, drawParchment, inkParchment, scrollBox } from './parchment';
 import WEB_IMAGES from './webImages.json';
 
@@ -251,9 +251,6 @@ function finish(canvas: HTMLCanvasElement, key: string, size: { w: number; h: nu
   return { canvas, w: canvas.width, h: canvas.height, size, alpha: { data: alpha, w: small.width, h: small.height }, key, ...(back ? { back } : {}) };
 }
 
-/** Max texture edge: keeps GPU memory sane with dozens of plates in a scene. */
-const MAX_EDGE = 2048;
-
 export function pieceKey(layer: Layer, project: Pick<Project, 'cutouts' | 'sample'>) {
   const key = unflippedKey(layer, project);
   // The windows are drawn live, unmirrored
@@ -315,6 +312,16 @@ export function buildPiece(layer: Layer, project: Book): Promise<Piece> {
   pieces.set(key, p);
   p.catch(() => pieces.delete(key));
   return p;
+}
+
+/**
+ * Lets go of every built piece and loaded picture this module keeps, so they
+ * can be freed (the story, once its pieces are on the GPU). Anything asked for
+ * again is built again.
+ */
+export function forgetPieces() {
+  pieces.clear();
+  images.clear();
 }
 
 type Base = { canvas: HTMLCanvasElement; size: { w: number; h: number }; back?: HTMLCanvasElement };
