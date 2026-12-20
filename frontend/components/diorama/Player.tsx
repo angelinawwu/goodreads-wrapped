@@ -232,6 +232,7 @@ export default function Player({
     let fitted = -1;
     let groups: Group[] | undefined;
     let alive = true;
+    let release = 0;
     // Dev (/devices): new pins, laid out again on the next frame
     if (process.env.NODE_ENV !== 'production')
       Object.assign(window, {
@@ -384,13 +385,27 @@ export default function Player({
       const pieces = Promise.all(project.layers.map((l) => buildPiece(l, project).catch(() => null)));
       await Promise.race([pieces, new Promise((r) => setTimeout(r, PRELOAD_CAP))]);
       if (!alive) return;
+      // Once on the GPU, the pieces' canvases go (a phone can't hold both), and so does any built later
+      world.releaseCanvases();
+      world.onPieceReady = () => {
+        window.clearTimeout(release);
+        // After every layer sharing the piece has it
+        release = window.setTimeout(() => alive && world.releaseCanvases(), 250);
+      };
       setReady(true);
       raf = requestAnimationFrame(loop);
       c.start();
     })();
 
+    // A phone's browser can take the WebGL context back under memory pressure: its textures go with it
+    const canvas = canvasRef.current!;
+    const restored = () => world.rebuild();
+    canvas.addEventListener('webglcontextrestored', restored);
+
     return () => {
       alive = false;
+      window.clearTimeout(release);
+      canvas.removeEventListener('webglcontextrestored', restored);
       cancelAnimationFrame(raf);
       look.dispose();
       world.dispose();
@@ -753,7 +768,6 @@ export default function Player({
 }
 
 const RING = 2 * Math.PI * 19;
-
 /** On a touchscreen the ring fills this far above the finger, CSS px, so the thumb doesn't hide it */
 const RING_LIFT = 84;
 /** Keeps the ring this far inside the frame's top, CSS px */

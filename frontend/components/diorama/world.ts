@@ -3,10 +3,10 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { scrollRoll, rollRadius, WORN } from './parchment';
 import { cameraAt, countAt, cuePose, hash, unfurlAt, lookAt, pageSheetHidden, poseAt, samplePath, turnPose, windowEnterAt, wipedAt, type PageTurn } from './anim';
-import { buildPiece, countedText, drawCounted, pieceKey, sourceSize, type Piece } from './assets';
+import { buildPiece, countedText, drawCounted, forgetPieces, pieceKey, sourceSize, type Piece } from './assets';
 import { coverBook, fillOf, passes, sampleOf, skippedScreens } from './data';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
-import { bookFor, holeFor, kitOf, renderWindows, type SlotView } from './windows';
+import { bookFor, holeFor, kitOf, renderWindows, windowsUse, type SlotView } from './windows';
 import { windowTemplates } from './match';
 import { holeOutline } from './make';
 import { isScene, nameOfArchetype, revealAt, sceneFor, sceneKitOf } from './archetypes';
@@ -1025,6 +1025,40 @@ export class World {
       this.layers.delete(id);
     }
     this.syncPath(project);
+  }
+
+  /**
+   * Frees the canvas behind every piece that's on the GPU: once uploaded, its
+   * texture is all that's drawn, and a phone can't hold both. Pieces the genre
+   * windows draw from are kept. A piece needed again is built again; a lost
+   * WebGL context builds them all again (rebuild).
+   */
+  releaseCanvases() {
+    const done: Piece[] = [];
+    // Every texture up first: two layers can share one piece's canvas
+    for (const node of this.layers.values()) {
+      const piece = node.piece;
+      if (!piece || !node.tex || node.tex.image !== piece.canvas || piece.canvas.width <= 1 || windowsUse(piece.key)) continue;
+      this.renderer.initTexture(node.tex);
+      const back = node.mesh.material.uniforms.backMap.value as THREE.Texture | null;
+      if (back) this.renderer.initTexture(back);
+      done.push(piece);
+    }
+    for (const piece of done) {
+      for (const c of [piece.canvas, piece.back]) {
+        if (!c) continue;
+        c.width = 1;
+        c.height = 1;
+      }
+    }
+    forgetPieces();
+  }
+
+  /** Builds every piece again (after a lost WebGL context, whose textures went with it) */
+  rebuild() {
+    if (!this.project) return;
+    for (const node of this.layers.values()) if (!node.live) node.key = '';
+    this.sync(this.project);
   }
 
   /** Gives a windows layer its own canvas, drawn each frame in pose() */

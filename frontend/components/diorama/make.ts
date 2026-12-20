@@ -11,7 +11,18 @@ import type { CoverSource, Hole, HoleShape, PaperSource, ShapeId, TextSource } f
  * when the camera dives in close.
  */
 
-const MAX_EDGE = 2048;
+/**
+ * The longest a piece's canvas (and its texture) may be. 2048, or on a phone,
+ * about as much as its screen ever shows of one: the story keeps a hundred
+ * pieces on the GPU, and a phone's browser reloads the page once they pass
+ * what it allows a tab. The Studio (/diorama) keeps 2048.
+ */
+export const MAX_EDGE = (() => {
+  if (typeof window === 'undefined' || location.pathname.startsWith('/diorama')) return 2048;
+  // The renderer draws at 2× at most (Player); a piece filling the screen's height needs a little less than that
+  const long = Math.max(screen.width, screen.height) * Math.min(2, window.devicePixelRatio || 1) * 0.85;
+  return Math.max(1024, Math.min(2048, Math.ceil(long / 128) * 128));
+})();
 /** Canvas px per world unit, capped so nothing passes MAX_EDGE */
 export const resFor = (w: number, h: number, want: number) => Math.max(0.25, Math.min(want, MAX_EDGE / Math.max(w, h, 1)));
 
