@@ -90,12 +90,12 @@ export const LINES = {
   ],
   heightAside: [
     { id: 'none', when: (r) => r.n === 0, say: '' },
-    { id: 'pancakes', when: (r) => r.heightCm < 15, say: 'A short stack. Rapunzel would need a step stool.' },
-    { id: 'corgi', when: (r) => r.heightCm < 60, say: 'About as tall as a corgi. A very literary corgi.' },
-    { id: 'person', when: (r) => r.heightCm < 190, say: 'Roughly the height of a person. Possibly you.' },
-    { id: 'giraffe', when: (r) => r.heightCm < 600, say: 'Taller than a giraffe. Rapunzel could actually use this.' },
-    { id: 'building', when: (r) => r.heightCm < 9300, say: "That's a building. You read a building." },
-    { id: 'liberty', when: always, say: 'Taller than the Statue of Liberty. Please put some books down.' },
+    { id: 'pancakes', when: (r) => r.heightCm < 15, say: 'A short stack.' },
+    { id: 'corgi', when: (r) => r.heightCm < 60, say: 'About as tall as a corgi.' },
+    { id: 'person', when: (r) => r.heightCm < 190, say: 'Roughly as tall as you.' },
+    { id: 'giraffe', when: (r) => r.heightCm < 600, say: 'Taller than a giraffe.' },
+    { id: 'building', when: (r) => r.heightCm < 9300, say: 'You read a building.' },
+    { id: 'liberty', when: always, say: 'Taller than the Statue of Liberty.' },
   ],
 
   /* 6 · Average rating */
@@ -217,8 +217,17 @@ export const LINES = {
     { id: 'tiny', when: (r) => (r.pile ?? 0) < 10, say: 'A tidy little grave. Well kept.' },
     { id: 'no-pace', when: (r) => r.pileDoneBy === null, say: "At your current pace, you'll finish it… never. Bold strategy." },
     { id: 'doable', when: (r) => r.pileDoneBy! <= r.year + 2, say: (r) => `At your pace, you'll clear it by ${r.pileDoneBy}. Honestly? Doable.` },
-    { id: 'decade', when: (r) => r.pileDoneBy! <= r.year + 10, say: (r) => `At your pace, you'll finish in ${r.pileDoneBy}. Assuming you stop adding to it (you won't).` },
+    { id: 'decade', when: (r) => r.pileDoneBy! <= r.year + 10, say: (r) => `At your pace, you'll finish in ${r.pileDoneBy}. Good luck.` },
     { id: 'heirs', when: always, say: (r) => `At your pace, you'll finish in ${r.pileDoneBy}. Your descendants will be thrilled.` },
+  ],
+
+  /** A few words after "you'll finish in {year}": short, and only when there's a year */
+  pileQuip: [
+    { id: 'none', when: (r) => !r.pile || r.pileDoneBy === null, say: '' },
+    { id: 'soon', when: (r) => r.pileDoneBy! <= r.year + 1, say: "That's not too bad." },
+    { id: 'doable', when: (r) => r.pileDoneBy! <= r.year + 3, say: 'Honestly? Doable.' },
+    { id: 'decade', when: (r) => r.pileDoneBy! <= r.year + 10, say: 'Good luck.' },
+    { id: 'heirs', when: always, say: 'Your descendants will be thrilled.' },
   ],
 
   /* 13b · Did not finish (the graveyard; not on the storyboard yet) */
@@ -236,16 +245,16 @@ export const LINES = {
   /* 14 · Hot take */
   hotTakeLine: [
     { id: 'legend', when: (r) => r.take.kind === 'villain' && r.take.moment.difference >= LEGENDARY_GAP, say: (r) => villainLine(r, 'This is the stuff of legends.') },
-    { id: 'villain', when: (r) => r.take.kind === 'villain', say: (r) => villainLine(r, 'Villain behavior.') },
-    { id: 'soft', when: (r) => r.take.kind === 'soft', say: (r) => (r.take.kind === 'soft' ? `No villain arc here. You gave ${r.take.moment.book.shortTitle} ${stars(r.take.moment.book.rating!)}, when everyone else gave it ${r.take.moment.community.toFixed(1)}.` : '') },
+    { id: 'villain', when: (r) => r.take.kind === 'villain', say: (r) => villainLine(r, 'Bold.') },
+    { id: 'soft', when: (r) => r.take.kind === 'soft', say: (r) => (r.take.kind === 'soft' ? `Now and then, you were kinder than the crowd. You gave ${r.take.moment.book.shortTitle} ${stars(r.take.moment.book.rating!)}, when everyone else gave it ${r.take.moment.community.toFixed(1)}.` : '') },
     { id: 'sheep', when: (r) => r.take.kind === 'sheep', say: 'We looked for a hot take. You agreed with everyone, about everything.' },
     { id: 'unrated', when: (r) => r.take.kind === 'unrated', say: "We looked for your hot takes, but you never rate anything." },
     { id: 'none', when: always, say: '' },
   ],
   hotTakeAside: [
-    { id: 'quote', when: (r) => r.take.kind === 'villain' && !!r.take.quote, say: (r) => (r.take.kind === 'villain' ? `In your words: “${clip(r.take.quote, 140)}” Call it your villain origin story.` : '') },
-    { id: 'villain', when: (r) => r.take.kind === 'villain', say: "It's okay, call it your villain origin story." },
-    { id: 'soft', when: (r) => r.take.kind === 'soft', say: 'Less villain, more henchman with a heart of gold.' },
+    { id: 'quote', when: (r) => r.take.kind === 'villain' && !!r.take.quote, say: (r) => (r.take.kind === 'villain' ? `In your words: “${clip(r.take.quote, 140)}”` : '') },
+    { id: 'villain', when: (r) => r.take.kind === 'villain', say: 'Somebody had to say it.' },
+    { id: 'soft', when: (r) => r.take.kind === 'soft', say: 'A soft spot never hurt anyone.' },
     { id: 'sheep', when: (r) => r.take.kind === 'sheep', say: 'A lovely, well-read sheep.' },
     { id: 'unrated', when: (r) => r.take.kind === 'unrated', say: 'Smart. No evidence.' },
     { id: 'none', when: always, say: '' },
@@ -255,30 +264,30 @@ export const LINES = {
   roleLine: [
     { id: 'no-dark', when: (r) => r.pile === null && !r.dnf && r.take.kind === 'none', say: "So. What's your real role in the story?" },
     { id: 'soft', when: (r) => r.take.kind !== 'villain', say: "Alright, enough darkness. What's your real role in the story?" },
-    { id: 'default', when: always, say: "Alright, that's enough villainry. What's your real role in the story?" },
+    { id: 'default', when: always, say: "Alright, enough hot takes. What's your real role in the story?" },
   ],
   drumrollLine: [
     { id: 'zero', when: (r) => r.n === 0, say: 'Based on everything you read this year (so, nothing)…' },
     { id: 'default', when: always, say: 'Based on everything you read this year…' },
   ],
 
-  /* 17 · Archetype subtitle: a callback to something earlier in the story */
+  /* 17 · Archetype subtitle: short and plain, no counts */
   archetypeLine: [
-    { id: 'villain-callback', when: (r) => r.archetype.id === 'villain' && r.take.kind === 'villain', say: (r) => (r.take.kind === 'villain' ? `${r.take.moment.book.shortTitle} knows what you did.` : '') },
-    { id: 'rebel-callback', when: (r) => r.archetype.id === 'rebel' && (r.take.kind === 'villain' || r.take.kind === 'soft'), say: 'Everyone else read the same books. You read different ones, somehow.' },
-    { id: 'sidekick-author', when: (r) => r.archetype.id === 'sidekick' && !!r.topAuthor, say: (r) => `${r.topAuthor!.name} should be paying you.` },
-    { id: 'main-backfill', when: (r) => r.archetype.id === 'main-character' && !!r.backfill, say: 'One very productive afternoon will do that.' },
-    { id: 'main', when: (r) => r.archetype.id === 'main-character', say: (r) => `${pl(r.n, 'book')}. The plot revolves around you, and frankly, fair.` },
-    { id: 'narrator', when: (r) => r.archetype.id === 'narrator', say: (r) => `${pl(r.stats.reviewCount, 'review')}, ${pl(r.stats.reviewWords, 'word')}. You didn't just read the story, you told it.` },
-    { id: 'mentor', when: (r) => r.archetype.id === 'mentor', say: 'You read the old stuff so the rest of us can pretend we did.' },
-    { id: 'romantic', when: (r) => r.archetype.id === 'hopeless-romantic', say: 'You believe in love. Specifically, in chapter 34.' },
-    { id: 'comic', when: (r) => r.archetype.id === 'comic-relief', say: 'Short books, good times. No notes.' },
-    { id: 'adventurer', when: (r) => r.archetype.id === 'adventurer', say: (r) => `${pl(r.genres.length, 'genre')}, ${pl(r.authors, 'author')}. You never take the same road twice.` },
-    { id: 'villain', when: (r) => r.archetype.id === 'villain', say: (r) => `A ${avg(r)}-star average. Every story needs one.` },
-    { id: 'rebel', when: (r) => r.archetype.id === 'rebel', say: 'You and the crowd did not see eye to eye.' },
-    { id: 'blank', when: (r) => r.archetype.id === 'blank-page', say: (r) => ((r.pile ?? 0) > 0 ? `${pl(r.pile!, 'book')} waiting, and the story hasn't started. 2027 is your prologue.` : "The story hasn't started yet. 2027 is your prologue.") },
-    { id: 'everyman-field', when: (r) => r.archetype.id === 'everyman' && r.n >= 3 && !r.topAuthor, say: 'A little of everything, and nobody twice.' },
-    { id: 'default', when: always, say: 'A little of everything, nothing to extremes. Every story needs you.' },
+    { id: 'villain-callback', when: (r) => r.archetype.id === 'villain' && r.take.kind === 'villain', say: (r) => (r.take.kind === 'villain' ? `Still thinking about ${r.take.moment.book.shortTitle}.` : '') },
+    { id: 'rebel-callback', when: (r) => r.archetype.id === 'rebel' && (r.take.kind === 'villain' || r.take.kind === 'soft'), say: 'Rarely agrees with the crowd.' },
+    { id: 'sidekick-author', when: (r) => r.archetype.id === 'sidekick' && !!r.topAuthor, say: (r) => `Loyal to ${r.topAuthor!.name}.` },
+    { id: 'main-backfill', when: (r) => r.archetype.id === 'main-character' && !!r.backfill, say: 'A big year for reading.' },
+    { id: 'main', when: (r) => r.archetype.id === 'main-character', say: 'The plot revolves around you.' },
+    { id: 'narrator', when: (r) => r.archetype.id === 'narrator', say: 'You always have something to say about what you read.' },
+    { id: 'mentor', when: (r) => r.archetype.id === 'mentor', say: 'You actually read the classics.' },
+    { id: 'romantic', when: (r) => r.archetype.id === 'hopeless-romantic', say: 'Here for the slow burn.' },
+    { id: 'comic', when: (r) => r.archetype.id === 'comic-relief', say: 'Here for a good time.' },
+    { id: 'adventurer', when: (r) => r.archetype.id === 'adventurer', say: 'You never read the same thing twice.' },
+    { id: 'villain', when: (r) => r.archetype.id === 'villain', say: 'Hard to impress.' },
+    { id: 'rebel', when: (r) => r.archetype.id === 'rebel', say: 'Rarely agrees with the crowd.' },
+    { id: 'blank', when: (r) => r.archetype.id === 'blank-page', say: 'A fresh shelf for next year.' },
+    { id: 'everyman-field', when: (r) => r.archetype.id === 'everyman' && r.n >= 3 && !r.topAuthor, say: 'A little of everything.' },
+    { id: 'default', when: always, say: 'A little of everything.' },
   ],
 
   /* 18 · Summary */
@@ -294,7 +303,7 @@ export type LineId = keyof typeof LINES;
 function villainLine(r: Reader, tail: string) {
   if (r.take.kind !== 'villain') return '';
   const { book, community } = r.take.moment;
-  return `You were a bit of a supervillain at times. You gave ${book.shortTitle} ${stars(book.rating!)}, when everyone else gave it ${community.toFixed(1)}. ${tail}`;
+  return `There were times you diverged from the crowd. You gave ${book.shortTitle} ${stars(book.rating!)}, when everyone else gave it ${community.toFixed(1)}. ${tail}`;
 }
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
