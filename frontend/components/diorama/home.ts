@@ -55,9 +55,9 @@ export const newSlot = (): HomeSlot => ({
 });
 
 /**
- * On a phone there's nothing to click or drop onto. Tapping the export often just shows it (the
- * Goodreads app and iOS open it in a viewer), so it has to be saved to Files before the picker can
- * find it, or the picker offers an older export with the same name.
+ * On a phone there's nothing to click or drop onto. Goodreads opens in the browser (see
+ * app/to-goodreads), but a tapped export can still just show in a viewer, so it has to reach Files
+ * before the picker can find it, or the picker offers an older export with the same name.
  */
 export const TOUCH_COPY: Partial<HomeSlot['copy']> = {
   sub: 'It takes two taps on Goodreads.',

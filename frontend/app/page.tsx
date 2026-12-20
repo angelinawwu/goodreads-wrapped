@@ -275,7 +275,9 @@ export default function Home() {
         step={step}
         onStep={goTo}
         onOpenGoodreads={onOpenGoodreads}
-        exportUrl={EXPORT_URL}
+        // Phones go through our own page, which moves on to Goodreads without a tap, so the
+        // system doesn't hand it to the Goodreads app (see app/to-goodreads/route.ts)
+        exportUrl={phone ? '/to-goodreads' : EXPORT_URL}
         back={back}
         touch={phone}
         fine={
