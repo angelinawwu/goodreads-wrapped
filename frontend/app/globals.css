@@ -13,6 +13,16 @@
  * Flat ink on paper, overprinted with multiply. No shadows, no gradients.
  */
 :root {
+  /*
+   * What to keep clear of at the screen's edges: the notch or island, the home
+   * indicator, rounded corners. The device's own insets; /devices sets them
+   * inline on <html> to stand in for a phone, and the desktop phone shell below
+   * sets its own.
+   */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-x: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+
   --paper: #f6f6f3;
   --ink: #24306b;
 
@@ -610,20 +620,31 @@ body {
  * screen's edges tuck under the black border. Phones are left as they are.
  * ------------------------------------------------------------------------- */
 @media (min-width: 640px) and (min-height: 560px) and (pointer: fine) {
-  .phone-shell {
+  /* Not inside /devices, which shows the page as each phone itself would */
+  html:not([data-device]) .phone-shell {
     --phone-h: calc(100dvh - 48px);
     --screen-h: calc(var(--phone-h) * 1945 / 2000);
+    /*
+     * Clear of the bezel's rounded corners (a radius of 5.8% of the screen's
+     * height), in the screen's own container units: only read inside the story's
+     * frame, which is a size container.
+     */
+    --safe-top: 2.6cqh;
+    --safe-bottom: 2.6cqh;
+    --safe-x: 7cqw;
     background: #000 !important;
   }
 
-  .phone-shell > .phone-screen {
+  html:not([data-device]) .phone-shell > .phone-screen {
     grid-area: 1 / 1;
+    width: auto;
     height: var(--screen-h);
+    aspect-ratio: var(--frame-ratio);
     overflow: hidden;
     border-radius: calc(var(--screen-h) * 0.058);
   }
 
-  .phone-shell::after {
+  html:not([data-device]) .phone-shell::after {
     content: '';
     grid-area: 1 / 1;
     z-index: 10;

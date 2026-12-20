@@ -21,6 +21,7 @@ export default function WrappedPage() {
   const [played, setPlayed] = useState<WrappedStats | null>(null);
 
   useEffect(() => {
+    standInForDevice();
     if (playTestReader(setPlayed)) return;
     // Read storage directly: during hydration `stats` is still the server's null
     if (!loadStats()) router.replace('/');
@@ -59,4 +60,22 @@ function playTestReader(play: (stats: WrappedStats) => void): boolean {
     })
     .catch((e) => console.error(e));
   return true;
+}
+
+/**
+ * Dev only: /wrapped?device=<id>&safe=<top>,<bottom>,<sides> plays as that phone would
+ * show it (as /devices embeds it): no desktop phone shell, and the phone's safe-area
+ * insets in CSS px standing in for env(), which a frame doesn't have.
+ */
+function standInForDevice() {
+  if (process.env.NODE_ENV === 'production') return;
+  const q = new URLSearchParams(window.location.search);
+  const device = q.get('device');
+  if (!device) return;
+  const root = document.documentElement;
+  root.dataset.device = device;
+  const [top = 0, bottom = 0, x = 0] = (q.get('safe') ?? '').split(',').map((n) => Number(n) || 0);
+  root.style.setProperty('--safe-top', `${top}px`);
+  root.style.setProperty('--safe-bottom', `${bottom}px`);
+  root.style.setProperty('--safe-x', `${x}px`);
 }

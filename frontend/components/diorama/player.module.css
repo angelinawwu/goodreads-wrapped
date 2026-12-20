@@ -23,6 +23,12 @@
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
+/* Full screen: the book is laid out again for the screen's shape (responsive.ts) */
+.frame[data-fit='device'] {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+}
 .frame[data-dragging] {
   cursor: grabbing;
 }
@@ -67,9 +73,10 @@
 /* Story-style: one bar per screen this reader sees */
 .progress {
   position: absolute;
-  top: max(10px, env(safe-area-inset-top));
-  left: 10px;
-  right: 10px;
+  /* Never under a notch, an island or a rounded corner: see --safe-* in globals.css */
+  top: max(10px, var(--safe-top));
+  left: max(10px, var(--safe-x));
+  right: max(10px, var(--safe-x));
   display: flex;
   gap: 3px;
   pointer-events: none;
@@ -120,7 +127,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: max(24px, env(safe-area-inset-bottom));
+  bottom: max(24px, var(--safe-bottom));
   display: flex;
   justify-content: center;
   gap: 8px;
@@ -145,7 +152,7 @@
   inset: 0;
   display: flex;
   flex-direction: column;
-  padding: calc(max(10px, env(safe-area-inset-top)) + 20px) 0 max(20px, env(safe-area-inset-bottom));
+  padding: calc(max(10px, var(--safe-top)) + 20px) 0 max(20px, var(--safe-bottom));
   cursor: default;
   animation: fadeIn 0.26s cubic-bezier(0.23, 1, 0.32, 1) both;
 }
@@ -429,8 +436,8 @@
 /* Phones pause with a finger held down; a pointer gets a button, under the bars */
 .playPause {
   position: absolute;
-  top: calc(max(10px, env(safe-area-inset-top)) + 12px);
-  right: 10px;
+  top: calc(max(10px, var(--safe-top)) + 12px);
+  right: max(10px, var(--safe-x));
   display: none;
   place-items: center;
   width: 30px;
@@ -457,6 +464,10 @@
   .playPause:hover {
     background: rgba(20, 16, 14, 0.7);
   }
+}
+/* Standing in for a phone in /devices (dev only): no pointer-only controls */
+:global(html[data-device]) .playPause {
+  display: none;
 }
 
 /* ---------------------------------------------- a hold screen left waiting */
@@ -683,7 +694,7 @@
 .lookHint {
   position: absolute;
   left: 50%;
-  bottom: max(22px, env(safe-area-inset-bottom));
+  bottom: max(22px, var(--safe-bottom));
   display: flex;
   align-items: center;
   gap: 6px;
@@ -747,15 +758,3 @@
   }
 }
 
-/* Inside the desktop phone shell (globals.css), clear the screen's rounded corners */
-@media (min-width: 640px) and (min-height: 560px) and (pointer: fine) {
-  .progress {
-    top: 2.6cqh;
-    left: 7cqw;
-    right: 7cqw;
-  }
-  .playPause {
-    top: calc(2.6cqh + 12px);
-    right: 7cqw;
-  }
-}
