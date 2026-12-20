@@ -52,9 +52,9 @@ export function scrollRoll(w: number) {
 export const rollRadius = (r: ReturnType<typeof scrollRoll>, len: number) => Math.sqrt(r.core * r.core + (Math.max(0, len) * r.thick) / Math.PI);
 
 /** The sheet round laid-out type `w` × `h` at `size` px: its size and where the type sits on it */
-export function scrollBox(size: number, w: number, h: number) {
-  const mx = Math.max(size * 1.2, 22);
-  const my = Math.max(size * 1, 20);
+export function scrollBox(size: number, w: number, h: number, pad?: { x: number; y: number }) {
+  const mx = Math.max(size * 1.2, 22) * (pad?.x ?? 1);
+  const my = Math.max(size * 1, 20) * (pad?.y ?? 1);
   return { w: w + mx * 2, h: h + my * 2, x: mx, y: my };
 }
 

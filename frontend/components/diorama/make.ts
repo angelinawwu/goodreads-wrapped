@@ -387,9 +387,34 @@ export const lineStyle = (t: TextSource, para: number): TextSource => {
   return own ? { ...t, ...own } : t;
 };
 
+/**
+ * Numbers set in Newsreader stand out a step heavier than the words round them
+ * ("You gave it **2** stars"): the weight its figures take, or null to set them as the rest
+ */
+const figureWeight = (st: Pick<TextSource, 'font' | 'weight'>) => (st.font === 'serif' ? (st.weight >= 600 ? Math.min(800, st.weight + 100) : 600) : null);
+/** A number: digits, with any separators inside it, and a trailing % */
+const FIGURES = /(\d(?:[\d,.]*\d)?%?)/;
+
+/** A line split into its words and its numbers, each with the font it's set in */
+function runsOf(text: string, st: TextSource, size: number): { text: string; font: string }[] {
+  const plain = fontOf(st, size);
+  const fw = figureWeight(st);
+  if (fw == null || !/\d/.test(text)) return [{ text, font: plain }];
+  const heavy = fontOf({ ...st, weight: fw }, size);
+  return text
+    .split(FIGURES)
+    .filter(Boolean)
+    .map((part) => ({ text: part, font: FIGURES.test(part) && /^\d/.test(part) ? heavy : plain }));
+}
+
 /** Waits for the faces a text layer uses, so it's measured and drawn in them. */
 export async function loadFaces(t: TextSource) {
+  const styles = [t, ...(t.lineStyles ?? []).flatMap((ls) => (ls ? [{ ...t, ...ls }] : []))];
   const fonts = [fontOf(t, t.size), ...(t.lineStyles ?? []).flatMap((ls) => (ls ? [fontOf({ ...t, ...ls }, ls.size ?? t.size)] : []))];
+  for (const st of styles) {
+    const fw = figureWeight(st);
+    if (fw != null) fonts.push(fontOf({ ...st, weight: fw }, st.size));
+  }
   if (t.initial === 'illuminated') fonts.push(fontOf({ ...t, weight: 700, italic: false }, 40, 'cook'));
   await Promise.all(fonts.map((f) => document.fonts.load(f).catch(() => [])));
 }
@@ -401,7 +426,7 @@ export type TextLayout = {
   /** From the top of a line's slot to its baseline */
   baseline: number;
   /** Each wrapped line, in its paragraph's type (font, size and baseline) */
-  lines: { text: string; x: number; y: number; w: number; font: string; size: number; baseline: number }[];
+  lines: { text: string; x: number; y: number; w: number; font: string; size: number; baseline: number; runs?: { text: string; font: string }[] }[];
   initial: { ch: string; x: number; y: number; w: number; h: number; size: number } | null;
 };
 
@@ -409,14 +434,14 @@ let measurer: CanvasRenderingContext2D | null = null;
 const measure = () => (measurer ??= document.createElement('canvas').getContext('2d')!);
 
 /** The text, cut short with an ellipsis if it runs past `room` in the type set on ctx */
-function ellipsize(ctx: CanvasRenderingContext2D, text: string, room: number) {
-  if (ctx.measureText(text).width <= room) return text;
+function ellipsize(ctx: CanvasRenderingContext2D, text: string, room: number, width = (x: string) => ctx.measureText(x).width) {
+  if (width(text) <= room) return text;
   const chars = [...text];
   // The longest start that still fits with its ellipsis
   let lo = 0, hi = chars.length;
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
-    if (ctx.measureText(`${chars.slice(0, mid).join('').trimEnd()}…`).width <= room) lo = mid;
+    if (width(`${chars.slice(0, mid).join('').trimEnd()}…`) <= room) lo = mid;
     else hi = mid - 1;
   }
   return `${chars.slice(0, lo).join('').trimEnd()}…`;
@@ -428,9 +453,23 @@ export function layoutText(t: TextSource, sample: Record<string, string>): TextL
   // Kept lines remember which typed line they were, for their own type
   const kept = fillLines(t.text, sample);
   const filled = kept.map((l) => l.text).join('\n');
+  let active = t;
   const setType = (st: TextSource) => {
+    active = st;
     ctx.font = fontOf(st, st.size);
     ctx.letterSpacing = `${(st.tracking / 1000) * st.size}px`;
+  };
+  /** A run of text's width in the type set now, its numbers in their own weight */
+  const mw = (text: string) => {
+    const runs = runsOf(text, active, active.size);
+    if (runs.length === 1) return ctx.measureText(text).width;
+    let w = 0;
+    for (const r of runs) {
+      ctx.font = r.font;
+      w += ctx.measureText(r.text).width;
+    }
+    ctx.font = fontOf(active, active.size);
+    return w;
   };
   setType(t);
   const lineH = t.size * t.leading;
@@ -450,33 +489,66 @@ export function layoutText(t: TextSource, sample: Record<string, string>): TextL
   }
   const gap = initial ? t.size * 0.35 : 0;
   const indent = (i: number) => (initial && i < span ? initial.w + gap : 0);
-  type Line = { text: string; w: number; st: TextSource; ascent: number; descent: number };
+  type Line = { text: string; w: number; st: TextSource; ascent: number; descent: number; space: number };
   const lines: Line[] = [];
+  let space = 0;
   const push = (text: string, st: TextSource) => {
     const m = ctx.measureText(text || 'H');
-    lines.push({ text, w: text ? ctx.measureText(text).width : 0, st, ascent: m.actualBoundingBoxAscent, descent: m.actualBoundingBoxDescent });
+    lines.push({ text, w: text ? mw(text) : 0, st, ascent: m.actualBoundingBoxAscent, descent: m.actualBoundingBoxDescent, space });
+    space = 0;
   };
-  body.split('\n').forEach((para, p) => {
-    const st = lineStyle(t, kept[p]?.line ?? p);
-    setType(st);
-    if (!t.width) return push(para, st);
-    if (t.oneLine) return push(ellipsize(ctx, para.trim(), t.width - indent(lines.length)), st);
-    const words = para.split(/(\s+)/).filter(Boolean);
-    let cur = '';
-    for (const word of words) {
+  /** How many lines a paragraph wraps to in the type set on ctx, or Infinity if a word won't fit at all */
+  const wraps = (para: string) => {
+    let n = 1, cur = '';
+    for (const word of para.split(/(\s+)/).filter(Boolean)) {
+      if (word.trim() && mw(word.trim()) > t.width) return Infinity;
       const next = cur + word;
-      const room = t.width - indent(lines.length);
-      if (cur.trim() && ctx.measureText(next.trimEnd()).width > room) {
-        push(cur.trimEnd(), st);
+      if (cur.trim() && mw(next.trimEnd()) > t.width) {
+        n++;
         cur = word.trimStart();
       } else cur = next;
     }
-    push(cur.trimEnd(), st);
+    return n;
+  };
+  body.split('\n').forEach((para, p) => {
+    const own = t.lineStyles?.[kept[p]?.line ?? p];
+    let st = lineStyle(t, kept[p]?.line ?? p);
+    if (lines.length && own?.space) space = own.space;
+    setType(st);
+    // A paragraph that fits itself: smaller until it wraps to its lines, a long name never past them
+    if (own?.fit && t.width && para.trim()) {
+      const floor = st.size * 0.4;
+      while (st.size > floor && wraps(para) > own.fit) {
+        st = { ...st, size: Math.round(st.size * 0.94 * 10) / 10 };
+        setType(st);
+      }
+    }
+    if (!t.width) return push(para, st);
+    if (t.oneLine) return push(ellipsize(ctx, para.trim(), t.width - indent(lines.length), mw), st);
+    const words = para.split(/(\s+)/).filter(Boolean);
+    const max = t.maxLines && t.maxLines > 0 ? t.maxLines : Infinity;
+    let cur = '';
+    let made = 0;
+    for (const [k, word] of words.entries()) {
+      const next = cur + word;
+      const room = t.width - indent(lines.length);
+      if (cur.trim() && mw(next.trimEnd()) > room) {
+        if (made === max - 1) {
+          // The last line it may have: the rest of the paragraph on it, cut short
+          cur = cur + words.slice(k).join('');
+          break;
+        }
+        push(cur.trimEnd(), st);
+        made++;
+        cur = word.trimStart();
+      } else cur = next;
+    }
+    push(max < Infinity ? ellipsize(ctx, cur.trim(), t.width - indent(lines.length), mw) : cur.trimEnd(), st);
   });
   const widest = Math.max(1, ...lines.map((l, i) => l.w + indent(i)), initial ? initial.w : 0);
   const W = t.width ? Math.max(t.width, initial ? initial.w : 0) : widest;
   // Each line's slot is its own type's height; the cap height sits centred in it
-  const slot = (st: TextSource) => st.size * t.leading;
+  const slot = (st: TextSource) => st.size * st.leading;
   const base = (st: TextSource) => (slot(st) + st.size * 0.7) / 2;
   // Then make room for whatever ink rises past the first line or hangs past the last (old-style figures, swashes)
   const first = lines[0], last = lines[lines.length - 1];
@@ -484,10 +556,12 @@ export function layoutText(t: TextSource, sample: Record<string, string>): TextL
   const over = Math.max(0, Math.ceil(Math.max(...lines.filter((l) => l.st === first.st).map((l) => l.ascent)) - base(first.st)));
   let y = over;
   const placed = lines.map((l, i) => {
+    y += l.space;
     const left = indent(i);
     const room = W - left;
     const x = left + (t.align === 'center' ? (room - l.w) / 2 : t.align === 'right' ? room - l.w : 0);
-    const out = { text: l.text, w: l.w, x, y, font: fontOf(l.st, l.st.size), size: l.st.size, baseline: base(l.st) };
+    const runs = runsOf(l.text, l.st, l.st.size);
+    const out = { text: l.text, w: l.w, x, y, font: fontOf(l.st, l.st.size), size: l.st.size, baseline: base(l.st), ...(runs.length > 1 ? { runs } : {}) };
     y += slot(l.st);
     return out;
   });
@@ -550,9 +624,19 @@ export function drawText(t: TextSource, L: TextLayout, pad: number): HTMLCanvasE
   const pass = (color: string, dx: number, dy: number) => {
     ctx.fillStyle = color;
     for (const l of L.lines) {
-      ctx.font = l.font;
       ctx.letterSpacing = `${(t.tracking / 1000) * l.size}px`;
-      ctx.fillText(l.text, l.x + dx, l.y + l.baseline + dy);
+      if (!l.runs) {
+        ctx.font = l.font;
+        ctx.fillText(l.text, l.x + dx, l.y + l.baseline + dy);
+        continue;
+      }
+      // Words and numbers in their own weights, one after another
+      let x = l.x + dx;
+      for (const r of l.runs) {
+        ctx.font = r.font;
+        ctx.fillText(r.text, x, l.y + l.baseline + dy);
+        x += ctx.measureText(r.text).width;
+      }
     }
   };
   const k = Math.max(0.6, t.size / 40);

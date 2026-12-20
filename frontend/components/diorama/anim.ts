@@ -418,11 +418,11 @@ export function turnPose(project: Pick<Project, 'screens' | 'focal' | 'frame'>, 
 /** Timing of a text layer's own entrance and exit around its screens (see cueOf). */
 export const CUE = {
   /** Seconds it comes in over, ending as the camera arrives (shorter if the travel is) */
-  rise: 0.6,
+  rise: 0.48,
   /** Seconds it fades out over once the camera leaves */
-  gone: 0.3,
+  gone: 0.22,
   /** How far below its place a rise starts, in frame px */
-  lift: 26,
+  lift: 18,
 };
 
 /**
@@ -432,7 +432,7 @@ export const CUE = {
  * arrives, rolls shut over `roll`, then lies down over `settle`, coming to
  * rest `foot` frame px above the bottom edge.
  */
-export const SCROLL_CUE = { enter: 1, exit: 0.55, restAfter: 3, roll: 0.55, settle: 0.45, foot: 46 };
+export const SCROLL_CUE = { enter: 0.82, exit: 0.38, restAfter: 3, roll: 0.48, settle: 0.42, foot: 46 };
 
 /**
  * Scrolls a reader has tapped open again from rest in Present, by layer id:
@@ -505,10 +505,10 @@ function reframe(pose: Pose, from: CameraPose, to: CameraPose): Pose {
   };
 }
 
-const RISE: Easing = { id: 'out-quart' };
+const RISE: Easing = { id: 'out-quint' };
 const FADE: Easing = { id: 'out-cubic' };
 /** Unrolling slows as it lays flat; rolling back up gathers pace, then settles shut */
-const UNFURL: Easing = { id: 'out-cubic' };
+const UNFURL: Easing = { id: 'out-quart' };
 const REFURL: Easing = { id: 'in-out-cubic' };
 const SETTLE: Easing = { id: 'in-out-cubic' };
 
@@ -528,7 +528,13 @@ function cueProgress(project: Pick<Project, 'screens'>, layer: Layer, t: number)
   const scroll = isScroll(layer);
   const enter = layer.cue?.enter ?? 'rise', exit = layer.cue?.exit ?? 'fade';
   let into = 1, out = 0;
-  if (prev) {
+  const delay = layer.cue?.delay ?? 0;
+  if (delay > 0) {
+    // Waits on the screen, then comes in
+    const dur = enter === 'cut' ? 0 : Math.max(0, layer.cue?.enterDur ?? (scroll ? SCROLL_CUE.enter : CUE.rise));
+    const from = s.t + delay;
+    into = dur > 1e-3 ? clamp((t - from) / dur, 0, 1) : t >= from - 1e-4 ? 1 : 0;
+  } else if (prev) {
     const start = prev.t + prev.hold;
     const dur = enter === 'cut' ? 0 : Math.min(Math.max(0, layer.cue?.enterDur ?? (scroll ? SCROLL_CUE.enter : CUE.rise)), s.t - start);
     into = dur > 1e-3 ? clamp((t - (s.t - dur)) / dur, 0, 1) : t >= s.t - 1e-4 ? 1 : 0;

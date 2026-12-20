@@ -1124,7 +1124,7 @@ function LayerInspector({ template, layer, inside, onGone, onDuplicate, onCompar
           {layer.border > 0 && <Swatches value={layer.borderColor} colors={PAPER_SWATCHES} onChange={(c) => patch({ borderColor: c }, `wbc-${layer.id}`)} />}
         </>
       )}
-      <DialSlider label="Soft edge" value={layer.feather ?? 0} min={0} max={60} step={1} reset={0} title="Fades it out inward from its edge, rather than a crisp cut" onChange={(x) => patch({ feather: x || undefined }, `wfeather-${layer.id}`)} />
+      <DialSlider label="Soft edge" value={layer.feather ?? 0} min={0} max={240} step={1} reset={0} title="Fades it out inward from its edge, rather than a crisp cut" onChange={(x) => patch({ feather: x || undefined }, `wfeather-${layer.id}`)} />
       <DialSlider
         label="Thread"
         value={layer.thread ?? 0}

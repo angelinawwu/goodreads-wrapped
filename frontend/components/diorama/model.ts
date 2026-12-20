@@ -145,6 +145,8 @@ export type TextSource = {
   width: number;
   /** Keep each line to one, cut with an ellipsis where it runs past the width, instead of wrapping */
   oneLine?: boolean;
+  /** Wraps to at most this many lines (with a width), the last cut with an ellipsis if it runs on */
+  maxLines?: number;
   /** Line height, as a multiple of the size */
   leading: number;
   /** Letter spacing, thousandths of an em */
@@ -161,6 +163,11 @@ export type TextSource = {
    */
   style?: 'scroll';
   /**
+   * A scroll's margin round its type, as multiples of the usual: x the sides,
+   * y above and below. Unset is 1 (scrollBox in parchment.ts).
+   */
+  scrollPad?: { x: number; y: number };
+  /**
    * Its own type for each line as typed (by paragraph, before wrapping),
    * over the layer's: a small italic line, a big name and a line under it,
    * all on one scroll. A missing entry takes the layer's type.
@@ -169,7 +176,12 @@ export type TextSource = {
 };
 
 /** The type one line of a text layer sets for itself; what's unset comes from the layer */
-export type LineStyle = Partial<Pick<TextSource, 'font' | 'size' | 'weight' | 'italic'>>;
+export type LineStyle = Partial<Pick<TextSource, 'font' | 'size' | 'weight' | 'italic' | 'leading'>> & {
+  /** Extra room above this paragraph, px (none above the first) */
+  space?: number;
+  /** Shrinks this paragraph's size until it wraps to at most this many lines, every word fitting the width */
+  fit?: number;
+};
 
 /** One of the reader's books, filled in by the story. The studio draws a sample cover from the sample reader. */
 export type CoverSource = { kind: 'cover'; slot: string };
@@ -202,6 +214,12 @@ export type TextCue = {
   enter?: 'rise' | 'fade' | 'cut';
   /** Seconds the entrance takes, ending as the camera arrives (shorter if the travel is) */
   enterDur?: number;
+  /**
+   * Seconds after the camera arrives that the entrance starts, instead of
+   * ending as it arrives (labels that wait for their bars to settle). Keep it
+   * and enterDur inside the screen's hold, or it stops part way in.
+   */
+  delay?: number;
   exit?: 'fade' | 'cut';
   /**
    * roll: a scroll that, read, rolls itself shut and comes to rest lying at
@@ -408,6 +426,12 @@ export type Project = {
   haze: number;
   /** A colour grade over the whole book, applied after each layer's own adjustments. Always on, added on top of gradeKeys. */
   grade?: Adjust;
+  /**
+   * The finish: one colour grade over the whole finished frame, every screen at
+   * once (paper, windows, scenes and page turns too), after everything else.
+   * See finish.ts.
+   */
+  finish?: Finish;
   /** The book's grade over time */
   gradeKeys?: LookKey[];
   assets: Asset[];
@@ -607,6 +631,26 @@ export const ADJUSTMENTS = [
 ] as const;
 export type AdjustId = (typeof ADJUSTMENTS)[number]['id'];
 export type Adjust = Partial<Record<AdjustId, number>>;
+
+/** One tonal range's colour: which way (hue, degrees), how much (0–100), and lighter or darker (−100–100) */
+export type Tone = { hue: number; amount: number; lum: number };
+
+/** The book's finish (Project.finish): slider units, every value optional and 0 when unset, strength 100 */
+export type Finish = {
+  exposure?: number;
+  contrast?: number;
+  saturation?: number;
+  warmth?: number;
+  tint?: number;
+  fade?: number;
+  /** Where shadows give way to highlights: below 0 more of the picture counts as shadow */
+  balance?: number;
+  /** How much of the finish shows, 0–100 */
+  strength?: number;
+  shadows?: Tone;
+  midtones?: Tone;
+  highlights?: Tone;
+};
 
 /**
  * A colour key: a whole look (every adjustment at once) at one moment. Like a

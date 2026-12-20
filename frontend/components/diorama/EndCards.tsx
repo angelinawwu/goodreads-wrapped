@@ -1671,7 +1671,7 @@ function LayerInspector({
         )}
         {!inLayout && (
           <>
-            <DialSlider label="Soft edge" value={layer.feather ?? 0} min={0} max={60} step={1} reset={0} onChange={(v) => patch({ feather: v || undefined }, `efeather-${layer.id}`)} />
+            <DialSlider label="Soft edge" value={layer.feather ?? 0} min={0} max={240} step={1} reset={0} onChange={(v) => patch({ feather: v || undefined }, `efeather-${layer.id}`)} />
             <div className={s.row}>
               <span className={s.label}>Idle</span>
               <select className={s.select} value={layer.idle.type} onChange={(ev) => patch({ idle: { ...layer.idle, type: ev.target.value as Idle } })}>
