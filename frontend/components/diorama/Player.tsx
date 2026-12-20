@@ -479,10 +479,10 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
   }, [project, tokens, screens, at.index]);
 
   return (
-    <div className={s.root} style={{ background: project.background }}>
+    <div className={`${s.root} phone-shell`} style={{ background: project.background }}>
       <div
         ref={frameRef}
-        className={s.frame}
+        className={`${s.frame} phone-screen`}
         data-dragging={dragging || undefined}
         style={{ aspectRatio: `${project.frame.w} / ${project.frame.h}`, ['--frame-ratio' as string]: project.frame.w / project.frame.h }}
         onPointerDown={(e) => {

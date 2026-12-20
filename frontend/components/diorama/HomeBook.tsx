@@ -163,11 +163,11 @@ export default function HomeBook({
   const ratio = project.frame.w / project.frame.h;
 
   return (
-    <main className={`${h.pageRoot} ${fontVariables}`} style={{ background: project.background }}>
+    <main className={`${h.pageRoot} phone-shell ${fontVariables}`} style={{ background: project.background }}>
       <h1 className="sr-only">Goodreads Wrapped 2026</h1>
       <div
         ref={frameRef}
-        className={h.pageFrame}
+        className={`${h.pageFrame} phone-screen`}
         data-dragging={looking || undefined}
         style={{ aspectRatio: `${project.frame.w} / ${project.frame.h}`, ['--frame-ratio' as string]: ratio }}
         onPointerDown={(e) => {

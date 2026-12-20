@@ -746,3 +746,16 @@
     transform: none;
   }
 }
+
+/* Inside the desktop phone shell (globals.css), clear the screen's rounded corners */
+@media (min-width: 640px) and (min-height: 560px) and (pointer: fine) {
+  .progress {
+    top: 2.6cqh;
+    left: 7cqw;
+    right: 7cqw;
+  }
+  .playPause {
+    top: calc(2.6cqh + 12px);
+    right: 7cqw;
+  }
+}

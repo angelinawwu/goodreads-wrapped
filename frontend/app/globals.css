@@ -600,3 +600,36 @@ body {
   pointer-events: none;
   user-select: none;
 }
+
+/* ---------------------------------------------------------------------------
+ * Phone shell: on desktop, the home page and the story sit inside a phone.
+ * The bezel image's screen hole is 890 x 1924 of its 977 x 2000; it's drawn a
+ * touch smaller than the screen (1945 units to the screen's height) so the
+ * screen's edges tuck under the black border. Phones are left as they are.
+ * ------------------------------------------------------------------------- */
+@media (min-width: 640px) and (min-height: 560px) and (pointer: fine) {
+  .phone-shell {
+    --phone-h: calc(100dvh - 48px);
+    --screen-h: calc(var(--phone-h) * 1945 / 2000);
+    background: #000 !important;
+  }
+
+  .phone-shell > .phone-screen {
+    grid-area: 1 / 1;
+    height: var(--screen-h);
+    overflow: hidden;
+    border-radius: calc(var(--screen-h) * 0.058);
+  }
+
+  .phone-shell::after {
+    content: '';
+    grid-area: 1 / 1;
+    z-index: 10;
+    height: var(--phone-h);
+    aspect-ratio: 977 / 2000;
+    background: url('./phone-frame.webp') center / 100% 100% no-repeat;
+    /* The hole sits 1.5 units left of and 1 unit above the image's centre */
+    transform: translate(0.15%, 0.05%);
+    pointer-events: none;
+  }
+}
