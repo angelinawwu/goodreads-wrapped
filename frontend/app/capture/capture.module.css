@@ -400,3 +400,21 @@
     animation: none;
   }
 }
+
+/* Screens: the story on the left, its stills on the right */
+.screens {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.screens .cards {
+  min-width: 0;
+}
+.screensStage {
+  flex: 0 0 min(36%, 420px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  container-type: size;
+  border-right: 1px solid var(--line);
+}
