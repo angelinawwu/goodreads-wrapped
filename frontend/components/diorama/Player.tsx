@@ -4,8 +4,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { cameraAt, pageAt } from './anim';
 import { buildPiece, loadPlates } from './assets';
 import { fillText, passes, playAs, skippedScreens } from './data';
+import { cardsFor, endKitOf } from './ends';
 import { upgradeBook } from './link';
 import type { Project } from './model';
+import PlayerEnds from './PlayerEnds';
 import { World } from './world';
 import s from './player.module.css';
 
@@ -15,7 +17,8 @@ import s from './player.module.css';
  * their story has (Screen.when). It plays like the Studio's tap-through Present:
  * each screen plays out its rest and waits for a tap; a hold screen waits for a
  * press and hold; an auto one moves on by itself. Screens the reader skips are
- * flown straight past, quickly.
+ * flown straight past, quickly. After the last screen come the end cards this
+ * reader gets (PlayerEnds), to keep.
  */
 
 /** How much faster the camera flies past a screen the reader skips */
@@ -41,16 +44,33 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
     setHeldState(v);
   };
   const ctl = useRef<ReturnType<typeof controller> | null>(null);
+  // On the end cards, after the last screen
+  const [ends, setEndsState] = useState(false);
+  const endsRef = useRef(false);
+  const atEnd = useRef(false);
+  const setEnds = (v: boolean) => {
+    endsRef.current = v;
+    setEndsState(v);
+  };
 
   const screens = project.screens;
   const skipped = useMemo(() => skippedScreens(project, { ...project.sample, ...tokens }), [project, tokens]);
   const shown = useMemo(() => screens.map((_, i) => i).filter((i) => !skipped.has(screens[i].id)), [screens, skipped]);
+  // The end cards this reader gets: the classic one, their archetype's and their top genre's
+  const cards = useMemo(() => {
+    const picks = cardsFor(endKitOf(project), { ...project.sample, ...tokens });
+    return [picks.classic, picks.archetype, picks.genre].filter((c) => !!c);
+  }, [project, tokens]);
 
   useEffect(() => {
     // The reader's data, over the book's sample, for as long as their story is up
     playAs(tokens);
     const world = new World(canvasRef.current!);
-    const c = controller(project, skipped, (index, resting) => setAt({ index, resting }));
+    const c = controller(project, skipped, (index, resting) => {
+      setAt({ index, resting });
+      // A last screen that moves on by itself goes on to the cards once it has rested
+      if (resting && cards.length && screens[index].advance === 'auto' && nextShown(shown, index) < 0) setEnds(true);
+    });
     ctl.current = c;
     let raf = 0;
     let last = performance.now();
@@ -63,7 +83,8 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
       last = now;
       c.tick(dt);
       const el = frameRef.current;
-      if (!el) return;
+      // The end cards cover the stage: nothing to draw under them
+      if (!el || endsRef.current) return;
       const w = el.clientWidth, h = el.clientHeight;
       if (w !== size.w || h !== size.h) {
         size = { w, h };
@@ -106,20 +127,25 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
       playAs(null);
       ctl.current = null;
     };
-  }, [project, skipped, tokens]);
+  }, [project, skipped, tokens, cards, screens, shown]);
 
   // Keys: → Space Enter on, ← back, Esc out. Space or Enter held on a hold screen holds.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const c = ctl.current;
       if (!c || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (endsRef.current) {
+        if (e.key === 'Escape') onDone?.();
+        return;
+      }
       if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
         if (e.repeat) return;
         if (c.holdable()) {
           c.holdStart();
           setHeld({ x: 0.5, y: 0.86 });
-        } else c.next();
+        } else if (atEnd.current) setEnds(true);
+        else c.next();
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         c.back();
@@ -138,6 +164,14 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
 
   const press = useRef<{ hold: boolean } | null>(null);
   const ended = at.resting && nextShown(shown, at.index) < 0;
+  // Resting on the last screen with cards to come: a tap on goes to them
+  useEffect(() => {
+    atEnd.current = ended && cards.length > 0;
+  }, [ended, cards.length]);
+  const again = () => {
+    setEnds(false);
+    ctl.current?.restart();
+  };
   const step = shown.indexOf(at.index);
   // What the screen says, for screen readers: the canvas has no text of its own
   const words = useMemo(() => {
@@ -173,6 +207,7 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
           if (p.hold) return c.holdEnd();
           const r = e.currentTarget.getBoundingClientRect();
           if (e.clientX - r.left < r.width * 0.28) c.back();
+          else if (atEnd.current) setEnds(true);
           else c.next();
         }}
         onPointerCancel={() => {
@@ -189,11 +224,13 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
         <p className={s.said} aria-live="polite">
           {words}
         </p>
-        {ready && shown.length > 1 && (
+        {ends && <PlayerEnds project={project} cards={cards} onAgain={again} onDone={onDone} />}
+        {ready && shown.length + (cards.length ? 1 : 0) > 1 && (
           <div className={s.progress} aria-hidden>
             {shown.map((i, n) => (
-              <span key={i} data-on={n <= step} />
+              <span key={i} data-on={ends || n <= step} />
             ))}
+            {cards.length > 0 && <span data-on={ends} />}
           </div>
         )}
         {!ready && <p className={s.loading}>Setting the stage…</p>}
@@ -204,7 +241,7 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
             <circle ref={ringRef} cx="22" cy="22" r="19" className={s.holdFill} strokeDasharray={RING} strokeDashoffset={RING} />
           </svg>
         )}
-        {ended && onDone && (
+        {ended && !cards.length && onDone && (
           <div className={s.end} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
             <button type="button" onClick={() => ctl.current?.restart()}>
               Watch again

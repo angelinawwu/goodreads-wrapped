@@ -126,6 +126,128 @@
   }
 }
 
+/* The end cards: the reader's cards side by side, to swipe through and keep */
+.ends {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: calc(max(10px, env(safe-area-inset-top)) + 22px) 0 max(20px, env(safe-area-inset-bottom));
+  cursor: default;
+  animation: fadeIn 0.3s cubic-bezier(0.215, 0.61, 0.355, 1) both;
+}
+.endsTitle {
+  margin: 0 0 14px;
+  text-align: center;
+  font: italic 400 17px var(--font-serif), Georgia, serif;
+  color: #f4ecdc;
+}
+.endsRow {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.endsRow::-webkit-scrollbar {
+  display: none;
+}
+.endCard {
+  flex: none;
+  position: relative;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: none;
+  cursor: pointer;
+  scroll-snap-align: center;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  opacity: 0.55;
+  scale: 0.94;
+  transition:
+    opacity 0.25s cubic-bezier(0.215, 0.61, 0.355, 1),
+    scale 0.25s cubic-bezier(0.215, 0.61, 0.355, 1);
+  animation: rise 0.4s cubic-bezier(0.215, 0.61, 0.355, 1) 0.1s both;
+}
+.endCard[data-at='true'] {
+  opacity: 1;
+  scale: 1;
+}
+.endCard:focus-visible {
+  outline: 2px solid #f4ecdc;
+  outline-offset: 3px;
+}
+.endCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+.dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(244, 236, 220, 0.3);
+  transition: background-color 0.2s ease;
+}
+.dots span[data-on='true'] {
+  background: #f4ecdc;
+}
+.endsActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding-inline: 16px;
+}
+.endsActions button {
+  appearance: none;
+  border: 1px solid rgba(244, 236, 220, 0.35);
+  border-radius: 999px;
+  padding: 9px 16px;
+  background: rgba(27, 25, 21, 0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #f4ecdc;
+  font: 500 13px var(--font-sans), system-ui, sans-serif;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+.endsActions .primary {
+  border-color: #f4ecdc;
+  background: #f4ecdc;
+  color: #1b1915;
+}
+.endsActions button:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+.endsActions button:active:not(:disabled) {
+  scale: 0.97;
+}
+.endsActions button:focus-visible {
+  outline: 2px solid #f4ecdc;
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .endsActions button:hover:not(.primary) {
+    background: rgba(27, 25, 21, 0.8);
+  }
+  .endsActions .primary:hover {
+    background: #fff;
+  }
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -148,8 +270,13 @@
   .end {
     animation-name: fadeIn;
   }
-  .end button:active {
+  .end button:active,
+  .endsActions button:active:not(:disabled) {
     scale: none;
+  }
+  .endCard {
+    scale: none;
+    animation-name: fadeIn;
   }
   .hold {
     animation-name: fadeIn;
