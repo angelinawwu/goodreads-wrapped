@@ -76,8 +76,9 @@ export default function Stage() {
     stage.world = world;
     let raf = 0;
     let last = performance.now();
-    // Present keeps idle loops (sway, float…) going while it rests on a screen: they run on the time plus however long it has rested
-    let rested = 0;
+    // In Present, idle loops (sway, float…) run on their own clock: wall time, always forward, so a tap that
+    // cuts a rest short, a skip, a step back or a hold let go never jolts them. Editing, they follow the playhead.
+    let idleClock = 0;
     // How long Present has been waiting on this screen for a tap
     let waited = 0;
     let synced: Project | null = null;
@@ -114,9 +115,9 @@ export default function Stage() {
         useStudio.setState({ time: t });
         st = useStudio.getState();
       }
-      if (!st.present) rested = 0;
-      else if (!st.playing) rested += dt * st.speed;
-      const idleT = st.time + rested;
+      if (!st.present) idleClock = st.time;
+      else idleClock += dt * st.speed;
+      const idleT = idleClock;
       // A scroll's roll-away (cue.rest) runs on the time plus only this wait, so one rest never carries into the next screen
       if (!st.present || st.playing) waited = 0;
       else waited += dt * st.speed;

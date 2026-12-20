@@ -72,7 +72,7 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
       const pane = { x: 0, y: 0, w, h };
       const board = { zoom: w / project.frame.w, x: 0, y: 0 };
       const eye = cameraAt(project, c.time);
-      const idleT = c.time + c.rested;
+      const idleT = c.idle;
       world.pose(c.time, eye, [], true, idleT);
       world.aimScreen(eye, pane, board);
       world.render('screen', pane, h, { showHelpers: false, eye, gizmoOn: false });
@@ -245,8 +245,11 @@ function controller(project: Project, skipped: Set<string>, onAt: (index: number
   };
 
   let time = 0;
-  /** How long it has rested, so idle loops (sway, float…) keep going while it waits */
-  let rested = 0;
+  /**
+   * The idle loops' (sway, float…) own clock: wall time, always moving forward at
+   * one speed, so a tap, a step back, a hold let go or a fly-past never jolts them
+   */
+  let idle = 0;
   let run: Run | null = null;
   let resting = -1;
   let hold: { from: number; to: number; onto: number; arrived: boolean } | null = null;
@@ -272,12 +275,11 @@ function controller(project: Project, skipped: Set<string>, onAt: (index: number
     get time() {
       return time;
     },
-    get rested() {
-      return rested;
+    get idle() {
+      return idle;
     },
     start() {
       time = 0;
-      rested = 0;
       if (!shown.length) return;
       // The first screen this reader sees; anything before it is flown past
       onto(shown[0]);
@@ -287,6 +289,7 @@ function controller(project: Project, skipped: Set<string>, onAt: (index: number
       this.start();
     },
     tick(dt: number) {
+      idle += dt;
       if (rewind) {
         // A hold let go early: the travel runs back, quickly
         rewind.u = Math.min(1, rewind.u + dt / 0.26);
@@ -302,10 +305,7 @@ function controller(project: Project, skipped: Set<string>, onAt: (index: number
         }
         return;
       }
-      if (!run) {
-        rested += dt;
-        return;
-      }
+      if (!run) return;
       time = Math.min(run.to, time + dt * (skipped.has(screens[headingTo(time)].id) ? PAST : 1));
       if (time >= run.to - 1e-4) {
         const then = run.then;
