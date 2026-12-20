@@ -259,7 +259,8 @@ export default function Player({
         fitted = rules.version;
         world.setSize(w, h, Math.min(2, window.devicePixelRatio || 1));
         if (fitOn && rules.rules) {
-          groups ??= groupsOf(project);
+          // The rules can set layers apart or bind them, so groups follow them
+          groups = groupsOf(project, rules.rules);
           const f = fitToDevice(project, { w, h }, rules.rules, groups);
           world.sync(f.project);
           zoom = f.fit.zoom;

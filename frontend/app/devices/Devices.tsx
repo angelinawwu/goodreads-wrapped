@@ -148,7 +148,8 @@ export default function Devices() {
       alive = false;
     };
   }, [project]);
-  const groups = useMemo(() => (faces ? groupsOf(project) : []), [project, faces]);
+  const { alone, together } = rules;
+  const groups = useMemo(() => (faces ? groupsOf(project, { alone, together }) : []), [project, faces, alone, together]);
   const sample = useMemo(() => ({ ...project.sample, ...tokens }), [project, tokens]);
   const skipped = useMemo(() => skippedScreens(project, sample), [project, sample]);
   const screens = project.screens;

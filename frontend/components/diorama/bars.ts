@@ -1,7 +1,7 @@
 import { clamp, ease } from './anim';
 import { matchTemplate, windowTemplates } from './match';
 import type { Layer, Project, WindowKit, WindowSlot } from './model';
-import { bookFor, coverOf, holeFor, kitOf, type SlotView } from './windows';
+import { bookFor, coverOf, holeFor, kitOf, spreadKit, type SlotView } from './windows';
 
 /**
  * Genre bars: the screen after the top genre's, where the camera zooms back
@@ -64,7 +64,7 @@ export const barWidths = (sample: Record<string, string>) => barSlots(genresOf(s
  * per bar), each bar's scene, and the scale the top genre's scene was seen at
  * once stepped into on the quiz, for the zoom out to start from.
  */
-export function barsScene(project: Pick<Project, 'windows' | 'cutouts' | 'assets' | 'sample'>, sample: Record<string, string>, W: number, H: number) {
+export function barsScene(project: Pick<Project, 'windows' | 'cutouts' | 'assets' | 'sample'>, sample: Record<string, string>, W: number, H: number, inner = 1) {
   const kit = kitOf(project);
   const genres = genresOf(sample);
   // The quiz's own picks for its windows, so each scene is the one the reader already met
@@ -73,7 +73,9 @@ export function barsScene(project: Pick<Project, 'windows' | 'cutouts' | 'assets
   const barKit: WindowKit = { ...kit, slots: barSlots(genres.map((_, i) => share(sample[`genre${i + 1}Pct`]))) };
   const slots: SlotView[] = genres.map((genre, i) => ({ template: templates[i], genre, book: bookFor(project, genre, sample[`genre${i + 1}Pct`] ?? '') }));
   const top = templates[0];
-  const insideKp = top && kit.slots[0] ? coverOf(holeFor(top.shape, kit.slots[0], 0), W, H) * Math.max(1, top.enter.zoom) : undefined;
+  // On a widened sheet the quiz's top window is where it was, a smaller share of the wider page
+  const first = spreadKit(kit, inner).slots[0];
+  const insideKp = top && first ? coverOf(holeFor(top.shape, first, 0), W, H) * Math.max(1, top.enter.zoom) : undefined;
   return { kit: barKit, slots, insideKp };
 }
 

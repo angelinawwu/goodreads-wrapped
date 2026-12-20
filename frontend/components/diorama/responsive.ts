@@ -36,6 +36,10 @@ export type Responsive = {
   maxCrop: number;
   /** Overrides by layer id; anything unset comes from autoPins */
   pins: Record<string, Partial<Pin>>;
+  /** Layers that keep to themselves, even touching others or lying on a windows page (a caption pinned apart from its picture) */
+  alone?: string[];
+  /** Sets of layers that move as one group however far apart they sit (a pair of doors that must stay level) */
+  together?: string[][];
 };
 
 export const DEFAULT_RESPONSIVE: Responsive = { version: 1, enabled: false, maxCrop: 0.16, pins: {} };
@@ -201,24 +205,36 @@ function suggest(box: Box, frame: { w: number; h: number }, full: boolean): { pi
 /**
  * The book's groups: on each screen, the layers that touch, each group pinned
  * where the design suggests. Full-frame layers (the page, the genre windows)
- * are groups of their own, covering the frame.
+ * are groups of their own, covering the frame. `rules` can set a layer apart
+ * (alone) or bind layers into one group (together).
  */
-export function groupsOf(project: Project): Group[] {
+export function groupsOf(project: Project, rules?: Pick<Responsive, 'alone' | 'together'>): Group[] {
   const placed = project.layers.map((l) => place(project, l)).filter((p): p is Placed => !!p);
+  const alone = new Set(rules?.alone ?? []);
+  const together = (rules?.together ?? []).filter((set) => set.length > 1);
+  const bound = new Set(together.flat());
   const groups: Group[] = [];
   for (const screen of project.screens) {
     const on = placed.filter((p) => p.screen.id === screen.id);
+    const chosen = (p: Placed) => alone.has(p.layer.id) || bound.has(p.layer.id);
     const full = (p: Placed) =>
-      p.layer.source.kind === 'windows' || (p.box.x1 - p.box.x0 >= project.frame.w * COVER && p.box.y1 - p.box.y0 >= project.frame.h * COVER);
+      !chosen(p) &&
+      (p.layer.source.kind === 'windows' || (p.box.x1 - p.box.x0 >= project.frame.w * COVER && p.box.y1 - p.box.y0 >= project.frame.h * COVER));
     // Type laid over a windows page is part of its layout (the genre names under their windows): it goes where the page goes
-    const pages = on.filter((p) => p.layer.source.kind === 'windows');
-    const pageOf = (p: Placed) => (full(p) ? undefined : pages.find((pg) => insideShare(p.box, pg.box) >= ON_PAGE));
+    const pages = on.filter((p) => p.layer.source.kind === 'windows' && full(p));
+    const pageOf = (p: Placed) => (full(p) || chosen(p) ? undefined : pages.find((pg) => insideShare(p.box, pg.box) >= ON_PAGE));
     const loose = on.filter((p) => !full(p) && !pageOf(p));
-    // Union-find over pieces that touch
+    // Union-find over pieces that touch (a layer set alone touches nothing), then the sets bound together
     const parent = loose.map((_, i) => i);
     const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])));
+    const solo = (p: Placed) => alone.has(p.layer.id);
     for (let i = 0; i < loose.length; i++)
-      for (let j = i + 1; j < loose.length; j++) if (overlaps(loose[i].box, loose[j].box, TOUCH)) parent[root(i)] = root(j);
+      for (let j = i + 1; j < loose.length; j++)
+        if (!solo(loose[i]) && !solo(loose[j]) && overlaps(loose[i].box, loose[j].box, TOUCH)) parent[root(i)] = root(j);
+    for (const set of together) {
+      const at = set.map((id) => loose.findIndex((p) => p.layer.id === id)).filter((i) => i >= 0);
+      for (const i of at.slice(1)) parent[root(i)] = root(at[0]);
+    }
     const sets = new Map<number, Placed[]>();
     loose.forEach((p, i) => sets.set(root(i), [...(sets.get(root(i)) ?? []), p]));
     const add = (members: Placed[], isFull: boolean) => {
@@ -309,16 +325,70 @@ export function fitToDevice(project: Project, view: { w: number; h: number }, ru
       moves.set(id, { dx: px * c - py * sn, dy: px * sn + py * c, s });
     }
   }
+  const sheets = stretchPages(project, groups, layerBoxes, moves, fit.frame);
   const layers = project.layers.map((l) => {
     const m = moves.get(l.id);
-    if (!m || (Math.abs(m.dx) < 0.01 && Math.abs(m.dy) < 0.01 && Math.abs(m.s - 1) < 1e-4)) return l;
-    const tracks = { ...l.tracks };
-    if (tracks.x) tracks.x = tracks.x.map((k) => ({ ...k, v: k.v + m.dx }));
-    if (tracks.y) tracks.y = tracks.y.map((k) => ({ ...k, v: k.v + m.dy }));
-    if (tracks.scale) tracks.scale = tracks.scale.map((k) => ({ ...k, v: k.v * m.s }));
-    return { ...l, x: l.x + m.dx, y: l.y + m.dy, scale: l.scale * m.s, tracks };
+    const sheet = sheets.get(l.id);
+    const moved = !!m && (Math.abs(m.dx) >= 0.01 || Math.abs(m.dy) >= 0.01 || Math.abs(m.s - 1) >= 1e-4);
+    if (!moved && !sheet) return l;
+    let out = l;
+    if (moved && m) {
+      const tracks = { ...l.tracks };
+      if (tracks.x) tracks.x = tracks.x.map((k) => ({ ...k, v: k.v + m.dx }));
+      if (tracks.y) tracks.y = tracks.y.map((k) => ({ ...k, v: k.v + m.dy }));
+      if (tracks.scale) tracks.scale = tracks.scale.map((k) => ({ ...k, v: k.v * m.s }));
+      out = { ...l, x: l.x + m.dx, y: l.y + m.dy, scale: l.scale * m.s, tracks };
+    }
+    if (sheet && out.source.kind === 'windows') out = { ...out, source: { ...out.source, w: sheet, content: out.source.content ?? out.source.w } };
+    return out;
   });
   return { project: { ...project, frame: fit.frame, layers }, fit, groups, boxes, layerBoxes };
+}
+
+/**
+ * Each screen's page reaches the sides of the frame. The lowest layer on a screen
+ * (not type, not a book cover) that ran edge to edge as designed is its page: when
+ * its pin leaves it short of an edge (scaled by height or to fit, on a frame wider
+ * than the design), it's widened to reach. A windows page gets a wider sheet with
+ * its windows where they were (returned: new sheet widths by layer id); anything
+ * else grows about its pivot. Its box in `layerBoxes` stays where its content is.
+ */
+function stretchPages(
+  project: Project,
+  groups: Group[],
+  layerBoxes: Map<string, Box>,
+  moves: Map<string, { dx: number; dy: number; s: number }>,
+  frame: { w: number; h: number },
+): Map<string, number> {
+  const sheets = new Map<string, number>();
+  const A = frame.w / 2, dA = project.frame.w / 2;
+  const inGroup = new Set(groups.flatMap((g) => g.layers));
+  for (const screen of project.screens) {
+    const lowest = project.layers
+      .filter((l) => l.screen === screen.id && inGroup.has(l.id) && l.source.kind !== 'text' && l.source.kind !== 'cover')
+      .map((l) => place(project, l))
+      .filter((p): p is Placed => !!p)
+      .sort((a, b) => b.depth - a.depth)[0];
+    if (!lowest || lowest.box.x0 > -dA + 2 || lowest.box.x1 < dA - 2) continue;
+    const now = layerBoxes.get(lowest.layer.id);
+    if (!now || (now.x0 <= -A + 0.5 && now.x1 >= A - 0.5)) continue;
+    const layer = lowest.layer;
+    if (layer.source.kind === 'windows') {
+      // A wider sheet about its middle, far enough to reach both edges
+      const mid = (now.x0 + now.x1) / 2, half = (now.x1 - now.x0) / 2;
+      const need = Math.max(A - mid, A + mid) + 1;
+      if (half > 0 && need > half) sheets.set(layer.id, layer.source.w * (need / half));
+      continue;
+    }
+    // Anything else grows about its pivot until both edges are covered
+    const m = moves.get(layer.id);
+    if (!m) continue;
+    const pivot = (now.x0 + now.x1) / 2 + ((lowest.pivot.x - (lowest.box.x0 + lowest.box.x1) / 2) * (now.x1 - now.x0)) / (lowest.box.x1 - lowest.box.x0 || 1);
+    const left = pivot - now.x0, right = now.x1 - pivot;
+    const e = Math.max(1, left > 0 ? (pivot + A + 1) / left : 1, right > 0 ? (A + 1 - pivot) / right : 1);
+    if (e > 1) moves.set(layer.id, { ...m, s: m.s * e });
+  }
+  return sheets;
 }
 
 /* ----------------------------------------------------------------- report -- */

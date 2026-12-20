@@ -352,6 +352,9 @@ export type Scene = {
   W: number;
   H: number;
   kit: WindowKit;
+  /** The share of W its windows were laid out across, centred (a sheet widened for a wider frame). Unset is all of it. */
+  inner?: number;
+
   /** One per slot; a slot left out has no window */
   slots: (SlotView | null)[];
   /** The window being entered, and how far (eased, 0–1) */
@@ -507,24 +510,38 @@ function lightLayer(ctx: CanvasRenderingContext2D, img: CanvasImageSource, o: Li
 /** Grows an outline about a point, so a scene's clip reaches under the torn rim */
 const grow = (pts: Pt[], cx: number, cy: number, by: number): Pt[] => pts.map(([x, y]) => [cx + (x - cx) * by, cy + (y - cy) * by]);
 
+/** A kit's windows on a sheet widened around them: each keeps its place and size, the sheet's middle `inner` share of the width */
+export const spreadKit = (kit: WindowKit, inner = 1): WindowKit =>
+  inner >= 1 || inner <= 0 ? kit : { ...kit, slots: kit.slots.map((s) => ({ ...s, x: 0.5 + (s.x - 0.5) * inner, w: s.w * inner })) };
+
 export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Placement[] {
-  const { W, H, kit, px } = scene;
+  const { W, H, px } = scene;
+  const kit = spreadKit(scene.kit, scene.inner);
   const placements: Placement[] = [];
   lookBudget = 2;
   const active = scene.active != null ? scene.slots[scene.active] : null;
   const entering = active?.template && scene.u > 0 ? active.template : null;
   const view: View = entering ? viewInto(kit, scene.active!, entering, scene.u, W, H, scene.shape ?? entering.shape) : { cx: W / 2, cy: H / 2, kp: 1 };
   // The camera the active window's scene is seen by: the page's own, unless it ends up at another page's scale
-  const inside: View = entering && scene.insideKp ? viewInto(kit, scene.active!, entering, scene.u, W, H, scene.shape ?? entering.shape, scene.insideKp) : view;
+  const insideKp = scene.insideKp;
+  const inside: View = entering && insideKp ? viewInto(kit, scene.active!, entering, scene.u, W, H, scene.shape ?? entering.shape, insideKp) : view;
+  /*
+   * On a sheet widened for a wide frame, stepping in also grows the whole picture
+   * about its middle, to as many times larger as the sheet is wider: inside, the
+   * scene's own framing spans the width (scaled by width, its depth untouched;
+   * a closer camera would grow the far layers less and show past their edges).
+   */
+  const flat = entering && scene.inner && scene.inner < 1 ? 1 + (1 / scene.inner - 1) * scene.u : 1;
+  const ox = (px * W * (1 - flat)) / 2, oy = (px * H * (1 - flat)) / 2;
   const toFrame = (x: number, y: number, k: number): Pt => [W / 2 + (x - view.cx) * k, H / 2 + (y - view.cy) * k];
   scene.onView?.(view);
   const pageTo = scene.pageTo;
   if (pageTo) {
-    pageTo.setTransform(px, 0, 0, px, 0, 0);
+    pageTo.setTransform(px * flat, 0, 0, px * flat, ox, oy);
     pageTo.clearRect(0, 0, W, H);
   }
 
-  ctx.setTransform(px, 0, 0, px, 0, 0);
+  ctx.setTransform(px * flat, 0, 0, px * flat, ox, oy);
   if (!scene.over) {
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = kit.paper;
@@ -560,7 +577,7 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
     const hsx = W / 2 + (hx - cam.cx) * cam.kp, hsy = H / 2 + (hy - cam.cy) * cam.kp;
     let ex = W / 2 - ref.x * W, ey = H / 2 - ref.y * H;
     if (u > 0 && sv.template) {
-      const end = viewInto(kit, i, sv.template, 1, W, H, scene.shape ?? sv.template.shape, scene.insideKp);
+      const end = viewInto(kit, i, sv.template, 1, W, H, scene.shape ?? sv.template.shape, insideKp);
       ex = lerp(ex, (end.cx - hx) * end.kp, u);
       ey = lerp(ey, (end.cy - hy) * end.kp, u);
     }
@@ -638,7 +655,7 @@ export function renderWindows(ctx: CanvasRenderingContext2D, scene: Scene): Plac
       // Scaled as the scene grows when stepping in
       const shadow = l.shadow;
       const grow = k / depthScale(1, -l.z);
-      lightLayer(ctx, img, { x, y, rot, s, w, h, k: grow, px, W, alpha: Math.min(1, pose.opacity), shadow, gap, dim });
+      lightLayer(ctx, img, { x, y, rot, s, w, h, k: grow, px: px * flat, W, alpha: Math.min(1, pose.opacity), shadow, gap, dim });
       placements.push({ layer: l.id, slot: i, x, y, k, scale: pose.scale, rot, w, h, piece, solid: l.source.kind === 'text' });
     }
     if (scene.light === false) {

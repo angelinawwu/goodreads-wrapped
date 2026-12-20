@@ -25,7 +25,10 @@ export async function PUT(req: Request) {
     Object.entries(r.pins).every(([id, p]) => /^[\w-]{1,64}$/.test(id) && p && typeof p === 'object');
   if (r?.version !== 1 || typeof r.enabled !== 'boolean' || typeof r.maxCrop !== 'number' || !pinsOk)
     return Response.json({ error: 'Not a responsive layout' }, { status: 400 });
-  const { version, enabled, maxCrop, pins } = r;
-  await writeFile(FILE, `${JSON.stringify({ version, enabled, maxCrop, pins }, null, 2)}\n`);
+  const ids = (v: unknown): v is string[] => Array.isArray(v) && v.every((id) => typeof id === 'string' && /^[\w-]{1,64}$/.test(id));
+  if ((r.alone !== undefined && !ids(r.alone)) || (r.together !== undefined && !(Array.isArray(r.together) && r.together.every(ids))))
+    return Response.json({ error: 'Not a responsive layout' }, { status: 400 });
+  const { version, enabled, maxCrop, pins, alone, together } = r;
+  await writeFile(FILE, `${JSON.stringify({ version, enabled, maxCrop, pins, alone, together }, null, 2)}\n`);
   return Response.json({ ok: true });
 }
