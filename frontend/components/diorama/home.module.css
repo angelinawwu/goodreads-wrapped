@@ -73,6 +73,57 @@
   gap: 0.25em;
 }
 
+/* A link to paste into the browser, under the export steps on a phone */
+.paste {
+  margin-top: 0.55em;
+  font-size: 0.85em;
+}
+
+.pastePrompt {
+  margin: 0 0 0.3em;
+  opacity: 0.78;
+}
+
+.slot .pasteChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  max-width: 100%;
+  font: inherit;
+  color: var(--slot-ink);
+  background: rgba(255, 255, 255, 0.35);
+  border: 1.5px dashed var(--slot-button);
+  border-radius: 999px;
+  padding: 0.35em 0.4em 0.35em 0.9em;
+  cursor: pointer;
+  transition: transform 150ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+.pasteUrl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pasteAction {
+  flex: none;
+  min-width: 4.2em;
+  border-radius: 999px;
+  padding: 0.15em 0.7em;
+  background: var(--slot-button);
+  color: var(--slot-button-ink);
+}
+
+.slot .pasteChip:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot .pasteChip:active {
+    transform: none;
+  }
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

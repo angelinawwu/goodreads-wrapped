@@ -8,6 +8,7 @@ import { track } from '@vercel/analytics';
 import type { GuideStep, StartPhase } from '@/components/wrapped26/Start26';
 import h from '@/components/diorama/home.module.css';
 import { standInForDevice } from '@/components/diorama/devDevice';
+import { EXPORT_URL, PHONE_EXPORT_URL } from '@/components/diorama/home';
 
 // Diorama Studio homepage renders with WebGL and client fonts
 const HomeBook = dynamic(() => import('@/components/diorama/HomeBook'), {
@@ -20,7 +21,6 @@ import { ProfileError, countShelf, currentlyReading, fetchLibrary, parseProfileI
 import { loadStats, saveStats } from '@/lib/wrapped/store';
 import type { LibraryBook, WrappedBook } from '@/lib/wrapped/types';
 
-const EXPORT_URL = 'https://www.goodreads.com/review/import';
 /** This is Goodreads Wrapped 2026: every story is that year's, whatever else the library holds. */
 const YEAR = 2026;
 
@@ -308,7 +308,7 @@ export default function Home() {
         step={step}
         onStep={goTo}
         onOpenGoodreads={onOpenGoodreads}
-        exportUrl={EXPORT_URL}
+        exportUrl={phone ? PHONE_EXPORT_URL : EXPORT_URL}
         back={back}
         touch={phone}
         fine={

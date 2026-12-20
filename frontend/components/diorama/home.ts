@@ -54,14 +54,35 @@ export const newSlot = (): HomeSlot => ({
   },
 });
 
+/** Goodreads' export page */
+export const EXPORT_URL = 'https://www.goodreads.com/review/import';
+
 /**
- * On a phone there's nothing to click or drop onto. Goodreads usually opens in its app, where the
- * export only shows in a viewer, so it has to be saved to Files before the picker can find it, or
- * the picker offers an older export with the same name.
+ * The export page by way of Goodreads' sign-in page, for phones. The Goodreads app claims every
+ * www.goodreads.com link (its apple-app-site-association and assetlinks.json), and its app has no
+ * export, so a plain link can strand someone in it. Sign-in is one of the few paths iOS leaves to
+ * the browser, and it sends people on to `returnurl` inside the same tab, which keeps them there.
+ */
+export const PHONE_EXPORT_URL = 'https://www.goodreads.com/user/sign_in?returnurl=%2Freview%2Fimport';
+
+/**
+ * On a phone there's nothing to click or drop onto, and the export only works on Goodreads' website.
+ * The export it makes is offered in a viewer, so it has to be saved to Files before the picker can
+ * find it, or the picker offers an older export with the same name.
  */
 export const TOUCH_COPY: Partial<HomeSlot['copy']> = {
-  sub: 'It takes two taps on Goodreads.',
-  steps: 'Tap Export Library.\nWait for “Your export from…”, or refresh.\nTap it, save it to Files, then select it.',
+  sub: 'Exports only work on Goodreads’ website, not its app.',
+  steps: 'Sign in if asked, then tap Export Library.\nWait for “Your export from…”, tap it, and save it to Files.',
+};
+
+/**
+ * If the app took the link anyway (Android, or an iPhone set to open Goodreads in its app), a link
+ * typed or pasted into the address bar always loads in the browser: offered under the steps.
+ */
+export const PASTE_LINK = {
+  url: EXPORT_URL,
+  label: 'goodreads.com/review/import',
+  prompt: 'In the app instead? Paste this in your browser:',
 };
 
 /** Fills in anything an older slot is missing */
