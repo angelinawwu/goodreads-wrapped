@@ -255,7 +255,8 @@ const SHOWCASE: Fixture[] = [
           `I went into ${title} expecting to admire it and came out loving it. The characters argue, misunderstand each other and try again, and every chapter felt closer to real life than most memoirs I have read.`,
           `What a strange, patient book ${title} is. Not everything landed for me, but the last third built to something I did not see coming and I finished it sitting on the kitchen floor at two in the morning.`,
         ];
-        return [...r.slice(0, 7), takes[i % 3]] as Row;
+        const [, author, genres, pages, year, avg, rating] = r;
+        return [title, author, genres, pages, year, avg, rating, takes[i % 3]];
       })
     ),
     showcase: true,
