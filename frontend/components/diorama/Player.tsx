@@ -11,7 +11,7 @@ import { fitReader } from './fitReader';
 import { upgradeBook } from './link';
 import type { Project } from './model';
 import PlayerEnds from './PlayerEnds';
-import { fitToDevice, groupsOf, keepInView, type Box, type Fit, type Group, type Responsive } from './responsive';
+import { alignTops, fitToDevice, groupsOf, keepInView, textOnTop, type Box, type Fit, type Group, type Responsive } from './responsive';
 import { createLookDrag } from './useLookDrag';
 import { doorOrder, doorOutlines, World } from './world';
 import s from './player.module.css';
@@ -40,6 +40,8 @@ const DWELL = 4;
 
 /** Screens with subtle distant graveyard lightning behind dark silhouettes */
 const GRAVEYARD_SCREENS = new Set(['s_myg95dc63l', 's_se08no9x0s', 's_69jwkvp69o', 's_u27zeoljbo', 's_0dtqtv3s7r', 's_lgkljc61b0']);
+/** The opening lines (the cover's, the books count's, the favourites'): top-aligned with the first, however many lines each runs to */
+const TOP_ALIGNED = ['l_w0if9w24c8', 'l_1nq9qcl11b', 'l_pjuqs8ea0r'];
 /** Screen where the hot-take book lands with a heavy thud & dust puff */
 const HOT_TAKE_LAND_ID = 's_0dtqtv3s7r';
 
@@ -89,9 +91,13 @@ export default function Player({
   const [fit, setFit] = useState<{ fit: Fit; page: Box | null } | null>(null);
   // The book as last laid out full screen: what the world must be synced with, never the book as designed
   const fittedRef = useRef<Project | null>(null);
+  // The book for this reader once their type is measured (alignTops): what's laid out full screen, or drawn as designed
+  const bookRef = useRef<Project>(project);
   const [dragging, setDragging] = useState(false);
   // Where the reader is: the screen it rests on (index into the book's screens), and whether a press-and-hold moves it on
   const [at, setAt] = useState<{ index: number; resting: boolean }>({ index: 0, resting: false });
+  // The screen the camera has reached, before its rest has played out: what's on it can be pressed from then on
+  const [arrived, setArrived] = useState(-1);
   // A press and hold in progress: where it's held, as a fraction of the frame, for its ring
   const [held, setHeldState] = useState<{ x: number; y: number } | null>(null);
   const heldRef = useRef(false);
@@ -198,6 +204,8 @@ export default function Player({
     // The reader's data, over the book's sample, for as long as their story is up
     playAs(tokens);
     fittedRef.current = null;
+    let book = project;
+    bookRef.current = book;
     const world = new World(canvasRef.current!);
     worldRef.current = world;
     const fx = new DioramaFx();
@@ -233,6 +241,7 @@ export default function Player({
     let groups: Group[] | undefined;
     let alive = true;
     let release = 0;
+    let arrivedRef = -1;
     // Dev (/devices): new pins, laid out again on the next frame
     if (process.env.NODE_ENV !== 'production')
       Object.assign(window, {
@@ -269,8 +278,9 @@ export default function Player({
         world.setSize(w, h, Math.min(2, window.devicePixelRatio || 1));
         if (fitOn && rules.rules) {
           // The rules can set layers apart or bind them, so groups follow them
-          groups = groupsOf(project, rules.rules);
-          const f = keepInView(fitToDevice(project, { w, h }, rules.rules, groups), keep, insetsOf(el));
+          groups = groupsOf(book, rules.rules);
+          // Informative type always reads on top of whatever its new place puts it under
+          const f = textOnTop(keepInView(fitToDevice(book, { w, h }, rules.rules, groups), keep, insetsOf(el)));
           fittedRef.current = f.project;
           world.sync(f.project);
           zoom = f.fit.zoom;
@@ -289,6 +299,11 @@ export default function Player({
       const curId = c.currentScreenId();
       world.setBackdropFlash(graveyardLightningAt(idleT, GRAVEYARD_SCREENS.has(curId)));
 
+      const here = c.arrivedOn();
+      if (here !== arrivedRef) {
+        arrivedRef = here;
+        setArrived(here);
+      }
       // Drag to look: the 3D screens orbit the focal plane, the flat ones turn inside their canvas
       const resting = c.restingOn() >= 0;
       frame++;
@@ -385,6 +400,10 @@ export default function Player({
       const pieces = Promise.all(project.layers.map((l) => buildPiece(l, project).catch(() => null)));
       await Promise.race([pieces, new Promise((r) => setTimeout(r, PRELOAD_CAP))]);
       if (!alive) return;
+      // Its type measured in its own faces now: the opening lines line up by their tops
+      book = alignTops(project, TOP_ALIGNED);
+      bookRef.current = book;
+      if (book !== project) world.sync(book);
       // Once on the GPU, the pieces' canvases go (a phone can't hold both), and so does any built later
       world.releaseCanvases();
       world.onPieceReady = () => {
@@ -471,7 +490,8 @@ export default function Player({
 
   /** A finger or button down: whether it holds, or will once the hold screen it pressed on arrives */
   const press = useRef<{ hold: boolean; pending: boolean; x: number; y: number } | null>(null);
-  const ended = at.resting && nextShown(shown, at.index) < 0;
+  // On the last screen from the moment it's there: a tap before its rest had played out was lost
+  const ended = (at.resting || arrived === at.index) && nextShown(shown, at.index) < 0;
   // Resting on the last screen with cards to come: a tap on goes to them
   useEffect(() => {
     atEnd.current = ended && cards.length > 0;
@@ -501,7 +521,7 @@ export default function Player({
   };
   useEffect(() => () => window.clearTimeout(guessTimer.current), []);
   /** The book the world draws: laid out for the screen when full screen */
-  const laidOut = () => (fitOn && fittedRef.current) || project;
+  const laidOut = () => (fitOn && fittedRef.current) || bookRef.current;
   const lockIn = () => {
     const c = ctl.current;
     if (door.picked == null || door.locked || !c || !guessId) return;
@@ -562,7 +582,6 @@ export default function Player({
           } catch {
             // A pointer that's already gone: nothing to capture
           }
-          lookRef.current?.down(e.pointerId, e.clientX, e.clientY);
           // A finger down holds the autoplay, as in a story
           c.pause(true);
           const pt = pointOf(e, e.currentTarget);
@@ -570,6 +589,8 @@ export default function Player({
           const ring = ringAt(pt, e.pointerType === 'touch');
           // Pressed while a hold screen is still arriving: it holds once it's there
           press.current = { hold: c.holdable(), pending: !c.holdable() && c.arrivingHold(), x: ring.x, y: ring.y };
+          // A press on a hold screen is a hold, never a look round (a finger's wobble used to turn it into one, and drop it)
+          if (!press.current.hold && !press.current.pending) lookRef.current?.down(e.pointerId, e.clientX, e.clientY);
           if (!press.current.hold) return;
           heldBy.current = 'pointer';
           c.holdStart();
@@ -668,7 +689,8 @@ export default function Player({
             preserveAspectRatio="none"
             // Full screen, the windows page is laid out again: its doors go where it went
             style={fit?.page ? pageStyle(fit.page, fit.fit) : undefined}
-            data-resting={at.resting}
+            // Open to a guess from the moment the page is there: waiting for its rest to play out lost the first tap
+            data-resting={arrived === at.index}
             data-locked={door.locked}
             role="radiogroup"
             aria-label="Which was your top genre?"
@@ -978,13 +1000,20 @@ function controller(project: Project, skipped: Set<string>, onAt: (index: number
       time = screens[i].t;
       onto(i);
     },
+    /**
+     * A hold screen the camera has reached: it holds from the moment it's there,
+     * not only once its rest has played out (a press before then was lost, and
+     * needed a second one)
+     */
     holdable() {
-      return resting >= 0 && screens[resting].advance === 'hold' && nextShown(shown, resting) >= 0;
+      const i = api.arrivedOn();
+      return i >= 0 && screens[i].advance === 'hold' && nextShown(shown, i) >= 0;
     },
     holdStart() {
       if (!this.holdable() || hold) return;
-      const from = restEnd(resting);
-      const j = nextShown(shown, resting);
+      const here = api.arrivedOn();
+      const from = restEnd(here);
+      const j = nextShown(shown, here);
       rewind = null;
       time = Math.max(time, from);
       hold = { from, to: screens[j].t, onto: j, arrived: false };
@@ -1028,9 +1057,16 @@ function controller(project: Project, skipped: Set<string>, onAt: (index: number
     restingOn() {
       return resting;
     },
+    /** The screen the camera has reached (resting, or still playing out its rest), or -1 while travelling */
+    arrivedOn() {
+      if (resting >= 0) return resting;
+      if (!api.arrived()) return -1;
+      const i = headingTo(time);
+      return skipped.has(screens[i].id) ? -1 : i;
+    },
     /** On its way to a hold screen: a press now holds once it arrives */
     arrivingHold() {
-      if (resting >= 0 || hold || rewind) return false;
+      if (api.arrivedOn() >= 0 || hold || rewind) return false;
       const i = headingTo(time);
       return screens[i]?.advance === 'hold' && nextShown(shown, i) >= 0;
     },

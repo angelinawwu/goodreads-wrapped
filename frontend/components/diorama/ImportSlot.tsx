@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as R
 import { track } from '@vercel/analytics';
 import { fontCss } from '../cutout/fonts';
 import type { HomeSlot, SlotState } from './model';
+import SaveGuide from './SaveGuide';
 import h from './home.module.css';
 
 /**
@@ -67,6 +68,21 @@ export default function ImportSlot({ slot, state, frame, zoom, note, selected, e
   } as CSSProperties;
   const title: CSSProperties = { fontFamily: fontCss(slot.font), fontSize: slot.size, fontWeight: slot.weight, fontStyle: slot.italic ? 'italic' : 'normal' };
   const c = slot.copy;
+  // A phone's walk-through of saving the export to Files
+  const [guide, setGuide] = useState(false);
+  const howTo = paste && (
+    <button
+      type="button"
+      className={h.howTo}
+      tabIndex={editing ? -1 : undefined}
+      onClick={() => {
+        setGuide(true);
+        track('Opened save guide');
+      }}
+    >
+      Show me how to save it
+    </button>
+  );
   const steps = c.steps.split('\n').map((x) => x.trim()).filter(Boolean);
   const actions = slot.align === 'center' ? h.actions : `${h.actions} ${h.actionsLeft}`;
   // A real link, not window.open: a plain new tab on desktop, and on a phone the system can hand it to
@@ -115,6 +131,7 @@ export default function ImportSlot({ slot, state, frame, zoom, note, selected, e
                 ))}
               </ol>
             )}
+            {howTo}
             <div className={actions}>
               <button type="button" className={h.go} onClick={onChoose} tabIndex={editing ? -1 : undefined}>
                 {c.choose}
@@ -137,6 +154,7 @@ export default function ImportSlot({ slot, state, frame, zoom, note, selected, e
                 <li key={i}>
                   {x}
                   {i === 0 && <PasteLink {...paste} editing={editing} />}
+                  {i === steps.length - 1 && howTo}
                 </li>
               ))}
             </ol>
@@ -163,6 +181,7 @@ export default function ImportSlot({ slot, state, frame, zoom, note, selected, e
           </div>
         )}
       </div>
+      {paste && !editing && <SaveGuide open={guide} onClose={() => setGuide(false)} />}
       {editing && <span className={h.tag}>Import slot</span>}
       {editing && selected && (
         <>

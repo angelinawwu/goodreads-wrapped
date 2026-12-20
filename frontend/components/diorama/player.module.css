@@ -184,10 +184,11 @@
   position: absolute;
   top: 50%;
   translate: 0 -50%;
-  display: none;
+  display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  /* Small on a phone, where a swipe does most of the work; a bigger target than it looks */
+  width: 30px;
+  height: 30px;
   padding: 0;
   border: 1px solid rgba(244, 236, 220, 0.35);
   border-radius: 50%;
@@ -213,14 +214,20 @@
   outline-offset: 2px;
 }
 .endsPrev {
-  left: 10px;
+  left: 8px;
 }
 .endsNext {
-  right: 10px;
+  right: 8px;
+}
+.endsArrow::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
 }
 @media (hover: hover) and (pointer: fine) {
   .endsArrow {
-    display: grid;
+    width: 36px;
+    height: 36px;
   }
   .endsArrow:hover {
     background: rgba(27, 25, 21, 0.85);
@@ -530,15 +537,16 @@
   pointer-events: none;
   cursor: pointer;
   outline: none;
-  /* Pressed, a window gives a little, from its own middle */
-  transform-box: fill-box;
-  transform-origin: center;
+  /*
+   * No transforms here: Safari works out a transform's origin on a path inside this
+   * stretched SVG in the wrong space, and the outline slides off its window.
+   * doorOutlines already stands it just outside the torn edge.
+   */
   transition:
     stroke-opacity 200ms ease,
     stroke-width 200ms ease,
     fill 200ms ease,
-    filter 200ms ease,
-    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+    filter 200ms ease;
 }
 .doors[data-resting='true']:not([data-locked='true']) .door {
   pointer-events: all;
@@ -547,8 +555,7 @@
   stroke-opacity: 1;
   stroke-width: 3;
   fill: rgba(255, 250, 240, 0.1);
-  /* Just outside the window's own white torn edge, with a dark halo so white reads on cream paper */
-  transform: scale(1.03);
+  /* A dark halo so white reads on cream paper */
   filter: drop-shadow(0 0 1.5px rgba(40, 24, 10, 0.6)) drop-shadow(0 0 7px rgba(255, 250, 240, 0.7));
 }
 .door[data-picked='true'],
@@ -556,16 +563,11 @@
   stroke-opacity: 1;
   stroke-width: 4.5;
   fill: rgba(255, 250, 240, 0.16);
-  transform: scale(1.03);
   filter: drop-shadow(0 0 2px rgba(40, 24, 10, 0.75)) drop-shadow(0 0 12px rgba(255, 250, 240, 0.95));
 }
-/* Pressed: the window gives a little */
+/* Pressed: the window lights a little more */
 .door:active {
-  transform: scale(0.99);
-}
-.door[data-hover='true']:active,
-.door[data-picked='true']:active {
-  transform: scale(1.02);
+  fill: rgba(255, 250, 240, 0.22);
 }
 
 /* Lock in: pops up in the middle of the window picked (Player places it) */
@@ -746,9 +748,6 @@
   }
   .lockBar {
     animation: fadeIn 0.2s ease both;
-  }
-  .door {
-    transition-property: stroke-opacity, stroke-width, fill, filter;
   }
   .lockIn:active {
     transform: none;

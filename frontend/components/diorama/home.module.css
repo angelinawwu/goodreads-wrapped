@@ -79,6 +79,24 @@
   list-style: decimal;
 }
 
+/* A phone's way into the walk-through of saving the export to Files (SaveGuide) */
+.slot .howTo {
+  display: block;
+  margin: 0.3em 0 0;
+  padding: 0.15em 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.9em;
+  color: var(--slot-button);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.slot .howTo:active {
+  opacity: 0.7;
+}
+
 /* The link to paste into the browser, under a phone's first step */
 .paste {
   margin: 0.35em 0 0.15em;
