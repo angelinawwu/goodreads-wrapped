@@ -1,7 +1,7 @@
 # Goodreads Wrapped 2026: script
 
 Slide-by-slide copy for the 2026 story. Built from the ideas in
-`script-ideas.md`. Nothing here is built yet.
+`script-ideas.md` (now in `../goodreads-wrapped-archive/docs`). Nothing here is built yet.
 
 ## How to read this
 

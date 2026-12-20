@@ -3,15 +3,14 @@
 A Next.js (App Router, React 19) app in `frontend/` that turns a Goodreads library CSV export into a "Wrapped"-style story. Parsing happens client-side; there is no backend.
 
 - Commands (run from repo root): `npm run dev`, `npm run build`, `npm run lint`. Run `npm run lint` (and `npm run build` for larger changes) before committing.
-- The story backend (`frontend/lib/wrapped/story/`, see `docs/story-backend.md`) turns stats into branched copy and Diorama Studio tokens. After changing it, run `npm run story:check` (and `-- --write` to refresh the Studio's sample readers).
-- Animation libraries in use: `motion` / `framer-motion`. Follow the Animations Guidelines below.
+- The story backend (`frontend/lib/wrapped/story/`, see `docs/story-backend.md`) turns stats into branched copy and Diorama Studio tokens. After changing it, run `npm run story:check` (and `-- --write` to refresh the Studio's sample readers, then copy `samples.json` to the archive).
+- Animation library in use: `framer-motion`. Follow the Animations Guidelines below.
 - Data sources: the library export (CSV) is the only one that works. Goodreads RSS feeds are gone (404) and PirateReads is down; see the table in `docs/story-backend.md` before proposing another source.
 - Never commit `goodreads_library_export*.csv` or any other personal reading data.
 - Commit style here: plain imperative subjects, no conventional-commit prefixes (e.g. "Tighten motion after an animation audit").
 - Default branch is `main`; open PRs against it.
-- Cutout Studio designs sync automatically: `frontend/scripts/sync-designs.mjs` mirrors the Home screen into `designs/home.json` before dev/build, and the `.githooks` post-commit/pre-push hooks commit changed design files on their own as "Save the latest Cutout Studio designs". `npm install` in `frontend/` turns the hooks on (`core.hooksPath`).
-- Figma: Cutout Studio screens are rebuilt in the "2026 GW brand visualization" Figma file with the tools in `frontend/scripts/figma/` and the dev-only `/figma-spec` route. Read `docs/figma-handoff.md` before any Studio → Figma rebuild or Figma → code handoff.
-
+- The deployed app is only `/`, `/wrapped`, `/make` (redirect) and `/api/goodreads-user`; `frontend/proxy.ts` 404s anything else in production. Don't add studios, experiments or dev-only tools here.
+- Studios and dev tools (Diorama Studio, Cutout Studio, Fold Studio, `/capture`, `/devices`, `/og`, `/figma-spec`, the Figma tooling) live in `../goodreads-wrapped-archive`, a local playground on port 3100 (`archive` in `.claude/launch.json`). Scene changes come from there via its `npm run publish:diorama`. The Diorama renderer (`frontend/components/diorama/`) exists in both repos; port renderer changes by hand.
 
 # IMPORTANT
 After every response is completed, run `open "raycast://extensions/raycast/raycast/confetti"`. This provides a clear signal that the work is done. Only run this command once per response.

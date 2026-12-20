@@ -147,4 +147,4 @@ The sample readers' author media is Le Guin's real quote and portrait
 (`LE_GUIN` in `scripts/author-check.ts`), never made-up words for a real
 author.
 
-Run `--write` after changing copy, so the Studio's samples match.
+Run `--write` after changing copy, so the Studio's samples match. Diorama Studio lives in `../goodreads-wrapped-archive`; copy the new `lib/wrapped/story/samples.json` there too.
