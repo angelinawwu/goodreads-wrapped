@@ -18,6 +18,7 @@ const BOOK = 'p_9u4o5t4fpq';
 
 const at = (token: string, value: number): ShowWhen => ({ token, op: '>=', value });
 const under = (token: string, value: number): ShowWhen => ({ token, op: '<', value });
+const exactly = (token: string, value: number): ShowWhen => ({ token, op: '=', value });
 
 /** Screens that only play for readers who get their beat */
 const PLAYS_WHEN: Record<string, ShowWhen> = {
@@ -102,7 +103,7 @@ export function linkReaderData(p: Project): Project {
   });
 
   // The stars: as many as the reader's average, to the nearest half. Each place has a whole
-  // star over a half one, the half showing alone for a ½. The half was cut from the whole
+  // star and a half one, the half showing only for a ½. The half was cut from the whole
   // star's left side, so it sits that far left of the star's centre, turned with it.
   const star = p.cutouts.find((c) => c.id === STAR_PIECE)?.bbox;
   const half = p.cutouts.find((c) => c.id === HALF_PIECE)?.bbox;
@@ -121,9 +122,9 @@ export function linkReaderData(p: Project): Project {
       put({ ...l, when: at('halfStars', 2 * (i + 1)) });
       const d = toHalf(l.scale, l.rotation);
       // Just behind the whole star, so the whole one covers it
-      insert({ ...shifted(l, d.x, d.y, -1), id: `${id}h`, name: `${l.name} · half`, source: { kind: 'cutout', id: HALF_PIECE }, when: at('halfStars', 2 * (i + 1) - 1) }, id, false);
+      insert({ ...shifted(l, d.x, d.y, -1), id: `${id}h`, name: `${l.name} · half`, source: { kind: 'cutout', id: HALF_PIECE }, when: exactly('halfStars', 2 * (i + 1) - 1) }, id, false);
     });
-    put({ ...halfLayer, when: at('halfStars', 9) });
+    put({ ...halfLayer, when: exactly('halfStars', 9) });
     const d = toHalf(halfLayer.scale, halfLayer.rotation);
     insert({ ...shifted(halfLayer, -d.x, -d.y, 1), id: `${HALF}w`, name: `${halfLayer.name} · whole`, source: { kind: 'cutout', id: STAR_PIECE }, when: at('halfStars', 10) }, HALF, true);
   }
@@ -148,5 +149,32 @@ export function linkReaderData(p: Project): Project {
   return { ...p, screens, layers, readerLinked: true };
 }
 
+/** The night sky's screen, between the height and the stars */
+const NIGHT = 's_u3mmgzq1o6';
+
+/**
+ * Hangs the 2026 book's stars, once, on a book that was linked before this:
+ * - The night sky isn't a stop of its own, only the first half of a two-step move
+ *   from the height to the stars: it turns in, then the stars drop, without a tap between.
+ * - One star a place: a half only shows for the reader's ½, never under a whole one
+ *   (the two pieces were cut apart, so the half peeked out round the whole one's edges).
+ * - Every star hangs on a string from the top of the frame, straight up whatever its turn.
+ */
+export function hangStars(p: Project): Project {
+  if (p.id !== BOOK || p.starsHung || !p.readerLinked) return p;
+  const halves = new Map<string, number>(STARS.map((id, i) => [`${id}h`, 2 * (i + 1) - 1]));
+  halves.set(HALF, 9);
+  const stars = new Set([...STARS, ...halves.keys(), `${HALF}w`]);
+  const layers = p.layers.map((l) => {
+    if (!stars.has(l.id)) return l;
+    const half = halves.get(l.id);
+    // Only a half still shown from its count up is changed, not one you've since set yourself
+    const when = half !== undefined && l.when?.token === 'halfStars' && l.when.op === '>=' && l.when.value === half ? exactly('halfStars', half) : l.when;
+    return { ...l, when, hang: true };
+  });
+  const screens = p.screens.map((sc) => (sc.id === NIGHT && !sc.advance ? { ...sc, advance: 'auto' as const } : sc));
+  return { ...p, screens, layers, starsHung: true };
+}
+
 /** Brings a book saved by any older Studio up to date, as the Studio and the player both load it */
-export const upgradeBook = (p: Project) => linkReaderData(upgradeLayers(explicitTextCues(fullShadows(matchTravelEases(p)))));
+export const upgradeBook = (p: Project) => hangStars(linkReaderData(upgradeLayers(explicitTextCues(fullShadows(matchTravelEases(p))))));

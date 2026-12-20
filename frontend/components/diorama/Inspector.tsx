@@ -314,6 +314,7 @@ function LayerPanel({ layer }: { layer: Layer }) {
           step={10}
           onChange={(v) => st.updateLayer(layer.id, { thread: v || undefined, ...(v && !layer.thread ? { pivot: 'top' as const } : {}) }, `thread-${layer.id}`)}
         />
+        <Toggle label="Hang from the top" value={!!layer.hang} onChange={(v) => st.updateLayer(layer.id, { hang: v || undefined })} />
       </Section>
 
       <DataFields layer={layer} />

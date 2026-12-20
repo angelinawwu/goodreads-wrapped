@@ -127,7 +127,7 @@ export default function LayersPanel() {
                     <LayerThumb layer={l} />
                     <span className={s.layerName}>{l.name}</span>
                     {(l.when || l.fill) && (
-                      <span className={s.dataTag} title={l.when ? `Shows when ${l.when.token} ${l.when.op === '>=' ? '≥' : '<'} ${l.when.value}` : `Fills from ${l.fill!.token}`}>
+                      <span className={s.dataTag} title={l.when ? `Shows when ${l.when.token} ${l.when.op === '>=' ? '≥' : l.when.op === '=' ? '=' : '<'} ${l.when.value}` : `Fills from ${l.fill!.token}`}>
                         {'{ }'}
                       </span>
                     )}

@@ -375,9 +375,10 @@ export function WhenFields({ label, when: w, tag, onChange, always = 'Always' }:
       </label>
       {w && (
         <div className={s.grid2}>
-          <select className={s.select} value={w.op} onChange={(e) => onChange({ ...w, op: e.target.value as '>=' | '<' })} aria-label="Comparison">
+          <select className={s.select} value={w.op} onChange={(e) => onChange({ ...w, op: e.target.value as ShowWhen['op'] })} aria-label="Comparison">
             <option value=">=">at least</option>
             <option value="<">under</option>
+            <option value="=">exactly</option>
           </select>
           <NumberField label="" value={w.value} step={0.5} digits={1} onChange={(v, t) => onChange({ ...w, value: v }, t ?? tag)} />
         </div>

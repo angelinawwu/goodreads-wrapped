@@ -60,8 +60,15 @@ export function scrollBox(size: number, w: number, h: number) {
 
 /* ------------------------------------------------------------------ sheet -- */
 
-/** The blank page's paper colour (newPage in model.ts), as rgb */
-const PAPER = [0xef, 0xe5, 0xd0];
+/**
+ * How old paper has worn: every sheet's own colour times this, so a fresh
+ * page colour reads as handled, tan paper rather than bright white. The
+ * blank page's shader (aged in world.ts) wears its paper by the same amount.
+ */
+export const WORN = [0.88, 0.835, 0.765] as const;
+
+/** The blank page's paper colour (newPage in model.ts), worn, as rgb */
+const PAPER = [0xef * WORN[0], 0xe5 * WORN[1], 0xd0 * WORN[2]];
 
 /** A small tile of fine grain, multiplied over the sheet at full resolution */
 let grainTile: HTMLCanvasElement | null = null;

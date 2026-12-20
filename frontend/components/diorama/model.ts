@@ -214,7 +214,8 @@ export type TextCue = {
 };
 
 /** Only drawn while the reader's value passes, e.g. the fourth star when avgRating ≥ 3.5 */
-export type ShowWhen = { token: string; op: '>=' | '<'; value: number };
+/** At least, under, or exactly (for whole counts, such as the one half star among a reader's stars) */
+export type ShowWhen = { token: string; op: '>=' | '<' | '='; value: number };
 
 /** A data value sets how much of the layer is revealed: value ÷ max, times its own reveal. Bars in a chart. */
 export type FillFrom = { token: string; max: number };
@@ -252,6 +253,11 @@ export type Layer = {
   feather?: number;
   /** A thread it hangs from, px long, drawn up from its top edge */
   thread?: number;
+  /**
+   * Hangs on a string let down from the top of the frame: always straight up
+   * whatever the layer's own turn, it bends a little as the layer moves (world.ts)
+   */
+  hang?: boolean;
   /**
    * Text shows only on its screens: from the one it was made on (`screen`)
    * for `span` screens in all, coming in as the camera arrives at the first
@@ -416,6 +422,8 @@ export type Project = {
   textCues?: true;
   /** Set once the 2026 book's stand-ins were tied to the reader's data (link.ts) */
   readerLinked?: true;
+  /** The 2026 book's stars hang on strings, one star a place, after the night sky turns in (link.ts) */
+  starsHung?: true;
   /** The sample reader's values, over the defaults in data.ts */
   sample?: Record<string, string>;
   /** The Top genres windows: one scene per kind of genre, see windows.ts */

@@ -897,6 +897,14 @@
    "src": "/diorama/uploads/db8a42728832950f.png",
    "w": 2560,
    "h": 2770
+  },
+  {
+   "id": "u_h6c3qi0ago",
+   "kind": "upload",
+   "name": "Pasted image",
+   "src": "/diorama/uploads/94382656af105f06.png",
+   "w": 1018,
+   "h": 1626
   }
  ],
  "cutouts": [
@@ -2130,7 +2138,7 @@
    "x": -110.179721323261,
    "y": -211.76207335898636,
    "z": -818.7074785950181,
-   "scale": 0.1372052660383347,
+   "scale": 0.3663380603223536,
    "rotation": -9.177415361262982,
    "tiltX": 0,
    "tiltY": 0,
@@ -2184,10 +2192,10 @@
      }
     ]
    },
-   "name": "Pasted image",
+   "name": "Favourite 1",
    "source": {
-    "kind": "asset",
-    "id": "u_6lrpy53ca3"
+    "kind": "cover",
+    "slot": "top1"
    },
    "adjust": {
     "brightness": -31,
@@ -2273,7 +2281,7 @@
    "x": -54.929555245821604,
    "y": -214.36577367188454,
    "z": -788.8519643184167,
-   "scale": 0.10103297477870864,
+   "scale": 0.30309892433612595,
    "rotation": 6.84336132460142,
    "tiltX": 0,
    "tiltY": 0,
@@ -2327,10 +2335,10 @@
      }
     ]
    },
-   "name": "Pasted image",
+   "name": "Favourite 2",
    "source": {
-    "kind": "asset",
-    "id": "u_f5jz0fas8d"
+    "kind": "cover",
+    "slot": "top2"
    },
    "adjust": {
     "brightness": -31,
@@ -2344,7 +2352,7 @@
    "x": -1.6531474175805414,
    "y": -194.8734471306172,
    "z": -803.7797214567174,
-   "scale": 0.16459890101395094,
+   "scale": 0.32919780202790183,
    "rotation": -3.331871510155007,
    "tiltX": 0,
    "tiltY": 0,
@@ -2398,10 +2406,10 @@
      }
     ]
    },
-   "name": "Pasted image",
+   "name": "Favourite 3",
    "source": {
-    "kind": "asset",
-    "id": "u_tposhxrqpx"
+    "kind": "cover",
+    "slot": "top3"
    },
    "adjust": {
     "brightness": -31,
@@ -2415,7 +2423,7 @@
    "x": 57.848734552827,
    "y": -205.88908273749965,
    "z": -796.315842887567,
-   "scale": 0.19885705764542988,
+   "scale": 0.33209128626786794,
    "rotation": 6.019126106750826,
    "tiltX": 0,
    "tiltY": 0,
@@ -2469,10 +2477,10 @@
      }
     ]
    },
-   "name": "Pasted image",
+   "name": "Favourite 4",
    "source": {
-    "kind": "asset",
-    "id": "u_7l9mkbjh9s"
+    "kind": "cover",
+    "slot": "top4"
    },
    "adjust": {
     "brightness": -31,
@@ -2486,7 +2494,7 @@
    "x": 105.8197702092051,
    "y": -217.0205429052299,
    "z": -811.2436000258677,
-   "scale": 0.052205451749911376,
+   "scale": 0.34377289977316644,
    "rotation": -6.6364565551537344,
    "tiltX": 0,
    "tiltY": 0,
@@ -2540,10 +2548,10 @@
      }
     ]
    },
-   "name": "Pasted image",
+   "name": "Favourite 5",
    "source": {
-    "kind": "asset",
-    "id": "u_lirj5c00uc"
+    "kind": "cover",
+    "slot": "top5"
    },
    "adjust": {
     "brightness": -31,
@@ -3047,6 +3055,66 @@
    "reveal": 1
   },
   {
+   "id": "l_5kutmep6cyh",
+   "screen": "s_wrlojwx7wl",
+   "x": -123.79428097695855,
+   "y": 831.83135389918,
+   "z": -1231.1486691249602,
+   "scale": 0.1286533661743299,
+   "rotation": 0,
+   "tiltX": 0,
+   "tiltY": 0,
+   "opacity": 1,
+   "pivot": "center",
+   "hidden": false,
+   "locked": false,
+   "border": 0,
+   "borderColor": "#f4ecdc",
+   "shadow": 1,
+   "idle": {
+    "type": "float",
+    "amount": 0.25,
+    "period": 4
+   },
+   "tracks": {
+    "y": [
+     {
+      "id": "k_3spcinwu26",
+      "v": 831.83135389918,
+      "ease": {
+       "id": "custom",
+       "bezier": [
+        0.34,
+        1.52,
+        0.562,
+        0.986
+       ]
+      },
+      "t": 20.687178957486445
+     },
+     {
+      "id": "k_t34ns9a3r2",
+      "screen": "s_u3mmgzq1o6",
+      "v": 958.1835952399249,
+      "ease": {
+       "id": "travel"
+      }
+     }
+    ]
+   },
+   "name": "940309ilsdl · piece 1 · half",
+   "source": {
+    "kind": "cutout",
+    "id": "c_0ek40qa0ff"
+   },
+   "reveal": 1,
+   "when": {
+    "token": "halfStars",
+    "op": ">=",
+    "value": 1
+   }
+  },
+  {
    "id": "l_5kutmep6cy",
    "screen": "s_wrlojwx7wl",
    "x": -112.8587448521405,
@@ -3099,7 +3167,72 @@
     "kind": "cutout",
     "id": "c_6fsb1afogh"
    },
-   "reveal": 1
+   "reveal": 1,
+   "when": {
+    "token": "halfStars",
+    "op": ">=",
+    "value": 2
+   }
+  },
+  {
+   "id": "l_m9b4orn2v4h",
+   "screen": "s_wrlojwx7wl",
+   "x": -102.83233056086387,
+   "y": 780.0806486195195,
+   "z": -1231.1486691249602,
+   "scale": 0.1286533661743299,
+   "rotation": 39.85073760101805,
+   "tiltX": 0,
+   "tiltY": 0,
+   "opacity": 1,
+   "pivot": "center",
+   "hidden": false,
+   "locked": false,
+   "border": 0,
+   "borderColor": "#f4ecdc",
+   "shadow": 1,
+   "idle": {
+    "type": "float",
+    "amount": 0.25,
+    "period": 4.3
+   },
+   "tracks": {
+    "y": [
+     {
+      "id": "k_w30mbe7vkz",
+      "v": 754.0240928186109,
+      "ease": {
+       "id": "custom",
+       "bezier": [
+        0.34,
+        1.52,
+        0.562,
+        0.986
+       ]
+      },
+      "t": 20.07220502465315
+     },
+     {
+      "id": "k_9d8zhwx5c1",
+      "screen": "s_u3mmgzq1o6",
+      "v": 931.5068861277318,
+      "ease": {
+       "id": "travel"
+      }
+     }
+    ]
+   },
+   "name": "940309ilsdl · piece 1 copy · half",
+   "source": {
+    "kind": "cutout",
+    "id": "c_0ek40qa0ff"
+   },
+   "reveal": 1,
+   "when": {
+    "token": "halfStars",
+    "op": ">=",
+    "value": 3
+   }
   },
   {
    "id": "l_m9b4orn2v4",
@@ -3154,7 +3287,72 @@
     "kind": "cutout",
     "id": "c_6fsb1afogh"
    },
-   "reveal": 1
+   "reveal": 1,
+   "when": {
+    "token": "halfStars",
+    "op": ">=",
+    "value": 4
+   }
+  },
+  {
+   "id": "l_rulki306thh",
+   "screen": "s_wrlojwx7wl",
+   "x": -49.618572849726775,
+   "y": 827.1659226259314,
+   "z": -1231.1486691249602,
+   "scale": 0.1286533661743299,
+   "rotation": -124.98520752938082,
+   "tiltX": 0,
+   "tiltY": 0,
+   "opacity": 1,
+   "pivot": "center",
+   "hidden": false,
+   "locked": false,
+   "border": 0,
+   "borderColor": "#f4ecdc",
+   "shadow": 1,
+   "idle": {
+    "type": "float",
+    "amount": 0.25,
+    "period": 4.8
+   },
+   "tracks": {
+    "y": [
+     {
+      "id": "k_tezx558x13",
+      "v": 827.1659226259314,
+      "ease": {
+       "id": "custom",
+       "bezier": [
+        0.34,
+        1.52,
+        0.562,
+        0.986
+       ]
+      },
+      "t": 21.016575654565717
+     },
+     {
+      "id": "k_pei2ft491t",
+      "screen": "s_u3mmgzq1o6",
+      "v": 983.953865028353,
+      "ease": {
+       "id": "travel"
+      }
+     }
+    ]
+   },
+   "name": "940309ilsdl · piece 1 copy copy · half",
+   "source": {
+    "kind": "cutout",
+    "id": "c_0ek40qa0ff"
+   },
+   "reveal": 1,
+   "when": {
+    "token": "halfStars",
+    "op": ">=",
+    "value": 5
+   }
   },
   {
    "id": "l_rulki306th",
@@ -3209,7 +3407,12 @@
     "kind": "cutout",
     "id": "c_6fsb1afogh"
    },
-   "reveal": 1
+   "reveal": 1,
+   "when": {
+    "token": "halfStars",
+    "op": ">=",
+    "value": 6
+   }
   },
   {
    "id": "l_lq1dbena0l",
@@ -3264,7 +3467,126 @@
     "kind": "cutout",
     "id": "c_0ek40qa0ff"
    },
-   "reveal": 1
+   "reveal": 1,
+   "when": {
+    "token": "halfStars",
+    "op": ">=",
+    "value": 9
+   }
+  },
+  {
+   "id": "l_lq1dbena0lw",
+   "screen": "s_wrlojwx7wl",
+   "x": 16.517672272156922,
+   "y": 770.326566611216,
+   "z": -1229.1486691249602,
+   "scale": 0.13,
+   "rotation": -7.099530567043617,
+   "tiltX": 0,
+   "tiltY": 0,
+   "opacity": 1,
+   "pivot": "center",
+   "hidden": false,
+   "locked": false,
+   "border": 0,
+   "borderColor": "#f4ecdc",
+   "shadow": 1,
+   "idle": {
+    "type": "float",
+    "amount": 0.5,
+    "period": 4
+   },
+   "tracks": {
+    "y": [
+     {
+      "id": "k_gq3u07lys9",
+      "v": 829.0002701563228,
+      "ease": {
+       "id": "custom",
+       "bezier": [
+        0.34,
+        1.52,
+        0.562,
+        0.986
+       ]
+      },
+      "t": 20.85770956729071
+     },
+     {
+      "id": "k_4rtain1ap3",
+      "screen": "s_u3mmgzq1o6",
+      "v": 945.9212040179008,
+      "ease": {
+       "id": "travel"
+      }
+     }
+    ]
+   },
+   "name": "940309ilsdl · piece 2 · whole",
+   "source": {
+    "kind": "cutout",
+    "id": "c_6fsb1afogh"
+   },
+   "reveal": 1,
+   "when": {
+    "token": "halfStars",
+    "op": ">=",
+    "value": 10
+   }
+  },
+  {
+   "id": "l_jtxvp88jiqh",
+   "screen": "s_wrlojwx7wl",
+   "x": -7.07579054283188,
+   "y": 808.4299172741357,
+   "z": -1231.1486691249602,
+   "scale": 0.1286533661743299,
+   "rotation": -243.67675725190153,
+   "tiltX": 0,
+   "tiltY": 0,
+   "opacity": 1,
+   "pivot": "center",
+   "hidden": false,
+   "locked": false,
+   "border": 0,
+   "borderColor": "#f4ecdc",
+   "shadow": 1,
+   "idle": {
+    "type": "float",
+    "amount": 0.25,
+    "period": 3.5
+   },
+   "tracks": {
+    "y": [
+     {
+      "id": "k_tezx558x13",
+      "v": 780.8046796305778,
+      "ease": {
+       "id": "bounce"
+      },
+      "t": 20.23464917695688
+     },
+     {
+      "id": "k_pei2ft491t",
+      "screen": "s_u3mmgzq1o6",
+      "v": 965.2178596765573,
+      "ease": {
+       "id": "travel"
+      }
+     }
+    ]
+   },
+   "name": "940309ilsdl · piece 1 copy copy copy · half",
+   "source": {
+    "kind": "cutout",
+    "id": "c_0ek40qa0ff"
+   },
+   "reveal": 1,
+   "when": {
+    "token": "halfStars",
+    "op": ">=",
+    "value": 7
+   }
   },
   {
    "id": "l_jtxvp88jiq",
@@ -3313,7 +3635,12 @@
     "kind": "cutout",
     "id": "c_6fsb1afogh"
    },
-   "reveal": 1
+   "reveal": 1,
+   "when": {
+    "token": "halfStars",
+    "op": ">=",
+    "value": 8
+   }
   },
   {
    "id": "l_mu89nx73sx",
@@ -3373,7 +3700,7 @@
     "initial": "none",
     "initialColor": "#7a2e2a",
     "finish": "ink",
-    "text": "This year - you read from {authors} authors… but you’ve got one to thank."
+    "text": "This year, you read from {authors} authors… but you’ve got one to thank."
    },
    "screenOnly": false
   },
@@ -3549,7 +3876,7 @@
     "initial": "none",
     "initialColor": "#7a2e2a",
     "finish": "ink",
-    "text": "{heightCm}"
+    "text": "{height}"
    }
   },
   {
@@ -3591,7 +3918,7 @@
     "initial": "none",
     "initialColor": "#7a2e2a",
     "finish": "ink",
-    "text": "centimeters tall."
+    "text": "{heightUnit} tall."
    }
   },
   {
@@ -3633,7 +3960,7 @@
     "initial": "none",
     "initialColor": "#7a2e2a",
     "finish": "ink",
-    "text": "This year you finished {books} books."
+    "text": "{booksLine}"
    }
   },
   {
@@ -3921,7 +4248,7 @@
     "size": 30,
     "weight": 400,
     "italic": false,
-    "color": "#f4ecdc",
+    "color": "#ffffff",
     "align": "center",
     "width": 168.3515625,
     "leading": 1.2,
@@ -3963,7 +4290,7 @@
     "size": 140,
     "weight": 400,
     "italic": false,
-    "color": "#f4ecdc",
+    "color": "#ffffff",
     "align": "center",
     "width": 0,
     "leading": 1,
@@ -4005,7 +4332,7 @@
     "size": 30,
     "weight": 400,
     "italic": false,
-    "color": "#f4ecdc",
+    "color": "#ffffff",
     "align": "center",
     "width": 168.3515625,
     "leading": 1.2,
@@ -5889,6 +6216,58 @@
     "initialColor": "#7a2e2a",
     "finish": "ink",
     "text": "At your pace, you'll finish in {wantToReadDoneBy}."
+   },
+   "when": {
+    "token": "wantToReadDoneBy",
+    "op": ">=",
+    "value": 1
+   }
+  },
+  {
+   "id": "l_urt2irau87a",
+   "screen": "s_69jwkvp69o",
+   "x": 2618.403768123976,
+   "y": 1330.1291283151036,
+   "z": -1291.654801421794,
+   "scale": 1,
+   "rotation": 0,
+   "tiltX": 0,
+   "tiltY": 0,
+   "opacity": 1,
+   "reveal": 1,
+   "pivot": "center",
+   "hidden": false,
+   "locked": false,
+   "border": 0,
+   "borderColor": "#f4ecdc",
+   "shadow": 0,
+   "idle": {
+    "type": "none",
+    "amount": 0.5,
+    "period": 4
+   },
+   "tracks": {},
+   "name": "Caption · no pace",
+   "source": {
+    "kind": "text",
+    "font": "serif",
+    "size": 30,
+    "weight": 400,
+    "italic": false,
+    "color": "#f4ecdc",
+    "align": "center",
+    "width": 300,
+    "leading": 1.2,
+    "tracking": 0,
+    "initial": "none",
+    "initialColor": "#7a2e2a",
+    "finish": "ink",
+    "text": "{pileAside}"
+   },
+   "when": {
+    "token": "wantToReadDoneBy",
+    "op": "<",
+    "value": 1
    }
   },
   {
@@ -5931,6 +6310,11 @@
     "initialColor": "#7a2e2a",
     "finish": "ink",
     "text": "Assuming you stop adding to it (you won't)."
+   },
+   "when": {
+    "token": "wantToReadDoneBy",
+    "op": ">=",
+    "value": 1
    }
   },
   {
@@ -5974,7 +6358,60 @@
     "finish": "ink",
     "text": "You were a bit of a supervillain at times."
    },
-   "span": 3
+   "span": 3,
+   "when": {
+    "token": "isVillain",
+    "op": ">=",
+    "value": 1
+   }
+  },
+  {
+   "id": "l_t7as3r708cs",
+   "screen": "s_u27zeoljbo",
+   "x": 2618.403768123976,
+   "y": 1234.171261264857,
+   "z": -1278.7297444608967,
+   "scale": 0.644200145055499,
+   "rotation": 0,
+   "tiltX": 0,
+   "tiltY": 0,
+   "opacity": 1,
+   "reveal": 1,
+   "pivot": "center",
+   "hidden": false,
+   "locked": false,
+   "border": 0,
+   "borderColor": "#f4ecdc",
+   "shadow": 0,
+   "idle": {
+    "type": "none",
+    "amount": 0.5,
+    "period": 4
+   },
+   "tracks": {},
+   "name": "Caption · soft spot",
+   "source": {
+    "kind": "text",
+    "font": "serif",
+    "size": 30,
+    "weight": 400,
+    "italic": false,
+    "color": "#f4ecdc",
+    "align": "center",
+    "width": 300,
+    "leading": 1.2,
+    "tracking": 0,
+    "initial": "none",
+    "initialColor": "#7a2e2a",
+    "finish": "ink",
+    "text": "No villain arc here. Just a soft spot or two."
+   },
+   "span": 3,
+   "when": {
+    "token": "isVillain",
+    "op": "<",
+    "value": 1
+   }
   },
   {
    "id": "l_rdcugozv2f",
@@ -6251,7 +6688,7 @@
     "initial": "none",
     "initialColor": "#7a2e2a",
     "finish": "ink",
-    "text": "You gave {hotTake} {hotTakeRating} stars, compared to the average of {hotTakeAvg}."
+    "text": "You gave {hotTake} {hotTakeStars}, compared to the average of {hotTakeAvg}."
    }
   },
   {
@@ -6475,7 +6912,7 @@
     "size": 23.861328125,
     "weight": 400,
     "italic": false,
-    "color": "#f4ecdc",
+    "color": "#ffffff",
     "align": "center",
     "width": 300,
     "leading": 1.2,
@@ -6532,7 +6969,7 @@
       "italic": true
      },
      {
-      "font": "avestrava",
+      "font": "aktura",
       "size": 80
      }
     ]
@@ -6587,7 +7024,7 @@
       "italic": true
      },
      {
-      "font": "avestrava",
+      "font": "aktura",
       "size": 80
      }
     ]
@@ -6653,6 +7090,11 @@
     },
     "mode": "zoom",
     "twist": 0
+   },
+   "when": {
+    "token": "showFavourites",
+    "op": ">=",
+    "value": 1
    }
   },
   {
@@ -6672,6 +7114,11 @@
     },
     "mode": "zoom",
     "twist": 0
+   },
+   "when": {
+    "token": "showHeight",
+    "op": ">=",
+    "value": 1
    }
   },
   {
@@ -6705,6 +7152,11 @@
       "y": 0.92
      }
     }
+   },
+   "when": {
+    "token": "halfStars",
+    "op": ">=",
+    "value": 1
    }
   },
   {
@@ -6733,6 +7185,11 @@
       "y": 0.92
      }
     }
+   },
+   "when": {
+    "token": "halfStars",
+    "op": ">=",
+    "value": 1
    }
   },
   {
@@ -6761,6 +7218,11 @@
       "y": 0.92
      }
     }
+   },
+   "when": {
+    "token": "showTopAuthor",
+    "op": ">=",
+    "value": 1
    }
   },
   {
@@ -6789,6 +7251,11 @@
       "y": 0.92
      }
     }
+   },
+   "when": {
+    "token": "showTopAuthor",
+    "op": ">=",
+    "value": 1
    }
   },
   {
@@ -6808,6 +7275,11 @@
     },
     "mode": "page",
     "twist": 0
+   },
+   "when": {
+    "token": "showGenre",
+    "op": ">=",
+    "value": 1
    }
   },
   {
@@ -6827,6 +7299,11 @@
     },
     "mode": "window",
     "twist": 0
+   },
+   "when": {
+    "token": "showGenre",
+    "op": ">=",
+    "value": 1
    }
   },
   {
@@ -6855,6 +7332,11 @@
       "y": 0.92
      }
     }
+   },
+   "when": {
+    "token": "showGenres",
+    "op": ">=",
+    "value": 1
    }
   },
   {
@@ -6880,6 +7362,11 @@
      "roll": 1,
      "wipe": true
     }
+   },
+   "when": {
+    "token": "showDarker",
+    "op": ">=",
+    "value": 1
    }
   },
   {
@@ -6900,6 +7387,11 @@
     "mode": "zoom",
     "twist": 0,
     "straight": true
+   },
+   "when": {
+    "token": "showPile",
+    "op": ">=",
+    "value": 1
    }
   },
   {
@@ -6920,6 +7412,11 @@
     "mode": "zoom",
     "twist": 0,
     "straight": true
+   },
+   "when": {
+    "token": "showPile",
+    "op": ">=",
+    "value": 1
    }
   },
   {
@@ -6939,6 +7436,11 @@
     },
     "mode": "zoom",
     "twist": 0
+   },
+   "when": {
+    "token": "hotTakeRating",
+    "op": ">=",
+    "value": 1
    }
   },
   {
@@ -6967,6 +7469,11 @@
       "y": 0.92
      }
     }
+   },
+   "when": {
+    "token": "hotTakeRating",
+    "op": ">=",
+    "value": 1
    }
   },
   {
@@ -6995,6 +7502,11 @@
       "y": 0.92
      }
     }
+   },
+   "when": {
+    "token": "hotTakeRating",
+    "op": ">=",
+    "value": 1
    }
   },
   {
@@ -7109,7 +7621,7 @@
   }
  ],
  "createdAt": 1797142717646,
- "updatedAt": 1797723281663,
+ "updatedAt": 1797731338870,
  "gradeKeys": [
   {
    "id": "c_hgxiarcc04",
@@ -10933,5 +11445,4322 @@
   ],
   "fullShadow": true,
   "fallback": "w_cdw6j4ndfd"
+ },
+ "readerLinked": true,
+ "ends": {
+  "layouts": [
+   {
+    "id": "y_xos2upocfi",
+    "name": "Summary",
+    "layers": [
+     {
+      "id": "l_vkx326bcfi",
+      "screen": null,
+      "x": -100.3,
+      "y": 233.3,
+      "z": 0,
+      "scale": 0.44,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Favourite 1",
+      "source": {
+       "kind": "cover",
+       "slot": "top1"
+      },
+      "softness": 0.2
+     },
+     {
+      "id": "l_73nmk4acfi",
+      "screen": null,
+      "x": 100.1,
+      "y": 233,
+      "z": 0,
+      "scale": 0.44,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Favourite 3",
+      "source": {
+       "kind": "cover",
+       "slot": "top3"
+      },
+      "softness": 0.2
+     },
+     {
+      "id": "l_co5hpp9cfi",
+      "screen": null,
+      "x": 0,
+      "y": 267.4,
+      "z": 0,
+      "scale": 0.44,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Favourite 2",
+      "source": {
+       "kind": "cover",
+       "slot": "top2"
+      },
+      "softness": 0.2
+     },
+     {
+      "id": "l_f8mw96scfi",
+      "screen": null,
+      "x": 0,
+      "y": -216,
+      "z": 0,
+      "scale": 1,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Band",
+      "source": {
+       "kind": "paper",
+       "w": 340,
+       "h": 330,
+       "color": "#f4ecdc",
+       "shape": "rect",
+       "edge": "deckle"
+      },
+      "softness": 0.2
+     },
+     {
+      "id": "l_fa0fhkdcfi",
+      "screen": null,
+      "x": 0,
+      "y": -336.6,
+      "z": 0,
+      "scale": 1,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Archetype",
+      "source": {
+       "kind": "text",
+       "font": "aktura",
+       "size": 38,
+       "weight": 400,
+       "italic": false,
+       "color": "#1d1a16",
+       "align": "center",
+       "width": 0,
+       "leading": 1.2,
+       "tracking": 0,
+       "initial": "none",
+       "initialColor": "#7a2e2a",
+       "finish": "ink",
+       "text": "{archetype}"
+      }
+     },
+     {
+      "id": "l_aifcathcfi",
+      "screen": null,
+      "x": -130,
+      "y": -123.7,
+      "z": 0,
+      "scale": 1,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Books",
+      "source": {
+       "kind": "text",
+       "font": "aktura",
+       "size": 34,
+       "weight": 400,
+       "italic": false,
+       "color": "#1d1a16",
+       "align": "center",
+       "width": 0,
+       "leading": 1,
+       "tracking": 0,
+       "initial": "none",
+       "initialColor": "#7a2e2a",
+       "finish": "ink",
+       "text": "{books}"
+      }
+     },
+     {
+      "id": "l_go0up5kcfi",
+      "screen": null,
+      "x": 84.4,
+      "y": -223.7,
+      "z": 0,
+      "scale": 1,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Top genre",
+      "source": {
+       "kind": "text",
+       "font": "aktura",
+       "size": 32,
+       "weight": 400,
+       "italic": false,
+       "color": "#1d1a16",
+       "align": "left",
+       "width": 130,
+       "leading": 1,
+       "tracking": 0,
+       "initial": "none",
+       "initialColor": "#7a2e2a",
+       "finish": "ink",
+       "text": "{genre1}"
+      }
+     },
+     {
+      "id": "l_bsqx4qccfi",
+      "screen": null,
+      "x": -77.7,
+      "y": -240.3,
+      "z": 0,
+      "scale": 1,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Top author",
+      "source": {
+       "kind": "text",
+       "font": "aktura",
+       "size": 34,
+       "weight": 400,
+       "italic": false,
+       "color": "#1d1a16",
+       "align": "left",
+       "width": 130,
+       "leading": 1,
+       "tracking": 0,
+       "initial": "none",
+       "initialColor": "#7a2e2a",
+       "finish": "ink",
+       "text": "{topAuthor}"
+      }
+     },
+     {
+      "id": "l_tct8kz1y37",
+      "screen": null,
+      "x": -50,
+      "y": 89,
+      "z": 0,
+      "scale": 0.44,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Favourite 4",
+      "source": {
+       "kind": "cover",
+       "slot": "top4"
+      },
+      "softness": 0.2
+     },
+     {
+      "id": "l_lby5b713s2",
+      "screen": null,
+      "x": 50,
+      "y": 89,
+      "z": 0,
+      "scale": 0.44,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Favourite 5",
+      "source": {
+       "kind": "cover",
+       "slot": "top5"
+      },
+      "softness": 0.2
+     },
+     {
+      "id": "l_c94t3wut6p",
+      "screen": null,
+      "x": 47.8,
+      "y": -125,
+      "z": 0,
+      "scale": 1,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Books & pages",
+      "source": {
+       "kind": "text",
+       "font": "aktura",
+       "size": 34,
+       "weight": 400,
+       "italic": false,
+       "color": "#1d1a16",
+       "align": "left",
+       "width": 0,
+       "leading": 1,
+       "tracking": 0,
+       "initial": "none",
+       "initialColor": "#7a2e2a",
+       "finish": "ink",
+       "text": "{pages}"
+      }
+     },
+     {
+      "id": "l_pbirleoitu",
+      "screen": null,
+      "x": -106,
+      "y": -92.9,
+      "z": 0,
+      "scale": 1,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Text",
+      "source": {
+       "kind": "text",
+       "font": "serif",
+       "size": 15.263671875,
+       "weight": 400,
+       "italic": false,
+       "color": "#1d1a16",
+       "align": "center",
+       "width": 0,
+       "leading": 1.2,
+       "tracking": 0,
+       "initial": "none",
+       "initialColor": "#7a2e2a",
+       "finish": "ink",
+       "text": "Books read"
+      }
+     },
+     {
+      "id": "l_myiuuymy42",
+      "screen": null,
+      "x": 54.5,
+      "y": -93.4,
+      "z": 0,
+      "scale": 1,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Text",
+      "source": {
+       "kind": "text",
+       "font": "serif",
+       "size": 15.263671875,
+       "weight": 400,
+       "italic": false,
+       "color": "#1d1a16",
+       "align": "left",
+       "width": 0,
+       "leading": 1.2,
+       "tracking": 0,
+       "initial": "none",
+       "initialColor": "#7a2e2a",
+       "finish": "ink",
+       "text": "Pages read"
+      }
+     },
+     {
+      "id": "l_v7fqx2yfx8",
+      "screen": null,
+      "x": -106,
+      "y": -184.5,
+      "z": 0,
+      "scale": 1,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Text",
+      "source": {
+       "kind": "text",
+       "font": "serif",
+       "size": 15.263671875,
+       "weight": 400,
+       "italic": false,
+       "color": "#1d1a16",
+       "align": "center",
+       "width": 0,
+       "leading": 1.2,
+       "tracking": 0,
+       "initial": "none",
+       "initialColor": "#7a2e2a",
+       "finish": "ink",
+       "text": "Top author"
+      }
+     },
+     {
+      "id": "l_p2lw5ppl2q",
+      "screen": null,
+      "x": 52.6,
+      "y": -185,
+      "z": 0,
+      "scale": 1,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Text",
+      "source": {
+       "kind": "text",
+       "font": "serif",
+       "size": 15.263671875,
+       "weight": 400,
+       "italic": false,
+       "color": "#1d1a16",
+       "align": "center",
+       "width": 0,
+       "leading": 1.2,
+       "tracking": 0,
+       "initial": "none",
+       "initialColor": "#7a2e2a",
+       "finish": "ink",
+       "text": "Top genre"
+      }
+     },
+     {
+      "id": "l_mmrlt728xg",
+      "screen": null,
+      "x": 0,
+      "y": -301.3,
+      "z": 0,
+      "scale": 1,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Text",
+      "source": {
+       "kind": "text",
+       "font": "serif",
+       "size": 15.263671875,
+       "weight": 400,
+       "italic": false,
+       "color": "#1d1a16",
+       "align": "center",
+       "width": 0,
+       "leading": 1.2,
+       "tracking": 0,
+       "initial": "none",
+       "initialColor": "#7a2e2a",
+       "finish": "ink",
+       "text": "Archetype"
+      }
+     }
+    ]
+   }
+  ],
+  "cards": [
+   {
+    "id": "e_pi41uh6cel",
+    "name": "The Main Character",
+    "kind": "archetype",
+    "genres": [
+     "main-character"
+    ],
+    "shape": "pane",
+    "backdrop": "#e9c46a",
+    "layers": [
+     {
+      "id": "l_x7elm9lcfg",
+      "screen": null,
+      "x": -3.9,
+      "y": -145.7,
+      "z": -730,
+      "scale": 0.3959,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image",
+      "source": {
+       "kind": "asset",
+       "id": "u_gtfbnkn3kq"
+      },
+      "adjust": {
+       "contrast": 4
+      }
+     },
+     {
+      "id": "l_f5hdtqycfh",
+      "screen": null,
+      "x": 188.1,
+      "y": -104.4,
+      "z": -1000,
+      "scale": 0.5754,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-met-436455",
+      "source": {
+       "kind": "asset",
+       "id": "u_jdjh6ly08m"
+      },
+      "adjust": {
+       "brightness": -86,
+       "contrast": 15,
+       "saturation": 33,
+       "warmth": 43,
+       "shadows": 18
+      }
+     },
+     {
+      "id": "l_str4fbncfh",
+      "screen": null,
+      "x": 328.9,
+      "y": -1171.6,
+      "z": -150,
+      "scale": 0.628,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image",
+      "source": {
+       "kind": "asset",
+       "id": "u_n5uz2sgrl9"
+      },
+      "adjust": {
+       "tint": 22,
+       "brightness": -22,
+       "contrast": 4
+      }
+     },
+     {
+      "id": "l_0t9a2fbcfh",
+      "screen": null,
+      "x": 117.1,
+      "y": 606.1,
+      "z": -1000,
+      "scale": 2.4875,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-kmb-9 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_cx7y0objkd"
+      },
+      "adjust": {
+       "contrast": 18
+      }
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_nomcjvhcfh",
+    "name": "The Villain",
+    "kind": "archetype",
+    "genres": [
+     "villain"
+    ],
+    "shape": "pane",
+    "backdrop": "#2a1420",
+    "layers": [
+     {
+      "id": "l_4yioekxcfh",
+      "screen": null,
+      "x": -7.3,
+      "y": -60.7,
+      "z": -710,
+      "scale": 0.2462,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image",
+      "source": {
+       "kind": "asset",
+       "id": "u_3ngy67a4qo"
+      }
+     },
+     {
+      "id": "l_96dgczucfh",
+      "screen": null,
+      "x": -402.4,
+      "y": -783,
+      "z": -500,
+      "scale": 0.5848,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image",
+      "source": {
+       "kind": "asset",
+       "id": "u_o5bz2416yf"
+      },
+      "adjust": {
+       "warmth": 62,
+       "tint": 14,
+       "brightness": -14,
+       "contrast": 21,
+       "saturation": -21
+      }
+     },
+     {
+      "id": "l_bgmsplscfh",
+      "screen": null,
+      "x": -927.6,
+      "y": -91.6,
+      "z": -1050,
+      "scale": 2.6927,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "254641fgsdl · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_m5dgu8p465"
+      },
+      "adjust": {
+       "warmth": 39,
+       "tint": 23,
+       "brightness": -88,
+       "contrast": 16
+      }
+     },
+     {
+      "id": "l_7y24c69cfh",
+      "screen": null,
+      "x": -180.2,
+      "y": 24.2,
+      "z": -1380,
+      "scale": 1.1241,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-rijks-SK-A-730 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_67qoac7wyt"
+      },
+      "adjust": {
+       "brightness": 30,
+       "shadows": 30,
+       "hue": 9,
+       "contrast": 8
+      }
+     },
+     {
+      "id": "l_p8veoq0cfh",
+      "screen": null,
+      "x": 0,
+      "y": 482.5,
+      "z": -1620,
+      "scale": 0.3463,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-rijks-SK-A-1395",
+      "source": {
+       "kind": "asset",
+       "id": "u_65354zucgc"
+      },
+      "adjust": {
+       "brightness": 6,
+       "contrast": 22,
+       "highlights": 33
+      }
+     },
+     {
+      "id": "l_gyx48h1cfh",
+      "screen": null,
+      "x": -1349.5,
+      "y": -220,
+      "z": -1260,
+      "scale": 1.2297,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0.5,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "tree & birds",
+      "source": {
+       "kind": "asset",
+       "id": "u_dwz5ocjmjc"
+      },
+      "adjust": {
+       "brightness": -100,
+       "contrast": 100,
+       "shadows": -100,
+       "highlights": -100
+      }
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "grade": {
+     "contrast": 3,
+     "brightness": -3,
+     "highlights": 48
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_l6dvj9dcfh",
+    "name": "The Rebel",
+    "kind": "archetype",
+    "genres": [
+     "rebel"
+    ],
+    "shape": "pane",
+    "backdrop": "#c8553d",
+    "layers": [
+     {
+      "id": "l_1qevejscfh",
+      "screen": null,
+      "x": -122.1,
+      "y": -257.6,
+      "z": -1000,
+      "scale": 0.149,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image",
+      "source": {
+       "kind": "asset",
+       "id": "u_ieh0zqi777"
+      },
+      "adjust": {
+       "contrast": 17,
+       "brightness": -17,
+       "saturation": -8
+      }
+     },
+     {
+      "id": "l_vulkcuicfh",
+      "screen": null,
+      "x": 659.2,
+      "y": -609,
+      "z": -1250,
+      "scale": 1.9583,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "254641fgsdl · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_m5dgu8p465"
+      },
+      "flipX": true,
+      "adjust": {
+       "contrast": 37,
+       "brightness": -57
+      }
+     },
+     {
+      "id": "l_pix1kw3cfh",
+      "screen": null,
+      "x": 784.4,
+      "y": 137.1,
+      "z": -1550,
+      "scale": 0.554,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-masterworks-q17512050",
+      "source": {
+       "kind": "asset",
+       "id": "u_37cqya6v78"
+      },
+      "adjust": {
+       "brightness": -94,
+       "contrast": 18
+      }
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_iuynaeucfh",
+    "name": "The Mentor",
+    "kind": "archetype",
+    "genres": [
+     "mentor"
+    ],
+    "shape": "pane",
+    "backdrop": "#33476b",
+    "layers": [
+     {
+      "id": "l_oakpxkzcfh",
+      "screen": null,
+      "x": 16.5,
+      "y": -78.8,
+      "z": -250,
+      "scale": 0.2181,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "woman",
+      "source": {
+       "kind": "cutout",
+       "id": "c_cumynw9m77"
+      },
+      "adjust": {
+       "saturation": -8,
+       "contrast": 11,
+       "warmth": 11
+      }
+     },
+     {
+      "id": "l_zn08t4ucfh",
+      "screen": null,
+      "x": 603,
+      "y": -10.1,
+      "z": -1000,
+      "scale": 0.2839,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-cma-170890",
+      "source": {
+       "kind": "asset",
+       "id": "u_pqzghs4zqy"
+      },
+      "adjust": {
+       "brightness": -55,
+       "contrast": 3,
+       "saturation": -13
+      }
+     },
+     {
+      "id": "l_kur053dcfh",
+      "screen": null,
+      "x": -49.4,
+      "y": -373.3,
+      "z": -120,
+      "scale": 0.1273,
+      "rotation": 90,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image",
+      "source": {
+       "kind": "asset",
+       "id": "u_q3hcv2g3sc"
+      },
+      "adjust": {
+       "warmth": 65,
+       "saturation": -6,
+       "brightness": -40,
+       "contrast": 30
+      }
+     },
+     {
+      "id": "l_m1m2g1ycfh",
+      "screen": null,
+      "x": -159.8,
+      "y": -461.5,
+      "z": -160,
+      "scale": 0.1498,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "dark flower",
+      "source": {
+       "kind": "cutout",
+       "id": "c_23l5td0mbq"
+      },
+      "adjust": {
+       "contrast": -12,
+       "warmth": 17
+      }
+     },
+     {
+      "id": "l_shluxcecfh",
+      "screen": null,
+      "x": 265.6,
+      "y": 493.3,
+      "z": -250,
+      "scale": 0.1584,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0.73,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-nga-214136 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_8dprgptm4k"
+      },
+      "adjust": {
+       "saturation": -24,
+       "contrast": 15,
+       "warmth": 8,
+       "brightness": -29
+      }
+     },
+     {
+      "id": "l_6k9bejfcfh",
+      "screen": null,
+      "x": -296,
+      "y": 538,
+      "z": -250,
+      "scale": 0.1492,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0.64,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-nga-214135 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_wxi6a6uwwh"
+      },
+      "adjust": {
+       "contrast": 25,
+       "saturation": -37,
+       "warmth": 29,
+       "brightness": -48
+      }
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "grade": {
+     "warmth": 25,
+     "brightness": -6
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_cnaq2z2cfh",
+    "name": "The Hopeless Romantic",
+    "kind": "archetype",
+    "genres": [
+     "hopeless-romantic"
+    ],
+    "shape": "pane",
+    "backdrop": "#e8b4b8",
+    "layers": [
+     {
+      "id": "l_gijnb7ucfh",
+      "screen": null,
+      "x": -1.6,
+      "y": 0.3,
+      "z": -1000,
+      "scale": 0.4623,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-nga-32684",
+      "source": {
+       "kind": "asset",
+       "id": "u_h8rj0cjmdv"
+      },
+      "adjust": {
+       "saturation": 9,
+       "warmth": 26,
+       "tint": 18,
+       "brightness": -29,
+       "contrast": 7
+      }
+     },
+     {
+      "id": "l_eumh4fxcfh",
+      "screen": null,
+      "x": -14.6,
+      "y": -77.9,
+      "z": -820,
+      "scale": 0.181,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "people",
+      "source": {
+       "kind": "asset",
+       "id": "u_isxncsa9ed"
+      },
+      "adjust": {
+       "brightness": 18,
+       "contrast": -10,
+       "saturation": 17,
+       "tint": 9,
+       "warmth": 19
+      }
+     },
+     {
+      "id": "l_rx68qljcfh",
+      "screen": null,
+      "x": -455.3,
+      "y": -321.1,
+      "z": -900,
+      "scale": 0.4699,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "castle",
+      "source": {
+       "kind": "asset",
+       "id": "u_fd5xpg7rss"
+      },
+      "adjust": {
+       "saturation": -9,
+       "warmth": 8,
+       "tint": 14,
+       "brightness": -34,
+       "contrast": 14
+      }
+     },
+     {
+      "id": "l_p2bc1hhcfh",
+      "screen": null,
+      "x": -441.4,
+      "y": -679.8,
+      "z": -500,
+      "scale": 0.8761,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0.77,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_db9m82fo5z"
+      },
+      "adjust": {
+       "warmth": 32,
+       "contrast": -11,
+       "brightness": -27,
+       "saturation": 8,
+       "shadows": -42
+      }
+     },
+     {
+      "id": "l_ne3di5jcfh",
+      "screen": null,
+      "x": -183.6,
+      "y": 201.9,
+      "z": -590,
+      "scale": 0.2359,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_36v3v1tt3b"
+      },
+      "adjust": {
+       "warmth": 19,
+       "contrast": -7,
+       "brightness": -32
+      },
+      "feather": 2
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_fe01gdkcfh",
+    "name": "The Sidekick",
+    "kind": "archetype",
+    "genres": [
+     "sidekick"
+    ],
+    "shape": "pane",
+    "backdrop": "#b9c4c9",
+    "layers": [
+     {
+      "id": "l_t2xo67acfh",
+      "screen": null,
+      "x": 53,
+      "y": -104.1,
+      "z": -820,
+      "scale": 0.3686,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_xe4dqixsio"
+      },
+      "adjust": {
+       "contrast": 15,
+       "brightness": 4
+      }
+     },
+     {
+      "id": "l_7y4x2vkcfh",
+      "screen": null,
+      "x": -2.3,
+      "y": 2.6,
+      "z": -1200,
+      "scale": 2.6771,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-kmb-782",
+      "source": {
+       "kind": "asset",
+       "id": "u_rwtslqfpu9"
+      },
+      "adjust": {
+       "brightness": -76,
+       "contrast": 21
+      }
+     },
+     {
+      "id": "l_lj1o417cfh",
+      "screen": null,
+      "x": 618.2,
+      "y": -822,
+      "z": -570,
+      "scale": 0.2474,
+      "rotation": 13,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image",
+      "source": {
+       "kind": "asset",
+       "id": "u_tuxrjayjd5"
+      },
+      "adjust": {
+       "hue": -30,
+       "warmth": 5,
+       "brightness": -36,
+       "contrast": 43
+      }
+     },
+     {
+      "id": "l_08lbk7qcfh",
+      "screen": null,
+      "x": -20.1,
+      "y": 388.9,
+      "z": -1020,
+      "scale": 0.2869,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0.61,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "clouds",
+      "source": {
+       "kind": "cutout",
+       "id": "c_fw5rdqk3gp"
+      },
+      "adjust": {
+       "brightness": -29,
+       "saturation": 25,
+       "tint": 31,
+       "hue": -8
+      }
+     },
+     {
+      "id": "l_eewqmwkcfh",
+      "screen": null,
+      "x": 0,
+      "y": 459.2,
+      "z": -1100,
+      "scale": 0.8503,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-met-438643 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_f16lqz9dji"
+      },
+      "adjust": {
+       "tint": 28,
+       "saturation": -49,
+       "warmth": 42,
+       "contrast": -15
+      },
+      "feather": 17
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_eippugjcfh",
+    "name": "The Comic Relief",
+    "kind": "archetype",
+    "genres": [
+     "comic-relief"
+    ],
+    "shape": "pane",
+    "backdrop": "#f2d16b",
+    "layers": [
+     {
+      "id": "l_5j63o4rcfh",
+      "screen": null,
+      "x": -31.9,
+      "y": -198.4,
+      "z": -250,
+      "scale": 0.2755,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-masterworks-q4109849 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_qin6rao0gd"
+      }
+     },
+     {
+      "id": "l_nxgekl9cfh",
+      "screen": null,
+      "x": -91.4,
+      "y": 1,
+      "z": -1000,
+      "scale": 0.4351,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-rijks-SK-A-4081",
+      "source": {
+       "kind": "asset",
+       "id": "u_arp6ni1pq4"
+      },
+      "adjust": {
+       "contrast": 8,
+       "brightness": -10
+      }
+     },
+     {
+      "id": "l_6xi8r8hcfh",
+      "screen": null,
+      "x": 335,
+      "y": 293.9,
+      "z": -380,
+      "scale": 1.4289,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-kmb-26176 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_ges6xg9s5i"
+      },
+      "adjust": {
+       "brightness": -45,
+       "contrast": 6
+      }
+     },
+     {
+      "id": "l_968lrz5cfh",
+      "screen": null,
+      "x": -267.9,
+      "y": 255.6,
+      "z": -160,
+      "scale": 1.0568,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-kmb-26176 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_ges6xg9s5i"
+      },
+      "adjust": {
+       "brightness": -7,
+       "contrast": 7
+      }
+     },
+     {
+      "id": "l_cpdutojcfh",
+      "screen": null,
+      "x": 297.1,
+      "y": -374.7,
+      "z": -250,
+      "scale": 0.3903,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-kmb-808 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_6dvsbwjksp"
+      }
+     },
+     {
+      "id": "l_dfk6bkvcfh",
+      "screen": null,
+      "x": -414.1,
+      "y": -481.1,
+      "z": -180,
+      "scale": 0.7934,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "970014ilsdl · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_gmeq9wm259"
+      },
+      "adjust": {
+       "brightness": -51,
+       "saturation": 27,
+       "contrast": 38,
+       "warmth": -51,
+       "tint": 16
+      }
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_9i60fo5cfh",
+    "name": "The Adventurer",
+    "kind": "archetype",
+    "genres": [
+     "adventurer"
+    ],
+    "shape": "pane",
+    "backdrop": "#9fc3c9",
+    "layers": [
+     {
+      "id": "l_gbza47ycfh",
+      "screen": null,
+      "x": 2.8,
+      "y": -206.5,
+      "z": -250,
+      "scale": 0.5017,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-masterworks-q311243 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_2ylcd64nm5"
+      },
+      "adjust": {
+       "contrast": 6
+      }
+     },
+     {
+      "id": "l_2ecmpofcfh",
+      "screen": null,
+      "x": 76.1,
+      "y": -82.7,
+      "z": -1000,
+      "scale": 2.6626,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-kmb-440",
+      "source": {
+       "kind": "asset",
+       "id": "u_j9axh69isx"
+      },
+      "adjust": {
+       "brightness": -72,
+       "contrast": -4,
+       "hue": 4,
+       "saturation": -13,
+       "warmth": 5
+      }
+     },
+     {
+      "id": "l_d0kerzecfh",
+      "screen": null,
+      "x": 10.5,
+      "y": -201.1,
+      "z": -380,
+      "scale": 0.2876,
+      "rotation": 16,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-nga-139458 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_fw5rdqk3gp"
+      },
+      "adjust": {
+       "warmth": -25,
+       "saturation": -32,
+       "hue": 3,
+       "contrast": 42,
+       "brightness": -57,
+       "shadows": -91
+      }
+     },
+     {
+      "id": "l_te18neycfh",
+      "screen": null,
+      "x": 0,
+      "y": 1.1,
+      "z": -1000,
+      "scale": 0.8244,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-nga-98872",
+      "source": {
+       "kind": "asset",
+       "id": "u_5m0ukirw0o"
+      }
+     },
+     {
+      "id": "l_r03xgiscfh",
+      "screen": null,
+      "x": -0.4,
+      "y": -240,
+      "z": -290,
+      "scale": 0.3851,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-nga-98872 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_26g58we3r2"
+      },
+      "adjust": {
+       "brightness": -37
+      }
+     },
+     {
+      "id": "l_h57kaqjcfh",
+      "screen": null,
+      "x": 11.9,
+      "y": -694,
+      "z": -190,
+      "scale": 0.2128,
+      "rotation": 16,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-kb_dk-object633080 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_8qxkqas5n0"
+      },
+      "adjust": {
+       "brightness": -57,
+       "contrast": 38
+      }
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_88tfy2acfh",
+    "name": "The Narrator",
+    "kind": "archetype",
+    "genres": [
+     "narrator"
+    ],
+    "shape": "pane",
+    "backdrop": "#e9dcc0",
+    "layers": [
+     {
+      "id": "l_5rm9v8rcfh",
+      "screen": null,
+      "x": 44.5,
+      "y": -76.9,
+      "z": -680,
+      "scale": 0.5508,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "person",
+      "source": {
+       "kind": "asset",
+       "id": "u_5msrugz59l"
+      }
+     },
+     {
+      "id": "l_cgslgu0cfh",
+      "screen": null,
+      "x": -791.4,
+      "y": -1097.6,
+      "z": -590,
+      "scale": 0.8691,
+      "rotation": 6,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-met-441354 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_oftcldoegt"
+      },
+      "adjust": {
+       "brightness": -31,
+       "contrast": 15,
+       "saturation": 15,
+       "warmth": -17,
+       "tint": 27
+      }
+     },
+     {
+      "id": "l_9bsjok9cfh",
+      "screen": null,
+      "x": 621.7,
+      "y": -558.1,
+      "z": -350,
+      "scale": 1.0368,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "220044fgsdl · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_1yn1f2gj8m"
+      },
+      "flipX": true,
+      "adjust": {
+       "hue": -169,
+       "saturation": -63,
+       "warmth": -36,
+       "tint": 20,
+       "contrast": 24
+      }
+     },
+     {
+      "id": "l_5bs858mcfh",
+      "screen": null,
+      "x": -0.9,
+      "y": 88.7,
+      "z": -1750,
+      "scale": 1.5647,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "603836slsdl",
+      "source": {
+       "kind": "asset",
+       "id": "u_q7yephadsx"
+      },
+      "adjust": {
+       "brightness": -26
+      }
+     },
+     {
+      "id": "l_mcv6k01cfh",
+      "screen": null,
+      "x": 329.2,
+      "y": -59.9,
+      "z": -1560,
+      "scale": 0.9711,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0.77,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "curtain",
+      "source": {
+       "kind": "asset",
+       "id": "u_a7cbo7szai"
+      },
+      "adjust": {
+       "hue": -22,
+       "saturation": -31,
+       "warmth": 37,
+       "contrast": 20
+      }
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_n861f0kcfh",
+    "name": "The Everyman",
+    "kind": "archetype",
+    "genres": [
+     "everyman"
+    ],
+    "shape": "pane",
+    "backdrop": "#d8c7a3",
+    "layers": [
+     {
+      "id": "l_tgs0xr5cfh",
+      "screen": null,
+      "x": 30.5,
+      "y": -181.5,
+      "z": -1000,
+      "scale": 0.1751,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image",
+      "source": {
+       "kind": "asset",
+       "id": "u_3a9xg4zdhi"
+      },
+      "adjust": {
+       "brightness": 32,
+       "contrast": 3,
+       "highlights": 24,
+       "saturation": -11
+      }
+     },
+     {
+      "id": "l_0kxajstcfh",
+      "screen": null,
+      "x": 332.3,
+      "y": 146.2,
+      "z": -710,
+      "scale": 0.2495,
+      "rotation": -5,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-masterworks-q588695 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_a4yt05jdxj"
+      },
+      "flipX": true,
+      "adjust": {
+       "hue": 4,
+       "brightness": -14
+      }
+     },
+     {
+      "id": "l_ikoncfbcfh",
+      "screen": null,
+      "x": 446.1,
+      "y": 2,
+      "z": -1330,
+      "scale": 0.2976,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-aic-191183",
+      "source": {
+       "kind": "asset",
+       "id": "u_6zjks655dm"
+      },
+      "adjust": {
+       "brightness": 30,
+       "warmth": 15,
+       "contrast": 7
+      }
+     },
+     {
+      "id": "l_t0w7uiacfh",
+      "screen": null,
+      "x": -706.8,
+      "y": -1064.8,
+      "z": -940,
+      "scale": 0.7023,
+      "rotation": -7,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-met-441354 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_oftcldoegt"
+      },
+      "adjust": {
+       "warmth": 75,
+       "saturation": -38,
+       "brightness": -85,
+       "contrast": 14
+      }
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_qu1vdjvcfh",
+    "name": "The Blank Page",
+    "kind": "archetype",
+    "genres": [
+     "blank-page"
+    ],
+    "shape": "pane",
+    "backdrop": "#f4ecdc",
+    "layers": [
+     {
+      "id": "l_gfhwf0jcfh",
+      "screen": null,
+      "x": -13.1,
+      "y": -248.7,
+      "z": -570,
+      "scale": 0.4346,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image",
+      "source": {
+       "kind": "asset",
+       "id": "u_enmakj27we"
+      }
+     },
+     {
+      "id": "l_fparxaqcfh",
+      "screen": null,
+      "x": 506.4,
+      "y": 0,
+      "z": -1370,
+      "scale": 0.765,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-met-13210",
+      "source": {
+       "kind": "asset",
+       "id": "u_2mho8pvqp4"
+      }
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_dup20wgj0j",
+    "name": "Fantasy",
+    "kind": "genre",
+    "genres": [
+     "Fantasy",
+     "Romantasy"
+    ],
+    "shape": "pane",
+    "backdrop": "#e9dfc7",
+    "layers": [
+     {
+      "id": "l_55uf6ltj1c",
+      "screen": null,
+      "x": -383,
+      "y": -496.7,
+      "z": -1000,
+      "scale": 2.164,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "fallen girl",
+      "source": {
+       "kind": "cutout",
+       "id": "c_xkq1wpmwg4"
+      },
+      "adjust": {
+       "brightness": -54
+      }
+     },
+     {
+      "id": "l_4afnntoj1c",
+      "screen": null,
+      "x": 40.8,
+      "y": 306.9,
+      "z": -1030,
+      "scale": 1.501,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "fairy night",
+      "source": {
+       "kind": "asset",
+       "id": "plate-252"
+      },
+      "adjust": {
+       "brightness": -88,
+       "contrast": 27,
+       "saturation": 30,
+       "warmth": -14
+      }
+     },
+     {
+      "id": "l_l4tpxm5j1c",
+      "screen": null,
+      "x": 227.5,
+      "y": 201,
+      "z": -1020,
+      "scale": 1.1039,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "parrish sea",
+      "source": {
+       "kind": "cutout",
+       "id": "c_sx5fc4b914"
+      },
+      "adjust": {
+       "brightness": -88,
+       "contrast": 1,
+       "saturation": 37,
+       "warmth": -36
+      }
+     },
+     {
+      "id": "l_qrmvvo9j1c",
+      "screen": null,
+      "x": 1.9,
+      "y": -253.3,
+      "z": -990,
+      "scale": 0.8631,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "pointer",
+      "source": {
+       "kind": "cutout",
+       "id": "c_dexh3ek5yd"
+      },
+      "adjust": {
+       "brightness": -9,
+       "contrast": 15,
+       "saturation": 67,
+       "warmth": -28
+      }
+     },
+     {
+      "id": "l_39o2jbcj1c",
+      "screen": null,
+      "x": 120.5,
+      "y": 331.2,
+      "z": -1010,
+      "scale": 0.4942,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "fairies",
+      "source": {
+       "kind": "cutout",
+       "id": "c_gna4rloo9b"
+      },
+      "adjust": {
+       "brightness": 12
+      }
+     },
+     {
+      "id": "l_9texa4nago",
+      "screen": null,
+      "x": 0,
+      "y": 0,
+      "z": -1000,
+      "scale": 1.077,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image",
+      "source": {
+       "kind": "asset",
+       "id": "u_h6c3qi0ago"
+      },
+      "softness": 0.2
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_054c7pzj1c",
+    "name": "Science fiction",
+    "kind": "genre",
+    "genres": [
+     "Science fiction",
+     "Scifi",
+     "Sci-fi"
+    ],
+    "shape": "pane",
+    "backdrop": "#d9dfe0",
+    "layers": [
+     {
+      "id": "l_3ghek4oj1w",
+      "screen": null,
+      "x": 0.3,
+      "y": 0.4,
+      "z": -1000,
+      "scale": 0.8504,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "background",
+      "source": {
+       "kind": "asset",
+       "id": "u_4r61afgjuu"
+      },
+      "adjust": {
+       "brightness": -21,
+       "contrast": 8
+      }
+     },
+     {
+      "id": "l_6elnva6j1w",
+      "screen": null,
+      "x": 117.2,
+      "y": -301,
+      "z": -830,
+      "scale": 0.1527,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "astronaut",
+      "source": {
+       "kind": "cutout",
+       "id": "c_4kuj4ezwhp"
+      },
+      "adjust": {
+       "warmth": -100,
+       "hue": 1,
+       "saturation": -44,
+       "tint": -90,
+       "contrast": 19
+      }
+     },
+     {
+      "id": "l_2jlxlnqj1w",
+      "screen": null,
+      "x": -105.5,
+      "y": 649.4,
+      "z": -940,
+      "scale": 0.4828,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "plane",
+      "source": {
+       "kind": "cutout",
+       "id": "c_2lh94rboyj"
+      },
+      "adjust": {
+       "warmth": -69,
+       "tint": -51,
+       "hue": 5,
+       "saturation": -16
+      }
+     },
+     {
+      "id": "l_wxs3ugej1w",
+      "screen": null,
+      "x": 28.1,
+      "y": 406.1,
+      "z": -970,
+      "scale": 0.5558,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "satellite",
+      "source": {
+       "kind": "cutout",
+       "id": "c_t7gker388g"
+      }
+     },
+     {
+      "id": "l_b9lxo0lj1w",
+      "screen": null,
+      "x": -15.8,
+      "y": -498.8,
+      "z": -250,
+      "scale": 0.198,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-nga-139458 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_fw5rdqk3gp"
+      },
+      "adjust": {
+       "warmth": -80,
+       "tint": -31,
+       "brightness": -39,
+       "saturation": -29,
+       "contrast": 23,
+       "hue": 12
+      }
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_zlqdko5j1w",
+    "name": "Thriller",
+    "kind": "genre",
+    "genres": [
+     "Mystery",
+     "Thriller"
+    ],
+    "shape": "pane",
+    "backdrop": "#ead6c0",
+    "layers": [
+     {
+      "id": "l_t4sq9dzj1w",
+      "screen": null,
+      "x": -2,
+      "y": 117.6,
+      "z": -1050,
+      "scale": 0.9964,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-mia-3296",
+      "source": {
+       "kind": "asset",
+       "id": "u_40jgp9a1vb"
+      },
+      "adjust": {
+       "saturation": -46,
+       "warmth": 30,
+       "hue": -13,
+       "contrast": 26,
+       "highlights": 59,
+       "brightness": 9
+      }
+     },
+     {
+      "id": "l_x2zc307j1w",
+      "screen": null,
+      "x": -187.4,
+      "y": -518.9,
+      "z": -1000,
+      "scale": 0.2002,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-aic-129639 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_a7vy81rm4r"
+      },
+      "adjust": {
+       "contrast": 14,
+       "hue": -23,
+       "brightness": -36
+      }
+     },
+     {
+      "id": "l_4c78knsj1w",
+      "screen": null,
+      "x": 147,
+      "y": -263.8,
+      "z": -920,
+      "scale": 0.6187,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0.61,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_ya7kts36fl"
+      },
+      "adjust": {
+       "brightness": -100,
+       "shadows": -60,
+       "highlights": -59,
+       "contrast": 25
+      }
+     },
+     {
+      "id": "l_zmatb3cj1w",
+      "screen": null,
+      "x": -1032.5,
+      "y": -11.9,
+      "z": -1030,
+      "scale": 0.9564,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0.04,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image",
+      "source": {
+       "kind": "asset",
+       "id": "u_dwz5ocjmjc"
+      },
+      "adjust": {
+       "brightness": -100,
+       "contrast": 64,
+       "saturation": 100
+      }
+     },
+     {
+      "id": "l_m7nb7b7j1w",
+      "screen": null,
+      "x": 327.7,
+      "y": 161.6,
+      "z": -1020,
+      "scale": 1.3468,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0.33,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image",
+      "source": {
+       "kind": "asset",
+       "id": "u_9ss6euz8kq"
+      },
+      "adjust": {
+       "brightness": -100,
+       "hue": -43,
+       "contrast": 33
+      }
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_g2bck67j1w",
+    "name": "Any other genre",
+    "kind": "genre",
+    "genres": [],
+    "shape": "pane",
+    "backdrop": "#e9dcc0",
+    "layers": [
+     {
+      "id": "l_08qa8s6j2i",
+      "screen": null,
+      "x": 39.8,
+      "y": 36,
+      "z": -1090,
+      "scale": 0.8634,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0.81,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "window",
+      "source": {
+       "kind": "cutout",
+       "id": "c_bxrwwgtaap"
+      },
+      "adjust": {
+       "highlights": -10,
+       "brightness": -69,
+       "saturation": 10
+      }
+     },
+     {
+      "id": "l_epsu4d6j2i",
+      "screen": null,
+      "x": -12.9,
+      "y": -707.1,
+      "z": -970,
+      "scale": 0.1023,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "bottom stuff",
+      "source": {
+       "kind": "asset",
+       "id": "u_2kmtm2w924"
+      }
+     },
+     {
+      "id": "l_2cwaxiaj2i",
+      "screen": null,
+      "x": 0,
+      "y": 0,
+      "z": -1170,
+      "scale": 0.2007,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-mia-118825",
+      "source": {
+       "kind": "asset",
+       "id": "u_7pi0se8ihp"
+      },
+      "adjust": {
+       "brightness": -49,
+       "contrast": 19
+      }
+     },
+     {
+      "id": "l_4xqu6zwj2i",
+      "screen": null,
+      "x": -311.6,
+      "y": -275.3,
+      "z": -1120,
+      "scale": 0.3313,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0.83,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "leaves",
+      "source": {
+       "kind": "cutout",
+       "id": "c_68b15cnnbi"
+      },
+      "adjust": {
+       "saturation": 75,
+       "hue": 9,
+       "brightness": -25,
+       "contrast": 3
+      }
+     },
+     {
+      "id": "l_8iux25rj2i",
+      "screen": null,
+      "x": -491.3,
+      "y": 172.6,
+      "z": -1000,
+      "scale": 0.188,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0.47,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_tv0vnjm92u"
+      },
+      "adjust": {
+       "brightness": -100,
+       "saturation": 27,
+       "warmth": 15,
+       "contrast": 20
+      }
+     },
+     {
+      "id": "l_ogz61clj2i",
+      "screen": null,
+      "x": 398,
+      "y": -109.8,
+      "z": -1000,
+      "scale": 0.2306,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image",
+      "source": {
+       "kind": "asset",
+       "id": "u_ra50mn07nw"
+      },
+      "adjust": {
+       "brightness": -100,
+       "hue": -11,
+       "saturation": 12,
+       "contrast": 33
+      }
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_yivzmkoj2i",
+    "name": "Literary fiction",
+    "kind": "genre",
+    "genres": [
+     "Literary fiction"
+    ],
+    "shape": "pane",
+    "backdrop": "#e9dfc7",
+    "layers": [
+     {
+      "id": "l_v3edtlzj2i",
+      "screen": null,
+      "x": -71.2,
+      "y": -182.3,
+      "z": -1100,
+      "scale": 0.65,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0.37,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-bhl-65015547 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_t1l1lmdb5o"
+      }
+     },
+     {
+      "id": "l_3rxi883j2i",
+      "screen": null,
+      "x": 350.4,
+      "y": -367.7,
+      "z": -1000,
+      "scale": 0.4257,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "red flower",
+      "source": {
+       "kind": "cutout",
+       "id": "c_2awmf2radp"
+      },
+      "adjust": {
+       "saturation": -41,
+       "warmth": -56,
+       "shadows": 39,
+       "brightness": -38,
+       "contrast": -4
+      }
+     },
+     {
+      "id": "l_j6ngzbnj2i",
+      "screen": null,
+      "x": -0.2,
+      "y": 1.5,
+      "z": -1390,
+      "scale": 1.7323,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Plate 259",
+      "source": {
+       "kind": "asset",
+       "id": "plate-259"
+      },
+      "adjust": {
+       "brightness": -96,
+       "contrast": 22
+      }
+     },
+     {
+      "id": "l_te0zd3bj2i",
+      "screen": null,
+      "x": -339,
+      "y": -502,
+      "z": -940,
+      "scale": 0.1635,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "berries",
+      "source": {
+       "kind": "cutout",
+       "id": "c_dlbhr9ezo7"
+      },
+      "adjust": {
+       "brightness": -70,
+       "contrast": 70,
+       "saturation": -14
+      }
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_pqnsk80j2i",
+    "name": "Romance",
+    "kind": "genre",
+    "genres": [
+     "Romance"
+    ],
+    "shape": "pane",
+    "backdrop": "#d9dfe0",
+    "layers": [
+     {
+      "id": "l_y4k6qz4j2i",
+      "screen": null,
+      "x": 11.8,
+      "y": -215.2,
+      "z": -1000,
+      "scale": 0.1377,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Couple",
+      "source": {
+       "kind": "asset",
+       "id": "u_gsovjxuywn"
+      }
+     },
+     {
+      "id": "l_fk2k9hgj2i",
+      "screen": null,
+      "x": -8,
+      "y": 120,
+      "z": -1100,
+      "scale": 0.3526,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0.61,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Tree",
+      "source": {
+       "kind": "asset",
+       "id": "u_wmxphq6j1r"
+      },
+      "adjust": {
+       "brightness": -48,
+       "contrast": 20
+      }
+     },
+     {
+      "id": "l_452l3kzj2i",
+      "screen": null,
+      "x": -561.8,
+      "y": 181.1,
+      "z": -1120,
+      "scale": 1.1151,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-nga-126145",
+      "source": {
+       "kind": "asset",
+       "id": "u_37n5gnyj3d"
+      },
+      "adjust": {
+       "brightness": -37,
+       "contrast": 25
+      }
+     },
+     {
+      "id": "l_paxth36j2i",
+      "screen": null,
+      "x": 326.3,
+      "y": -1005.4,
+      "z": -990,
+      "scale": 0.872,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "Pasted image",
+      "source": {
+       "kind": "asset",
+       "id": "u_iwzl23gl7y"
+      },
+      "adjust": {
+       "brightness": -50,
+       "contrast": 25
+      }
+     },
+     {
+      "id": "l_km6kg5zj2i",
+      "screen": null,
+      "x": 194.4,
+      "y": 540.5,
+      "z": -940,
+      "scale": 0.2188,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0.38,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arkivism-fsg-FS-7424_12 · piece 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_974h8zfaxh"
+      }
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_e26f5luj2i",
+    "name": "Classics",
+    "kind": "genre",
+    "genres": [
+     "Classics"
+    ],
+    "shape": "pane",
+    "backdrop": "#ead6c0",
+    "layers": [
+     {
+      "id": "l_y6oiddsj2i",
+      "screen": null,
+      "x": 67.2,
+      "y": -461.1,
+      "z": -880,
+      "scale": 0.1578,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "person",
+      "source": {
+       "kind": "asset",
+       "id": "u_lflk8v6qbb"
+      },
+      "adjust": {
+       "brightness": 17
+      }
+     },
+     {
+      "id": "l_8d3236pj2i",
+      "screen": null,
+      "x": 182.1,
+      "y": -78.8,
+      "z": -1370,
+      "scale": 0.4983,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "bg",
+      "source": {
+       "kind": "asset",
+       "id": "u_vcc98ykroq"
+      },
+      "adjust": {
+       "hue": 6
+      }
+     },
+     {
+      "id": "l_j23kei5j2i",
+      "screen": null,
+      "x": 279.3,
+      "y": -30.5,
+      "z": -1130,
+      "scale": 1.3797,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arch 1",
+      "source": {
+       "kind": "cutout",
+       "id": "c_lr9t677l68"
+      },
+      "adjust": {
+       "brightness": -72,
+       "hue": 5,
+       "saturation": 13,
+       "warmth": 11,
+       "tint": -3
+      }
+     },
+     {
+      "id": "l_ba1ykmuj2i",
+      "screen": null,
+      "x": 32.4,
+      "y": -0.3,
+      "z": -1210,
+      "scale": 1.2129,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "arch 2",
+      "source": {
+       "kind": "cutout",
+       "id": "c_d22196mh4n"
+      },
+      "adjust": {
+       "brightness": -28,
+       "hue": 13,
+       "saturation": -13,
+       "warmth": 11,
+       "tint": -6
+      }
+     },
+     {
+      "id": "l_lhnbc26j2i",
+      "screen": null,
+      "x": -169.7,
+      "y": 412.9,
+      "z": -1260,
+      "scale": 0.1947,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "lantern",
+      "source": {
+       "kind": "asset",
+       "id": "u_hh89zhnhzv"
+      },
+      "adjust": {
+       "brightness": -77,
+       "contrast": 79,
+       "hue": 8,
+       "tint": -8,
+       "warmth": 8
+      }
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "layout": "y_xos2upocfi"
+   },
+   {
+    "id": "e_xnnbraaj2i",
+    "name": "Horror",
+    "kind": "genre",
+    "genres": [
+     "Horror"
+    ],
+    "shape": "pane",
+    "backdrop": "#e9dcc0",
+    "layers": [
+     {
+      "id": "l_3y3wh71j2i",
+      "screen": null,
+      "x": -577,
+      "y": 178.7,
+      "z": -1100,
+      "scale": 0.8784,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "bg",
+      "source": {
+       "kind": "asset",
+       "id": "u_v4ps2la1pe"
+      },
+      "adjust": {
+       "contrast": 32,
+       "brightness": -60
+      }
+     },
+     {
+      "id": "l_dxv5o9kj2i",
+      "screen": null,
+      "x": -243.9,
+      "y": -137.5,
+      "z": -980,
+      "scale": 0.5071,
+      "rotation": 13,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0.59,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "trees",
+      "source": {
+       "kind": "cutout",
+       "id": "c_toaimllzkp"
+      },
+      "adjust": {
+       "brightness": -100,
+       "contrast": 16,
+       "highlights": 100,
+       "saturation": -100
+      }
+     },
+     {
+      "id": "l_jpyxierj2i",
+      "screen": null,
+      "x": 80.1,
+      "y": -375.5,
+      "z": -840,
+      "scale": 0.2013,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "monster",
+      "source": {
+       "kind": "asset",
+       "id": "u_fe37unhq15"
+      },
+      "adjust": {
+       "saturation": -100,
+       "contrast": 46,
+       "brightness": 59,
+       "highlights": 100
+      }
+     },
+     {
+      "id": "l_u57duwuj2i",
+      "screen": null,
+      "x": 137,
+      "y": -302.1,
+      "z": -930,
+      "scale": 0.4611,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": false,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 1,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "cyclops",
+      "source": {
+       "kind": "asset",
+       "id": "u_fvpxuz0bfd"
+      },
+      "adjust": {
+       "saturation": -100,
+       "contrast": 57,
+       "brightness": -13,
+       "shadows": -32
+      }
+     },
+     {
+      "id": "l_ogwks1hj2i",
+      "screen": null,
+      "x": -846.9,
+      "y": 21.3,
+      "z": -1000,
+      "scale": 0.799,
+      "rotation": 0,
+      "tiltX": 0,
+      "tiltY": 0,
+      "opacity": 1,
+      "reveal": 1,
+      "pivot": "center",
+      "hidden": true,
+      "locked": false,
+      "border": 0,
+      "borderColor": "#f4ecdc",
+      "shadow": 0.24,
+      "idle": {
+       "type": "none",
+       "amount": 0.5,
+       "period": 4
+      },
+      "tracks": {},
+      "name": "trees2",
+      "source": {
+       "kind": "asset",
+       "id": "u_dwz5ocjmjc"
+      },
+      "adjust": {
+       "brightness": -100,
+       "saturation": -100,
+       "contrast": 63
+      }
+     }
+    ],
+    "enter": {
+     "duration": 2.4,
+     "ease": {
+      "id": "out-quart"
+     },
+     "zoom": 1,
+     "pan": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "layout": "y_xos2upocfi"
+   }
+  ],
+  "fallback": {
+   "archetype": "e_n861f0kcfh",
+   "genre": "e_g2bck67j1w"
+  }
  }
 }

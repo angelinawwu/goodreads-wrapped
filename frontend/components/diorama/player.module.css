@@ -60,11 +60,21 @@
   animation: fadeIn 0.3s ease both;
 }
 .progress span {
+  position: relative;
   flex: 1;
   height: 2px;
   border-radius: 1px;
+  overflow: hidden;
   background: rgba(255, 255, 255, 0.22);
-  transition: background-color 0.2s ease;
+}
+/* The current screen's bar, filled by autoplay every frame (Player sets its scale) */
+.progress span i {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.8);
+  transform: scaleX(0);
+  transform-origin: left;
+  will-change: transform;
 }
 .progress span[data-on='true'] {
   background: rgba(255, 255, 255, 0.8);
@@ -99,19 +109,6 @@
   justify-content: center;
   gap: 8px;
   animation: rise 0.3s cubic-bezier(0.215, 0.61, 0.355, 1) 0.6s both;
-}
-.end button {
-  appearance: none;
-  border: 1px solid rgba(244, 236, 220, 0.35);
-  border-radius: 999px;
-  padding: 9px 16px;
-  background: rgba(27, 25, 21, 0.55);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  color: #f4ecdc;
-  font: 500 13px var(--font-sans), system-ui, sans-serif;
-  cursor: pointer;
-  transition: background-color 0.2s ease;
 }
 .end button:active {
   scale: 0.97;
@@ -210,7 +207,8 @@
   margin-top: 16px;
   padding-inline: 16px;
 }
-.endsActions button {
+.endsActions button,
+.end button {
   appearance: none;
   border: 1px solid rgba(244, 236, 220, 0.35);
   border-radius: 999px;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { scrollRoll, rollRadius } from './parchment';
+import { scrollRoll, rollRadius, WORN } from './parchment';
 import { cameraAt, countAt, cuePose, unfurlAt, lookAt, pageSheetHidden, poseAt, samplePath, turnPose, windowEnterAt, wipedAt, type PageTurn } from './anim';
 import { buildPiece, countedText, drawCounted, pieceKey, sourceSize, type Piece } from './assets';
 import { coverBook, fillOf, passes, sampleOf, skippedScreens } from './data';
@@ -265,8 +265,12 @@ void main() {
       c.rgb = c.rgb * lit * (1.0 - vOcc);
     }
     vec3 rgb = adjust(c.rgb, adjA, adjB, adjC);
-    rgb = adjust(rgb, gradeA, gradeB, gradeC);
-    rgb = mix(rgb, vec3(0.047, 0.031, 0.086), dim) * falloff();
+    // Parchment is like the blank page: worn into its own colour, so the book's grade, the dimming
+    // toward the back of a scene and the light across the frame all pass it by
+    if (scrollOn < 0.5) {
+      rgb = adjust(rgb, gradeA, gradeB, gradeC);
+      rgb = mix(rgb, vec3(0.047, 0.031, 0.086), dim) * falloff();
+    }
     if (pageOn > 0.5) {
       vec4 pg = texture2D(pageMap, vUv);
       // Canvas textures upload unpremultiplied
@@ -327,8 +331,9 @@ float paperTone(vec2 q) {
   float tooth = vnoise(q * 1.7) - 0.5;
   return 1.0 + mottle * 0.13 + fibre * 0.05 + tooth * 0.06;
 }
-// Old paper: browner towards its edges, with a few foxing spots
+// Old paper: worn to a tan (as the scroll's parchment is), browner towards its edges, with a few foxing spots
 vec3 aged(vec3 c, vec2 q, float inside) {
+  c *= vec3(${WORN.join(', ')});
   float edge = 1.0 - smoothstep(0.0, 70.0, inside + (fbm(q * 0.03) - 0.5) * 40.0);
   c *= mix(vec3(1.0), vec3(0.86, 0.76, 0.6), edge * 0.55);
   float fox = smoothstep(0.74, 0.8, fbm(q * 0.05 + 31.7)) * (0.5 + 0.5 * vnoise(q * 0.3));
