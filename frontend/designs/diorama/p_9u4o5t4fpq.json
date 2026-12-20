@@ -7807,8 +7807,14 @@
     "ease": {
      "id": "in-out-cubic"
     },
-    "mode": "turn",
+    "mode": "page",
     "twist": 0,
+    "page": {
+     "corner": "br",
+     "paper": "#efe5d0",
+     "roll": 1,
+     "wipe": true
+    },
     "turn": {
      "out": [],
      "in": [],
