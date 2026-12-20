@@ -152,6 +152,7 @@ export default function Stage() {
         world.render('screen', sr, H, { showHelpers: false, eye, gizmoOn: false });
         const turn = st.fly ? null : pageAt(st.project, st.time);
         if (turn) world.renderPageTurn(turn, sr, H, board, st.time, eye, sel, idleT);
+        world.finish(sr, H);
       }
       if (or && or.w > 0 && orbitRef.current) {
         // A remounted 3D pane gets fresh controls; a drag the old ones were in the middle of is over
