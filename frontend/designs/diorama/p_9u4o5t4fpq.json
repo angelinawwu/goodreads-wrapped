@@ -3817,7 +3817,7 @@
    "id": "l_topwas0001",
    "screen": "s_snxqr7x4nd",
    "x": -54.701171875,
-   "y": 558,
+   "y": 584,
    "z": -1761.5107323272089,
    "scale": 1,
    "rotation": 0,
@@ -3841,7 +3841,7 @@
      {
       "id": "k_mxvdpu5f4",
       "screen": "s_snxqr7x4nd",
-      "v": 558,
+      "v": 584,
       "ease": {
        "id": "travel"
       }
@@ -3849,7 +3849,7 @@
      {
       "id": "k_mxvdpu5f5",
       "screen": "s_8nnf21mta6",
-      "v": 449.26171875,
+      "v": 475.26171875,
       "ease": {
        "id": "travel"
       }
@@ -3897,7 +3897,7 @@
    "id": "l_topaside01",
    "screen": "s_snxqr7x4nd",
    "x": -54.701171875,
-   "y": 514,
+   "y": 500,
    "z": -1761.5107323272089,
    "scale": 1,
    "rotation": 0,
@@ -3921,7 +3921,7 @@
      {
       "id": "k_mxvdpu5f0",
       "screen": "s_snxqr7x4nd",
-      "v": 514,
+      "v": 500,
       "ease": {
        "id": "travel"
       }
@@ -3929,7 +3929,7 @@
      {
       "id": "k_mxvdpu5f1",
       "screen": "s_8nnf21mta6",
-      "v": 405.26171875,
+      "v": 391.26171875,
       "ease": {
        "id": "travel"
       }
