@@ -432,6 +432,8 @@ export type Project = {
   archetypes?: WindowKit;
   /** The end cards: the summaries a reader picks from and saves at the end, see ends.ts */
   ends?: EndKit;
+  /** Set on the home page's book: where the import slot sits over its scene, and what it says, see home.ts */
+  home?: HomeKit;
   createdAt: number;
   updatedAt: number;
 };
@@ -493,6 +495,64 @@ export type WindowKit = {
   /** Layers were brought up to a full shadow, the default since windows were lit as a diorama */
   fullShadow?: boolean;
 };
+
+/* -------------------------------------------------------------- home page -- */
+
+/** Where the reader is in bringing their library in, as the import slot shows it */
+export type SlotState = 'start' | 'exporting' | 'drop' | 'reading';
+
+/**
+ * The import slot: the one piece of the home page that isn't drawn by the
+ * world. The page puts the real buttons here (off to Goodreads' export page,
+ * then choosing or dropping the file), over the book's scene. Centre and size
+ * are fractions of the frame, so it keeps its place if the frame changes.
+ */
+export type HomeSlot = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Roll, degrees */
+  rotation: number;
+  /** Shows once the camera rests on this screen (and on the ones after it). Unset shows from the last screen. */
+  from?: string;
+  /** The card behind the words; empty for none, so the words sit straight on the scene */
+  paper: string;
+  /** Corner radius, frame px */
+  radius: number;
+  /** Inner space, frame px */
+  pad: number;
+  /** Drop shadow onto the scene, 0–1 */
+  shadow: number;
+  align: 'left' | 'center';
+  ink: string;
+  /** Heading type */
+  font: string;
+  size: number;
+  weight: number;
+  italic: boolean;
+  /** Everything under the heading */
+  bodyFont: string;
+  bodySize: number;
+  /** The main button */
+  button: string;
+  buttonInk: string;
+  /** Words for each state; `steps` holds one step a line */
+  copy: {
+    title: string;
+    sub: string;
+    go: string;
+    quiet: string;
+    steps: string;
+    choose: string;
+    reopen: string;
+    drop: string;
+    reading: string;
+    readingSub: string;
+  };
+};
+
+export type HomeKit = { slot: HomeSlot };
 
 /* -------------------------------------------------------------- end cards -- */
 

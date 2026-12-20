@@ -11,6 +11,7 @@ import { atDistance, framePoint, placeAsset, placeCutout } from './place';
 import { disk } from './persist';
 import { selectedLayerIds, useStudio } from './store';
 import { World, type Board, type Rect } from './world';
+import HomeStage from './HomeStage';
 import s from './diorama.module.css';
 
 /* A frame counter overlays subscribe to, so only they re-render every frame. */
@@ -844,7 +845,8 @@ function ScreenPane({ paneRef }: { paneRef: React.RefObject<HTMLDivElement | nul
           />
         )}
       </svg>
-      {empty && (
+      {project.home && <HomeStage fit={(r) => boardFor(useStudio.getState(), r)} />}
+      {empty && !project.home && (
         <div className={s.emptyCard} style={{ transform: `translate(${frameRect.x}px, ${frameRect.y}px)`, width: frameRect.w, height: frameRect.h }}>
           <p className={s.emptyTitle}>Every story starts on a page.</p>
           <p className={s.faint}>Drag in a plate, or add text and shapes from the top bar.</p>

@@ -49,7 +49,9 @@ export type Selection =
   /** A colour key: a layer's, or the book's grade when owner is null */
   | { kind: 'look'; owner: LookOwner; key: string }
   /** Several keys at once, of any rows (layer keys and colour keys mixed) */
-  | { kind: 'keys'; keys: KeyRef[] };
+  | { kind: 'keys'; keys: KeyRef[] }
+  /** The home page's import slot (home.ts) */
+  | { kind: 'slot' };
 
 /** One key on the timeline: a layer property's (prop set) or a colour key (prop null; owner null for the book's grade) */
 export type KeyRef = { owner: LookOwner; prop: Prop | null; key: string };

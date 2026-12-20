@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
-import { AppWindow, BookOpen, ChevronDown, Copy, FilePlus2, LayoutList, PanelsTopLeft, Pencil, Play, Redo2, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { AppWindow, ArrowLeft, BookOpen, ChevronDown, Copy, FilePlus2, House, LayoutList, PanelsTopLeft, Pencil, Play, Redo2, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import { addPlaceholderScreens, missingBeats } from './placeholders';
+import { newHomeBook } from './home';
 import { atRest, locate, poseAt, reopened, SCROLL_CUE } from './anim';
 import { InsertBar, insertCover, insertShape, insertText, ShortcutsButton } from './Insert';
 import { newProject, uid, type CameraPose, type Layer, type Project } from './model';
@@ -25,6 +26,10 @@ import { fontVariables } from '../cutout/fonts';
 import s from './diorama.module.css';
 
 const LAST = 'last-book';
+/** The 2026 story's book, to go back to from the home page when no other was open first */
+const STORY = 'p_9u4o5t4fpq';
+/** The book open before the home page, to go back to */
+let storyBook: string | null = null;
 
 export default function Studio() {
   const hydrated = useStudio((st) => st.hydrated);
@@ -160,6 +165,22 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
     openBook(p);
     toast.success('Duplicated. You’re in the copy.');
   };
+  const home = !!project.home;
+  /** Over to the home page's book (made the first time, from this book's plates and pieces), or back to the story */
+  const toggleHome = () => {
+    if (home) {
+      const back = books.find((b) => b.id === storyBook && !b.home) ?? books.find((b) => b.id === STORY) ?? books.find((b) => !b.home);
+      if (back) openBook(back);
+      return;
+    }
+    storyBook = project.id;
+    const have = books.find((b) => b.home);
+    if (have) return openBook(have);
+    const p = newHomeBook(project);
+    setBooks([p, ...books]);
+    openBook(p);
+    toast.success('Made the home page', { description: 'A book of its own, with this book’s plates and pieces to build it from.' });
+  };
   const rename = () => {
     const name = window.prompt('Name this book', project.name)?.trim();
     if (name) st.edit((p) => ({ ...p, name }));
@@ -179,6 +200,9 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
         <BookOpen size={15} />
         <span>Diorama</span>
       </div>
+      <button className={s.btn} data-on={home} onClick={toggleHome} title={home ? 'Back to the story' : 'The home page: a scene of its own, with the import slot where the page’s buttons go'}>
+        {home ? <ArrowLeft size={13} /> : <House size={13} />} {home ? 'Story' : 'Home page'}
+      </button>
       <div className={s.bookPicker} ref={menu}>
         <button className={s.bookBtn} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
           <span className={s.bookName}>{project.name}</span>
@@ -225,6 +249,8 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
       <div className={s.spacer} />
       <InsertBar />
       <div className={s.spacer} />
+{!home && (
+        <>
       <button className={s.btn} onClick={() => st.set('windows', 'genres')} title="Genre windows: a scene for each kind of genre, for the Top genres page">
         <AppWindow size={13} /> Windows
       </button>
@@ -234,6 +260,8 @@ function TopBar({ books, setBooks }: { books: Project[]; setBooks: (b: Project[]
       <button className={s.btn} onClick={() => st.set('windows', 'ends')} title="End cards: the summaries a reader picks from and saves at the end">
         <PanelsTopLeft size={13} /> End cards
       </button>
+        </>
+      )}
       <div className={s.iconRow}>
         <button className={s.iconBtn} disabled={!canUndo} onClick={() => st.undo()} title="Undo (⌘Z)">
           <Undo2 size={14} />
