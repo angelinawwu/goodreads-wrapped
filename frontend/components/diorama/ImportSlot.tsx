@@ -17,6 +17,8 @@ export type SlotActions = {
   onQuiet?: () => void;
   onChoose?: () => void;
   onReopen?: () => void;
+  /** Where Go and Reopen lead: given, they're links that open it in a new tab (the page); without it, plain buttons (the studio) */
+  goHref?: string;
 };
 
 type Props = SlotActions & {
@@ -33,7 +35,7 @@ type Props = SlotActions & {
   onBoxDown?: (e: ReactPointerEvent<HTMLElement>, part: 'move' | 'resize' | 'rotate') => void;
 };
 
-export default function ImportSlot({ slot, state, frame, zoom, note, selected, editing, onBoxDown, onGo, onQuiet, onChoose, onReopen }: Props) {
+export default function ImportSlot({ slot, state, frame, zoom, note, selected, editing, onBoxDown, onGo, onQuiet, onChoose, onReopen, goHref }: Props) {
   const w = slot.w * frame.w;
   const hgt = slot.h * frame.h;
   const box = {
@@ -60,6 +62,18 @@ export default function ImportSlot({ slot, state, frame, zoom, note, selected, e
   const c = slot.copy;
   const steps = c.steps.split('\n').map((x) => x.trim()).filter(Boolean);
   const actions = slot.align === 'center' ? h.actions : `${h.actions} ${h.actionsLeft}`;
+  // A real link, not window.open: a plain new tab on desktop, and on a phone the system can hand it to
+  // the Goodreads app before any tab is made, rather than leaving a blank one behind
+  const goLink = (className: string, onClick: (() => void) | undefined, label: string) =>
+    goHref ? (
+      <a href={goHref} target="_blank" rel="noopener noreferrer" className={className} onClick={onClick} tabIndex={editing ? -1 : undefined}>
+        {label}
+      </a>
+    ) : (
+      <button type="button" className={className} onClick={onClick} tabIndex={editing ? -1 : undefined}>
+        {label}
+      </button>
+    );
 
   return (
     <div
@@ -98,11 +112,7 @@ export default function ImportSlot({ slot, state, frame, zoom, note, selected, e
               <button type="button" className={h.go} onClick={onChoose} tabIndex={editing ? -1 : undefined}>
                 {c.choose}
               </button>
-              {c.reopen && (
-                <button type="button" className={h.quiet} onClick={onReopen} tabIndex={editing ? -1 : undefined}>
-                  {c.reopen}
-                </button>
-              )}
+              {c.reopen && goLink(h.quiet, onReopen, c.reopen)}
             </div>
           </div>
         ) : (
@@ -112,9 +122,7 @@ export default function ImportSlot({ slot, state, frame, zoom, note, selected, e
             </p>
             {(note || c.sub) && <p className={h.small}>{note ?? c.sub}</p>}
             <div className={actions}>
-              <button type="button" className={h.go} onClick={onGo} tabIndex={editing ? -1 : undefined}>
-                {c.go}
-              </button>
+              {goLink(h.go, onGo, c.go)}
               {c.quiet && (
                 <button type="button" className={h.quiet} onClick={onQuiet} tabIndex={editing ? -1 : undefined}>
                   {c.quiet}

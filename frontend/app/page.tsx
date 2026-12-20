@@ -31,16 +31,6 @@ type OpenFilePicker = (options: {
 
 const subscribe = () => () => {};
 
-/** Goodreads beside this page rather than over it, so the steps stay in view. Phones just get a tab. */
-function openGoodreads() {
-  const w = 640;
-  const h = Math.min(860, screen.availHeight);
-  const left = Math.max(0, screen.availWidth - w);
-  // noopener: Goodreads gets no handle on this page. It also means we can't watch the popup, so
-  // coming back is noticed by focus instead
-  window.open(EXPORT_URL, 'goodreads-export', `noopener,popup,width=${w},height=${h},left=${left},top=0`);
-}
-
 type Phase =
   | { name: 'idle'; error?: string }
   | { name: 'fetching'; count: number }
@@ -162,8 +152,8 @@ export default function Home() {
     setPhase((p) => (p.name === 'idle' && p.error ? { name: 'idle' } : p));
   };
 
+  // The link itself opens Goodreads in a new tab (see ImportSlot); this just moves the steps along
   const onOpenGoodreads = () => {
-    openGoodreads();
     openedAt.current = Date.now();
     setBack(false);
     goTo('exporting');
@@ -256,6 +246,7 @@ export default function Home() {
         step={step}
         onStep={goTo}
         onOpenGoodreads={onOpenGoodreads}
+        exportUrl={EXPORT_URL}
         back={back}
         touch={phone}
         fine={
