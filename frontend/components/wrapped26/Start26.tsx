@@ -169,7 +169,7 @@ function Slip({
                 <li>
                   Click <b>Export Library</b>.
                 </li>
-                <li>Wait for “Your export from…”, or refresh.</li>
+                <li>Wait for “Your export from [date]”, or refresh.</li>
                 <li>Click it, then drop the file here.</li>
               </ol>
             )}

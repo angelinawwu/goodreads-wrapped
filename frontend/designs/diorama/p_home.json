@@ -2024,7 +2024,7 @@
     "sub": "It takes two clicks on Goodreads.",
     "go": "Open Goodreads",
     "quiet": "I have the file!",
-    "steps": "Click Export Library.\nWait for “Your export from…”, or refresh.\nClick it, then drop the file here.",
+    "steps": "Click Export Library.\nWait for “Your export from [date]”, or refresh.\nClick it, then drop the file here.",
     "choose": "Select file",
     "reopen": "Reopen Goodreads",
     "drop": "Let go to start",
