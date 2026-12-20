@@ -180,6 +180,12 @@ export function TextFields({ layer, onPatch }: { layer: Layer; onPatch?: LayerPa
       <Swatches value={t.color} onChange={(c) => set({ color: c }, `tcolor-${layer.id}`)} palette={INK_SWATCHES} />
       <Choice label="Style" value={t.style ?? 'plain'} options={[['plain', 'Plain'], ['scroll', 'Scroll']]} onChange={(v) => set({ style: v === 'scroll' ? 'scroll' : undefined })} />
       {t.style === 'scroll' && <p className={s.hint}>Written on old parchment that unfurls as it comes in and rolls back up as it goes.</p>}
+      {t.style === 'scroll' && (
+        <div className={s.grid2}>
+          <NumberField label="Margin ↔" value={t.scrollPad?.x ?? 1} step={0.05} digits={2} min={0.2} max={4} onChange={(v, tag) => set({ scrollPad: { x: v, y: t.scrollPad?.y ?? 1 } }, tag)} title="Room either side of the type, times the usual" />
+          <NumberField label="Margin ↕" value={t.scrollPad?.y ?? 1} step={0.05} digits={2} min={0.2} max={4} onChange={(v, tag) => set({ scrollPad: { x: t.scrollPad?.x ?? 1, y: v } }, tag)} title="Room above and below the type, times the usual" />
+        </div>
+      )}
       <Choice label="Finish" value={t.finish} options={[['ink', 'Ink'], ['pressed', 'Pressed'], ['raised', 'Raised']]} onChange={(finish) => set({ finish })} />
       <Choice label="Initial" value={t.initial} options={[['none', 'None'], ['drop', 'Drop'], ['illuminated', 'Illuminated']]} onChange={(initial) => set({ initial })} />
       {t.initial !== 'none' && <Swatches value={t.initialColor} onChange={(c) => set({ initialColor: c }, `icolor-${layer.id}`)} palette={INK_SWATCHES} />}

@@ -94,24 +94,21 @@ export function zoomOutAt(project: Pick<Project, 'screens'>, layer: Layer, t: nu
   return 1 - clamp(ease(to.travel.ease, (t - start) / Math.max(1e-4, to.t - start)), 0, 1);
 }
 
-/** How far a bar swings at most, as a share of its own length */
-const JOSTLE_AMP = 0.14;
-/** The longest any bar may reach while jostling, as a fraction of the frame from the bars' left edge */
-const JOSTLE_REACH = 0.9 - BAR_LEFT;
+/** The shortest a bar starts at, as a share of its settled length */
+const GROW_FROM = 0.08;
+/** When the bars start growing, as a share of the travel onto their screen (the zoom out is mostly done by then) */
+const GROW_START = 0.55;
+/** Seconds after landing that the last bar reaches its length */
+const GROW_AFTER = 0.5;
+/** Seconds between one bar starting to grow and the next */
+const GROW_STAGGER = 0.06;
 
 /**
- * The bars, before they settle, as times their settled length. They move
- * across the travel onto their screen, from the moment it starts (when the
- * bars first come into view) to the moment it lands, and are still from
- * then on: each grows and shrinks a little against the others, like a count
- * still coming in, then rests on its share. Null while they're still.
- *
- * Each bar sways on one slow sine of its own, about one swing across the
- * travel, so no two move in step, under a p²(1 − p)² envelope that rises
- * from and falls back to nothing with zero slope at both ends: the bars
- * leave and reach their lengths without a jolt in speed. The swing is
- * centred so a bar never grows past the frame; the longest has no room, so
- * it only dips and comes back.
+ * The bars, before they settle, as times their settled length: each grows
+ * out from short to its share, one after another, easing out as it arrives,
+ * from late in the travel onto their screen to just after it lands. The top
+ * genre's bar is the window the camera pulls back out of, so it stays full.
+ * Null once they've settled (and before they start).
  */
 export function jostleAt(project: Pick<Project, 'screens'>, layer: Layer, t: number, widths: number[]): number[] | null {
   if (!isBars(layer) || !layer.screen) return null;
@@ -120,14 +117,15 @@ export function jostleAt(project: Pick<Project, 'screens'>, layer: Layer, t: num
   const from = screens[i - 1], to = screens[i];
   if (!from || !to) return null;
   const start = from.t + from.hold;
-  if (t <= start || t >= to.t) return null;
-  const p = (t - start) / Math.max(1e-4, to.t - start);
-  const env = 16 * p * p * (1 - p) * (1 - p);
-  return widths.map((w, j) => {
-    // Between 0.8 and 1.4 swings across the travel, each bar starting at its own point in it
-    const cycles = 0.8 + ((j * 0.23) % 0.6);
-    const sway = Math.sin(2 * Math.PI * cycles * p + j * 1.9);
-    const up = clamp(JOSTLE_REACH / Math.max(1e-6, w) - 1, 0, JOSTLE_AMP), down = JOSTLE_AMP;
-    return 1 + env * ((up - down) / 2 + ((up + down) / 2) * sway);
+  const g0 = start + (to.t - start) * GROW_START;
+  const n = widths.length;
+  const dur = Math.max(0.2, to.t + GROW_AFTER - g0 - GROW_STAGGER * Math.max(0, n - 2));
+  if (t <= start || t >= to.t + GROW_AFTER) return null;
+  return widths.map((_, j) => {
+    if (j === 0) return 1;
+    const q = clamp((t - g0 - GROW_STAGGER * (j - 1)) / dur, 0, 1);
+    // ease-out-cubic
+    const e = 1 - Math.pow(1 - q, 3);
+    return GROW_FROM + (1 - GROW_FROM) * e;
   });
 }

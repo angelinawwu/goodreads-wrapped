@@ -57,7 +57,7 @@ export const STORYBOARD: BeatDef[] = [
   { id: 'genres', storyboard: 11, show: (r) => r.genres.length >= 2, lines: ['genresLine'] },
   // Only turn dark if something dark follows
   { id: 'darker', storyboard: 12, show: (r) => pileShows(r) || dnfShows(r) || takeShows(r), lines: ['darkerLine'] },
-  { id: 'pile', storyboard: 13, show: pileShows, lines: ['pileLine', 'pileAside'] },
+  { id: 'pile', storyboard: 13, show: pileShows, lines: ['pileLine', 'pileAside', 'pileQuip'] },
   { id: 'dnf', storyboard: null, show: dnfShows, lines: ['dnfLine', 'dnfAside'] },
   { id: 'hotTake', storyboard: 14, show: takeShows, lines: ['hotTakeLine', 'hotTakeAside'] },
   { id: 'role', storyboard: 15, show: () => true, lines: ['roleLine'] },

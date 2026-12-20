@@ -2,10 +2,11 @@ import { lookupAuthor } from '@/lib/wrapped/author';
 import { COVER_SIZE, familyOf, paperGrain } from './make';
 
 /**
- * The "Top author photo" cover slot: a cabinet card, the author's portrait in
- * an oval with a gilt rule, their name set under it. With no photo (none found,
- * a tie, or the image won't load) the oval holds their initial, illuminated,
- * so a screen designed round the photo still has something to show.
+ * The "Top author photo" cover slot: just the author's portrait, no frame, so it
+ * sits over their name on its own. With no photo (none found, a tie, or the
+ * image won't load) it's a cabinet card with their initial, illuminated, so a
+ * screen designed round the photo still shows something in the Studio; the
+ * story hides the slot then ({hasTopAuthorPhoto}).
  */
 
 export const PORTRAIT_SLOT = 'topAuthor';
@@ -30,8 +31,31 @@ const INK = '#2b2620';
 const GILT = '#b4893a';
 const NIGHT = '#33476b';
 
-/** The card: the photo in the oval, else the initial */
+/** The photo on its own: cropped to the slot from the top, where the face is, its corners just softened */
+function drawBare(img: HTMLImageElement): HTMLCanvasElement {
+  const { w: W, h: H } = COVER_SIZE;
+  const R = 3;
+  const c = document.createElement('canvas');
+  c.width = W * R;
+  c.height = H * R;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.scale(R, R);
+  ctx.beginPath();
+  ctx.roundRect(0, 0, W, H, 4);
+  ctx.clip();
+  const k = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+  const iw = img.naturalWidth * k, ih = img.naturalHeight * k;
+  ctx.imageSmoothingQuality = 'high';
+  // Warmed a little, to sit on paper (ignored where canvas filters aren't supported)
+  ctx.filter = 'sepia(0.25) contrast(1.03) saturate(0.88)';
+  ctx.drawImage(img, (W - iw) / 2, -Math.max(0, ih - H) * 0.15, iw, ih);
+  ctx.filter = 'none';
+  return c;
+}
+
+/** The photo on its own, else a card with the initial */
 export async function drawPortrait(sitter: Sitter, img: HTMLImageElement | null): Promise<HTMLCanvasElement> {
+  if (img) return drawBare(img);
   const { w: W, h: H } = COVER_SIZE;
   const R = 3;
   const display = familyOf('display'), cook = familyOf('cook');
@@ -58,31 +82,14 @@ export async function drawPortrait(sitter: Sitter, img: HTMLImageElement | null)
   ctx.beginPath();
   ctx.ellipse(ox, oy, rx, ry, 0, 0, Math.PI * 2);
   ctx.clip();
-  if (img) {
-    // Fills the oval, kept to the top of a tall photo where the face is
-    const k = Math.max((rx * 2) / img.naturalWidth, (ry * 2) / img.naturalHeight);
-    const iw = img.naturalWidth * k, ih = img.naturalHeight * k;
-    ctx.imageSmoothingQuality = 'high';
-    // Warmed a little, to sit on paper (ignored where canvas filters aren't supported)
-    ctx.filter = 'sepia(0.3) contrast(1.04) saturate(0.85)';
-    ctx.drawImage(img, ox - iw / 2, oy - ry - Math.max(0, ih - ry * 2) * 0.2, iw, ih);
-    ctx.filter = 'none';
-    // A vignette into the mount
-    const v = ctx.createRadialGradient(ox, oy, ry * 0.55, ox, oy, ry * 1.05);
-    v.addColorStop(0, 'rgba(43,38,32,0)');
-    v.addColorStop(1, 'rgba(43,38,32,0.35)');
-    ctx.fillStyle = v;
-    ctx.fillRect(ox - rx, oy - ry, rx * 2, ry * 2);
-  } else {
-    // The illuminated initial: a night-blue ground, gilt letter
-    ctx.fillStyle = NIGHT;
-    ctx.fillRect(ox - rx, oy - ry, rx * 2, ry * 2);
-    ctx.font = `700 ${ry * 1.05}px ${cook}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#f1dca0';
-    ctx.fillText(sitter.initial || '?', ox, oy + ry * 0.06);
-  }
+  // The illuminated initial
+  ctx.fillStyle = NIGHT;
+  ctx.fillRect(ox - rx, oy - ry, rx * 2, ry * 2);
+  ctx.font = `700 ${ry * 1.05}px ${cook}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f1dca0';
+  ctx.fillText(sitter.initial || '?', ox, oy + ry * 0.06);
   ctx.restore();
   // The gilt rules round the oval
   ctx.strokeStyle = GILT;

@@ -62,6 +62,15 @@ export function tokensFor(story: Story): Record<string, string> {
   t.genres = num(r.genres.length);
   for (let i = 0; i < 4; i++) t[`guess${i + 1}`] = r.guess?.[i]?.label ?? '';
   t.guessAnswer = num(r.guess ? r.guess.findIndex((c) => c.kind === 'top') + 1 : 0);
+  // The genre windows, shuffled by the reader's seed: "1,0,2" puts genre 2 in the top window
+  const doors = Math.min(3, r.genres.length);
+  const order = Array.from({ length: doors }, (_, i) => i);
+  for (let i = doors - 1, k = Math.abs(r.seed); i > 0; i--, k = Math.floor(k / 7) + 13) {
+    const j = k % (i + 1);
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  t.doorOrder = order.join(',');
+  for (let i = 0; i < 3; i++) t[`door${i + 1}`] = r.genres[order[i] ?? -1]?.name ?? '';
 
   t.wantToRead = r.pile === null ? '0' : `${num(r.pile)}${r.pileCapped ? '+' : ''}`;
   t.wantToReadDoneBy = r.pileDoneBy ? String(r.pileDoneBy) : '0';
@@ -93,6 +102,11 @@ export function tokensFor(story: Story): Record<string, string> {
   // Every line, said for this reader, whether or not its beat shows
   for (const beat of story.beats) for (const [id, line] of Object.entries(beat.lines)) t[id] = line!.text;
   for (const id of Object.keys(LINES) as LineId[]) t[id] ??= '';
+  // What the genre page asks; the story swaps in its verdict once a window is picked
+  t.guessPrompt = t.guessLine || `Take a guess… what was your top genre of ${r.year}?`;
+  // Its answer, once a window is locked in (the story fills both as the reader picks)
+  t.guessVerdict = '';
+  t.guessLocked = '0';
 
   for (const beat of story.beats) t[`show${beat.id[0].toUpperCase()}${beat.id.slice(1)}`] = beat.show ? '1' : '0';
 

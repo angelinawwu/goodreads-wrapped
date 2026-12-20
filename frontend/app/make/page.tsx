@@ -2,9 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import dynamic from 'next/dynamic';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { track } from '@vercel/analytics';
-import Start26, { type GuideStep, type StartPhase } from '@/components/wrapped26/Start26';
-import { DEMO_LIBRARY } from '@/lib/wrapped/demo';
+import type { GuideStep, StartPhase } from '@/components/wrapped26/Start26';
+import h from '@/components/diorama/home.module.css';
+
+// Diorama Studio homepage renders with WebGL and client fonts
+const HomeBook = dynamic(() => import('@/components/diorama/HomeBook'), {
+  ssr: false,
+  loading: () => <div className="min-h-dvh bg-[#1b1915]" />,
+});
 import { ExportFormatError, parseLibrary } from '@/lib/wrapped/csv';
 import { booksOfYear, buildWrapped, type OtherShelves } from '@/lib/wrapped/process';
 import { ProfileError, countShelf, currentlyReading, fetchLibrary, parseProfileInput, resolveUserId } from '@/lib/wrapped/piratereads';
@@ -45,12 +53,15 @@ export default function Home() {
   const [profile, setProfile] = useState('');
   const [step, setStep] = useState<GuideStep>('start');
   const [back, setBack] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const reduceMotion = useReducedMotion();
   // Read in the browser only: the server has no storage, and no idea what it's running on
   const hasLast = useSyncExternalStore(subscribe, () => !!loadStats(), () => false);
   const phone = useSyncExternalStore(subscribe, () => matchMedia('(pointer: coarse)').matches, () => false);
   const openedAt = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
+  const helpRef = useRef<HTMLDivElement>(null);
 
   const build = useCallback(
     async (library: LibraryBook[], year: number, shelves?: OtherShelves) => {
@@ -177,10 +188,21 @@ export default function Home() {
     }
   };
 
-  const trySample = () => {
-    track('Tried sample');
-    start(DEMO_LIBRARY);
-  };
+  useEffect(() => {
+    if (!helpOpen) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!helpRef.current?.contains(e.target as Node)) setHelpOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setHelpOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [helpOpen]);
 
   // Back from Goodreads (a popup closed or a tab switched back): the file is next
   useEffect(() => {
@@ -224,7 +246,7 @@ export default function Home() {
 
   return (
     <div onDragEnter={onDragEnter} onDragOver={(e) => e.preventDefault()} onDragLeave={onDragLeave} onDrop={onDrop}>
-      <Start26
+      <HomeBook
         phase={shown}
         profile={profile}
         onProfile={setProfile}
@@ -235,36 +257,84 @@ export default function Home() {
         onStep={goTo}
         onOpenGoodreads={onOpenGoodreads}
         back={back}
-        fine={
+        top={
           <>
-            {phone && <p>On a phone? Use your browser, not the Goodreads app: the app can’t export.</p>}
             <p>
-              Your file stays in this browser; only titles, authors and ISBNs go to{' '}
+              Your file stays in this browser. Only titles, authors, and ISBNs go to{' '}
               <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer">
                 Open Library
               </a>
-              .{' '}
-              <button type="button" onClick={trySample} disabled={busy}>
-                See a sample story
-              </button>
-              {hasLast && (
-                <>
-                  {' · '}
-                  <button type="button" onClick={() => router.push('/wrapped')} disabled={busy}>
-                    Open your last one
-                  </button>
-                </>
-              )}
-              {step !== 'profile' && (
-                <>
-                  {' · '}
-                  <button type="button" onClick={() => goTo('profile')} disabled={busy}>
-                    Use a profile link
-                  </button>
-                </>
-              )}
+              —your data is temporary and never stored.
+            </p>
+            <p>
+              Designed and created with love by{' '}
+              <a
+                href="https://angelinawwu.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => track('Clicked Portfolio Link')}
+              >
+                Angelina Wu
+              </a>
+              . Goodreads Wrapped is not affiliated with Goodreads.
             </p>
           </>
+        }
+        fine={
+          <div ref={helpRef} className={h.fineInner}>
+            {phone && (
+              <p className={h.finePhone}>On a phone? Use your browser, not the Goodreads app: the app can’t export.</p>
+            )}
+            <AnimatePresence>
+              {helpOpen && (
+                <div className={h.helpPopoverPos}>
+                  <motion.div
+                    role="dialog"
+                    aria-label="How this works"
+                    className={h.helpPopover}
+                    initial={reduceMotion ? { opacity: 0 } : { opacity: 0, transform: 'scale(0.96) translateY(6px)' }}
+                    animate={reduceMotion ? { opacity: 1 } : { opacity: 1, transform: 'scale(1) translateY(0px)' }}
+                    exit={
+                      reduceMotion
+                        ? { opacity: 0, transition: { duration: 0.12 } }
+                        : { opacity: 0, transform: 'scale(0.98) translateY(3px)', transition: { duration: 0.12 } }
+                    }
+                    transition={{ duration: 0.18, ease: [0.19, 1, 0.22, 1] }}
+                  >
+                    <p>
+                      <strong>How it works:</strong> Export your Goodreads library as a <code>.csv</code> file, then
+                      select or drop it here. On a phone, use your browser—the Goodreads app can’t export.
+                    </p>
+                    <p>
+                      <strong>Privacy:</strong> Your export is parsed right in this browser tab. It’s only kept
+                      temporarily while this tab stays open and is never uploaded or saved. Only book titles, authors,
+                      and ISBNs are sent to{' '}
+                      <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer">
+                        Open Library
+                      </a>{' '}
+                      to look up covers and genres.
+                    </p>
+                  </motion.div>
+                </div>
+              )}
+            </AnimatePresence>
+            <div className={h.fineRow}>
+              {hasLast && (
+                <button type="button" className={h.lastBtn} onClick={() => router.push('/wrapped')} disabled={busy}>
+                  Open your last one
+                </button>
+              )}
+              <button
+                type="button"
+                className={h.helpBtn}
+                onClick={() => setHelpOpen((o) => !o)}
+                aria-expanded={helpOpen}
+                aria-label="Help and privacy"
+              >
+                ?
+              </button>
+            </div>
+          </div>
         }
       />
       <input

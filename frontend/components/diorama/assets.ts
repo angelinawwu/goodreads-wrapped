@@ -205,7 +205,9 @@ function featherEdge(canvas: HTMLCanvasElement, r: number) {
   for (let i = 0; i < a.length; i++) {
     const orig = d[i * 4 + 3];
     if (orig === 0) continue;
-    const k = Math.min(1, Math.max(0, (a[i] / 255 - 0.5) * 2));
+    const u = Math.min(1, Math.max(0, (a[i] / 255 - 0.5) * 2));
+    // Eased both ends, so the fade has no line where it starts or where it reaches full strength
+    const k = u * u * (3 - 2 * u);
     d[i * 4 + 3] = orig * k;
   }
   ctx.putImageData(img, 0, 0);
@@ -375,7 +377,7 @@ function blankFor(W: number, H: number, R: number, seedKey: string) {
 function textBase(layer: Layer, src: TextSource, L: TextLayout, counting = false): Base {
   if (src.style === 'scroll') {
     // Written on parchment: the type is laid into the sheet, which is the whole piece (no border or feather)
-    const box = scrollBox(src.size, L.w, L.h);
+    const box = scrollBox(src.size, L.w, L.h, src.scrollPad);
     const ink = drawText(src, L, 0);
     const R = resFor(box.w, box.h, 3);
     const at = { x: box.x, y: box.y, w: L.w, h: L.h };
@@ -507,7 +509,7 @@ export function sourceSize(layer: Layer, project: Book): { w: number; h: number 
   else if (src.kind === 'text') {
     const L = textLayout(layer, project)!;
     if (src.style === 'scroll') {
-      const box = scrollBox(src.size, L.w, L.h);
+      const box = scrollBox(src.size, L.w, L.h, src.scrollPad);
       [w, h] = [box.w, box.h];
     } else [w, h] = [L.w + pad, L.h + pad];
   } else if (src.kind === 'asset') {
