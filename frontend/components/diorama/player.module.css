@@ -431,14 +431,20 @@
   }
 }
 
-/* ------------------------------------------------ desktop play / pause */
+/* ------------------------------------------- top-right: full screen, play / pause */
 
-/* Phones pause with a finger held down; a pointer gets a button, under the bars */
-.playPause {
+/* Under the bars, in the top-right corner */
+.corner {
   position: absolute;
   top: calc(max(10px, var(--safe-top)) + 12px);
   right: max(10px, var(--safe-x));
-  display: none;
+  display: flex;
+  gap: 6px;
+  animation: fadeIn 0.28s ease both;
+}
+.cornerButton {
+  position: relative;
+  display: grid;
   place-items: center;
   width: 30px;
   height: 30px;
@@ -447,26 +453,50 @@
   background: rgba(20, 16, 14, 0.42);
   color: #f4ecdc;
   cursor: pointer;
-  animation: fadeIn 0.28s ease both;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-.playPause:focus-visible {
+/* A fingertip's worth to hit, around a small button */
+.cornerButton::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+.cornerButton:focus-visible {
   outline: 2px solid #f4ecdc;
   outline-offset: 2px;
 }
-.playPause:active {
+.cornerButton:active {
   transform: scale(0.94);
+}
+@media (hover: hover) and (pointer: fine) {
+  .cornerButton {
+    transition:
+      transform 160ms cubic-bezier(0.23, 1, 0.32, 1),
+      background-color 200ms ease;
+  }
+  .cornerButton:hover {
+    background: rgba(20, 16, 14, 0.7);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cornerButton:active {
+    transform: none;
+  }
+}
+
+/* Phones pause with a finger held down; a pointer gets a button */
+.playPause {
+  display: none;
 }
 @media (hover: hover) and (pointer: fine) {
   .playPause {
     display: grid;
-    transition: background-color 200ms ease;
-  }
-  .playPause:hover {
-    background: rgba(20, 16, 14, 0.7);
   }
 }
-/* Standing in for a phone in /devices (dev only): no pointer-only controls */
-:global(html[data-device]) .playPause {
+/* Standing in for a phone in /devices or recorded in /capture (dev only): no browser controls */
+:global(html[data-device]) .playPause,
+:global(html[data-device]) .fullscreen {
   display: none;
 }
 

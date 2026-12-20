@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Hand, Pause, Play } from 'lucide-react';
+import { ArrowRight, Hand, Maximize, Minimize, Pause, Play } from 'lucide-react';
+import { useFullscreen } from '@/hooks/useFullscreen';
 import { cameraAt, pageAt } from './anim';
 import { buildPiece, loadPlates } from './assets';
 import { fillText, passes, playAs, skippedScreens } from './data';
@@ -82,6 +83,8 @@ export default function Player({
   // The current screen's progress bar, filled every frame
   const fillRef = useRef<HTMLElement>(null);
   const [ready, setReady] = useState(false);
+  // The browser's own full screen (no address bar): a button where the browser allows it
+  const fullscreen = useFullscreen();
   // Full screen: the pins in force (a ref, so /devices can change them live), and the frame they give
   const fitOn = !!responsive?.enabled;
   const rulesRef = useRef({ rules: responsive ?? null, version: 0 });
@@ -434,6 +437,10 @@ export default function Player({
     const down = (e: KeyboardEvent) => {
       const c = ctl.current;
       if (!c || e.metaKey || e.ctrlKey || e.altKey) return;
+      // Space or Enter on a focused button presses that button, not the story
+      if ((e.key === ' ' || e.key === 'Enter') && e.target instanceof HTMLElement && e.target.closest('button')) return;
+      // Esc in full screen is the browser's, to leave it: never also out of the story
+      if (e.key === 'Escape' && document.fullscreenElement) return;
       if (endsRef.current) {
         if (e.key === 'Escape') onDone?.();
         return;
@@ -752,17 +759,28 @@ export default function Player({
           </div>
         )}
         {ready && !ends && (
-          <button
-            type="button"
-            className={s.playPause}
-            aria-label={paused ? 'Play' : 'Pause'}
-            aria-pressed={paused}
-            onPointerDown={(e) => e.stopPropagation()}
-            onPointerUp={(e) => e.stopPropagation()}
-            onClick={() => setPaused(!paused)}
-          >
-            {paused ? <Play size={14} aria-hidden /> : <Pause size={14} aria-hidden />}
-          </button>
+          <div className={s.corner} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+            {fullscreen.supported && (
+              <button
+                type="button"
+                className={`${s.cornerButton} ${s.fullscreen}`}
+                aria-label={fullscreen.active ? 'Exit full screen' : 'Full screen'}
+                aria-pressed={fullscreen.active}
+                onClick={fullscreen.toggle}
+              >
+                {fullscreen.active ? <Minimize size={14} aria-hidden /> : <Maximize size={14} aria-hidden />}
+              </button>
+            )}
+            <button
+              type="button"
+              className={`${s.cornerButton} ${s.playPause}`}
+              aria-label={paused ? 'Play' : 'Pause'}
+              aria-pressed={paused}
+              onClick={() => setPaused(!paused)}
+            >
+              {paused ? <Play size={14} aria-hidden /> : <Pause size={14} aria-hidden />}
+            </button>
+          </div>
         )}
         {ended && !cards.length && onDone && (
           <div className={s.end} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
