@@ -260,9 +260,6 @@ export default function Home() {
         touch={phone}
         fine={
           <div ref={helpRef} className={h.fineInner}>
-            {phone && (
-              <p className={h.finePhone}>On a phone? Use your browser, not the Goodreads app: the app can’t export.</p>
-            )}
             <AnimatePresence>
               {helpOpen && (
                 <div className={h.helpPopoverPos}>
@@ -281,7 +278,7 @@ export default function Home() {
                   >
                     <p>
                       <strong>How it works:</strong> Export your Goodreads library as a <code>.csv</code> file, then
-                      select or drop it here. On a phone, use your browser—the Goodreads app can’t export.
+                      select or drop it here.
                     </p>
                     <p>
                       <strong>Privacy:</strong> Your export is parsed right in this browser tab. It’s only kept
