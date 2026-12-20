@@ -12352,7 +12352,7 @@
       "id": "l_go0up5kcfi",
       "screen": null,
       "x": 84.4,
-      "y": -223.7,
+      "y": -238.4,
       "z": 0,
       "scale": 1,
       "rotation": 0,
@@ -12387,7 +12387,8 @@
        "initial": "none",
        "initialColor": "#7a2e2a",
        "finish": "ink",
-       "text": "{cardGenre}"
+       "text": "{cardGenre}",
+       "maxLines": 2
       }
      },
      {
@@ -12429,7 +12430,8 @@
        "initial": "none",
        "initialColor": "#7a2e2a",
        "finish": "ink",
-       "text": "{cardAuthor}"
+       "text": "{cardAuthor}",
+       "maxLines": 2
       }
      },
      {
