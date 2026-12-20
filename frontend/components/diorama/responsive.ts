@@ -1,4 +1,4 @@
-import { poseAt } from './anim';
+import { pageSheetHidden, poseAt, wipedAt } from './anim';
 import { sourceSize } from './assets';
 import type { Layer, Project, Screen } from './model';
 
@@ -491,6 +491,9 @@ export function keepInView(fitted: Fitted, ids: Iterable<string>, insets: { top:
 const AHEAD = 0.03;
 /** How much of a text block another layer must cover, as a share of its box, to count as over it */
 const OVER = 0.02;
+/** Pieces bigger than this many frames, or nearer than this share of the text's depth, are passing the camera, not over the text */
+const HUGE = 1.5;
+const CLOSEST = 0.45;
 
 /**
  * Type that tells the reader something is never under another layer: once the
@@ -504,16 +507,25 @@ export function textOnTop(fitted: Fitted): Fitted {
   const F = project.focal;
   const others = project.layers.filter((l) => l.source.kind !== 'text' && !l.hidden);
   const moves = new Map<string, number>();
+  const frameArea = project.frame.w * project.frame.h;
   for (const screen of project.screens) {
-    const seen = others.map((l) => place(project, l, screen)).filter((p): p is Placed => !!p);
+    // What a page wipe has cleared before this screen isn't drawn over it
+    const wiped = wipedAt(project, restOf(screen)).layers;
+    const seen = others
+      .filter((l) => !wiped.has(l.id) && !pageSheetHidden(project, l, restOf(screen)))
+      .map((l) => place(project, l, screen))
+      .filter((p): p is Placed => !!p);
     for (const t of project.layers) {
       if (t.screen !== screen.id || t.source.kind !== 'text') continue;
       const p = place(project, t);
       if (!p) continue;
       const area = (p.box.x1 - p.box.x0) * (p.box.y1 - p.box.y0);
       let nearest = p.depth;
-      for (const o of seen)
-        if (o.depth < nearest && area > 0 && insideShare(p.box, o.box) >= OVER) nearest = o.depth;
+      for (const o of seen) {
+        // A piece sweeping past the lens is a blur of mostly empty margin, not something laid over the words
+        const big = (o.box.x1 - o.box.x0) * (o.box.y1 - o.box.y0) > frameArea * HUGE;
+        if (o.depth < nearest && o.depth > p.depth * CLOSEST && !big && area > 0 && insideShare(p.box, o.box) >= OVER) nearest = o.depth;
+      }
       if (nearest < p.depth) moves.set(t.id, Math.max(F * 0.05, nearest * (1 - AHEAD)) / p.depth);
     }
   }
