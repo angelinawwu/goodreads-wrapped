@@ -7,6 +7,7 @@ import { buildPiece, loadPlates } from './assets';
 import { fillText, passes, playAs, skippedScreens } from './data';
 import { cardsFor, endKitOf } from './ends';
 import { DioramaFx, graveyardLightningAt } from './fx';
+import { fitReader } from './fitReader';
 import { upgradeBook } from './link';
 import type { Project } from './model';
 import PlayerEnds from './PlayerEnds';
@@ -59,7 +60,9 @@ type Run = { to: number; then?: () => void };
 type Fav = { id: string; slot: string };
 
 export default function Player({ book, tokens, onDone }: { book: Project; tokens: Record<string, string>; onDone?: () => void }) {
-  const project = useMemo(() => upgradeBook(book), [book]);
+  // Laid out for this reader once, from the story's first tokens (the guess only adds a verdict)
+  const [first] = useState(tokens);
+  const project = useMemo(() => fitReader(upgradeBook(book), first), [book, first]);
   const frameRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fxRef = useRef<HTMLCanvasElement>(null);
