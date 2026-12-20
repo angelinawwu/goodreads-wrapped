@@ -6,18 +6,24 @@
  *   npm run story:check              check every reader, print each one's story
  *   npm run story:check -- --write   also rewrite lib/wrapped/story/samples.json (Diorama Studio's sample readers)
  *   npm run story:check -- --csv ~/goodreads_library_export.csv
- *                                    print a real export's story (Open Library lookups, nothing saved)
+ *                                    print a real export's story (Open Library, Wikiquote and Wikipedia lookups, nothing saved)
+ *   npm run story:check -- --authors "Ursula K. Le Guin" "Becky Chambers"
+ *                                    also look real authors' quotes and photos up live
+ *
+ * It also checks the top author lookup offline, against a fake web (author-check.ts).
  *
  * The readers are made up, with well-known books; no one's real reading data is in here.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { lookupAuthor, type AuthorMedia } from '../lib/wrapped/author';
 import { parseLibrary } from '../lib/wrapped/csv';
 import { buildWrapped } from '../lib/wrapped/process';
 import { SHELF_CAP } from '../lib/wrapped/piratereads';
 import { computeStats } from '../lib/wrapped/stats';
 import { storyAndTokens, TOKENS, TOKEN_IDS } from '../lib/wrapped/story';
 import type { BookDetails, LibraryBook, ShelfFacts, WrappedStats } from '../lib/wrapped/types';
+import { checkAuthors, LE_GUIN, USER_AGENT } from './author-check';
 
 const YEAR = 2026;
 const args = process.argv.slice(2);
@@ -89,24 +95,32 @@ const readBooks = (n: number, edit: (s: Spec, i: number) => Partial<Spec> = () =
   });
 const pile = (n: number) => Array.from({ length: n }, (_, i) => book({ title: `Someday ${i}`, author: 'Someone', genres: [], pages: 300, year: 2020, avg: 4, rating: null, date: null, added: at(i, 2025), shelf: 'to-read' }));
 
-type Fixture = { id: string; label: string; library: (LibraryBook & { d?: BookDetails })[]; known?: Partial<ShelfFacts>; toRead?: number | null };
+/** `media`: what the author lookup found for the top author (unset: not looked up) */
+type Fixture = { id: string; label: string; library: (LibraryBook & { d?: BookDetails })[]; known?: Partial<ShelfFacts>; toRead?: number | null; media?: AuthorMedia | null };
 
 const FIXTURES: Fixture[] = [
   {
     id: 'typical',
     label: 'Typical',
     library: [
-      ...readBooks(30, (s, i) => ({ review: i % 4 === 0 ? `${s.title} was wonderful, I loved every single page of it. Truly brilliant.` : undefined })),
+      // One Ishiguro read last year, so Le Guin is the top author outright (not a tie) and the sample shows her quote and photo
+      ...readBooks(30, (s, i) => ({
+        review: i % 4 === 0 ? `${s.title} was wonderful, I loved every single page of it. Truly brilliant.` : undefined,
+        ...(s.title === 'Never Let Me Go' && { date: at(i, YEAR - 1) }),
+      })),
       ...readBooks(30, (_, i) => ({ date: at(i, YEAR - 1) })),
       ...pile(140),
       book({ title: 'Middlemarch', author: 'George Eliot', genres: ['Classics'], pages: 880, year: 1871, avg: 4, rating: null, date: null, added: at(3), shelf: 'currently-reading' }),
     ],
+    media: LE_GUIN,
   },
   { id: 'light', label: 'Light', library: [...readBooks(4, (_, i) => ({ date: at(i * 3) })), ...readBooks(9, (_, i) => ({ date: at(i, YEAR - 1) })), ...pile(9)] },
   {
     id: 'avid',
     label: 'Avid',
     library: [...readBooks(163, (_, i) => ({ rating: [1, 2, 3, 3, 4, 2][i % 6], date: at(i % 40 === 0 ? 11 : i) })), ...pile(1486)],
+    // Her words but no photo: the Studio's portrait slot draws her initial
+    media: { ...LE_GUIN, photo: null },
   },
   { id: 'zero', label: 'Zero', library: [...readBooks(30, (_, i) => ({ date: at(i, YEAR - 1) })), ...pile(212), book({ title: 'Middlemarch', author: 'George Eliot', genres: ['Classics'], pages: 880, year: 1871, avg: 4, rating: null, date: null, added: at(3, 2025), shelf: 'currently-reading' })] },
   { id: 'empty', label: 'Brand-new account', library: [] },
@@ -115,6 +129,9 @@ const FIXTURES: Fixture[] = [
   { id: 'unrated', label: 'Never rates', library: readBooks(20, () => ({ rating: null })) },
   { id: 'unrated-reviews', label: 'Never rates, writes reviews', library: readBooks(8, (s, i) => ({ rating: null, review: i % 2 ? `Some thoughts on ${s.title}: I thought it was really good and moving.` : undefined })) },
   { id: 'all-five', label: 'Five stars for everything', library: readBooks(25, () => ({ rating: 5 })) },
+  { id: 'author-unknown-online', label: 'Top author nobody online knows', library: readBooks(8, (s, i) => ({ author: i < 3 ? 'Ada Quill' : s.author })), media: { quote: null, photo: null, about: '' } },
+  { id: 'author-photo-only', label: 'Top author with a photo, no quotes', library: readBooks(8, (s, i) => ({ author: i < 3 ? 'Ada Quill' : s.author, review: 'I loved it, truly a wonderful and moving book.' })), media: { quote: null, photo: { url: 'https://covers.openlibrary.org/a/id/7-L.jpg', source: 'openlibrary' }, about: '' } },
+  { id: 'author-ties-media', label: 'Tied top authors (no lookup)', library: readBooks(6, (s, i) => ({ author: i % 2 ? 'Ada Quill' : 'Bo Pen' })), media: null },
   { id: 'hater', label: 'The hater', library: readBooks(20, (_, i) => ({ rating: [1, 2, 1, 2, 3][i % 5], review: 'Honestly this was boring, awful and a total waste of my time.' })) },
   { id: 'one-author', label: 'One author all year', library: readBooks(12, (_, i) => ({ author: 'Brandon Sanderson', date: at(i), rating: 5 })) },
   { id: 'no-repeats', label: 'Every author different', library: readBooks(10, (_, i) => ({ author: `Author ${i}`, rating: 4, avg: 4 })) },
@@ -132,7 +149,8 @@ const FIXTURES: Fixture[] = [
 
 function statsOf(f: Fixture): WrappedStats {
   const details = new Map(f.library.map((b) => [b.id, b.d ?? { genres: [] }]));
-  const stats = computeStats(f.library, details, YEAR, f.known);
+  const computed = computeStats(f.library, details, YEAR, f.known);
+  const stats = f.media !== undefined && computed.topAuthor ? { ...computed, topAuthor: { ...computed.topAuthor, media: f.media } } : computed;
   const toRead = f.toRead !== undefined ? f.toRead : f.library.length ? f.library.filter((b) => b.shelf === 'to-read').length : null;
   return { ...stats, toRead, shelf: { ...stats.shelf, toReadCapped: toRead !== null && toRead >= SHELF_CAP } };
 }
@@ -169,7 +187,10 @@ async function main() {
   const csv = args[args.indexOf('--csv') + 1];
   if (args.includes('--csv') && csv) {
     // A real export: looked up on Open Library, printed, never written anywhere
-    const stats = await buildWrapped(parseLibrary(readFileSync(csv, 'utf8')), YEAR);
+    const lookup = (name: string, o: Parameters<typeof lookupAuthor>[1]) => lookupAuthor(name, { ...o, userAgent: USER_AGENT, cache: false });
+    const stats = await buildWrapped(parseLibrary(readFileSync(csv, 'utf8')), YEAR, undefined, {}, { lookup, waitMs: 30000 });
+    const m = stats.topAuthor?.media;
+    console.log(`Top author: ${stats.topAuthor?.name ?? '—'} · quote: ${m?.quote ? `“${m.quote.text}”` : '—'} · photo: ${m?.photo?.url ?? '—'}`);
     process.exit(check('Your export', stats).problems ? 1 : 0);
   }
 
@@ -181,12 +202,14 @@ async function main() {
     if (['typical', 'light', 'avid', 'zero'].includes(f.id)) samples[f.id] = { label: f.label, values: tokens };
   }
 
+  failed += await checkAuthors(args);
+
   if (args.includes('--write')) {
     const out = join(__dirname, '../lib/wrapped/story/samples.json');
     writeFileSync(out, `${JSON.stringify(samples, null, 2)}\n`);
     console.log(`\nWrote ${out}`);
   }
-  console.log(failed ? `\n✗ ${failed} problems across ${FIXTURES.length} readers` : `\n✓ ${FIXTURES.length} readers, every story whole`);
+  console.log(failed ? `\n✗ ${failed} problems across ${FIXTURES.length} readers and the author lookup` : `\n✓ ${FIXTURES.length} readers, every story whole; the author lookup holds at every edge`);
   process.exit(failed ? 1 : 0);
 }
 
