@@ -20,8 +20,11 @@ export type SlotActions = {
   onReopen?: () => void;
   /** Where Go and Reopen lead: given, they're links that open it in a new tab (the page); without it, plain buttons (the studio) */
   goHref?: string;
-  /** A link to copy and paste into the browser, shown under the export steps (on a phone) */
-  paste?: { url: string; label: string; prompt: string };
+  /**
+   * A link to copy and paste into the browser (on a phone): given, the start shows the export steps
+   * with it under the first one, and the file button, in place of the button that opens Goodreads
+   */
+  paste?: { url: string; label: string };
 };
 
 type Props = SlotActions & {
@@ -112,12 +115,35 @@ export default function ImportSlot({ slot, state, frame, zoom, note, selected, e
                 ))}
               </ol>
             )}
-            {paste && <PasteLink {...paste} editing={editing} />}
             <div className={actions}>
               <button type="button" className={h.go} onClick={onChoose} tabIndex={editing ? -1 : undefined}>
                 {c.choose}
               </button>
               {c.reopen && goLink(h.quiet, onReopen, c.reopen)}
+            </div>
+          </div>
+        ) : paste ? (
+          <div>
+            <p className={h.big} style={title}>
+              {c.title}
+            </p>
+            {note && (
+              <p role="alert" className={h.small}>
+                {note}
+              </p>
+            )}
+            <ol className={`${h.steps} ${h.startSteps}`}>
+              {steps.map((x, i) => (
+                <li key={i}>
+                  {x}
+                  {i === 0 && <PasteLink {...paste} editing={editing} />}
+                </li>
+              ))}
+            </ol>
+            <div className={actions}>
+              <button type="button" className={h.go} onClick={onChoose} tabIndex={editing ? -1 : undefined}>
+                {c.choose}
+              </button>
             </div>
           </div>
         ) : (
@@ -155,7 +181,7 @@ export default function ImportSlot({ slot, state, frame, zoom, note, selected, e
  * A link to paste into the browser's address bar, which no app can take: a tap copies it. Goodreads'
  * app claims its links, but has no export.
  */
-function PasteLink({ url, label, prompt, editing }: { url: string; label: string; prompt: string; editing?: boolean }) {
+function PasteLink({ url, label, editing }: { url: string; label: string; editing?: boolean }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -183,7 +209,6 @@ function PasteLink({ url, label, prompt, editing }: { url: string; label: string
 
   return (
     <div className={h.paste}>
-      <p className={h.pastePrompt}>{prompt}</p>
       <button type="button" className={h.pasteChip} onClick={copy} tabIndex={editing ? -1 : undefined} aria-label={`Copy ${label}`}>
         <span className={h.pasteUrl}>{label}</span>
         <span className={h.pasteAction} aria-live="polite">

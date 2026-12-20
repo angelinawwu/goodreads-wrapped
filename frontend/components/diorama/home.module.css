@@ -73,15 +73,16 @@
   gap: 0.25em;
 }
 
-/* A link to paste into the browser, under the export steps on a phone */
-.paste {
-  margin-top: 0.55em;
-  font-size: 0.85em;
+/* A phone's start: the export steps under the heading */
+.startSteps {
+  margin-top: 0.5em;
+  list-style: decimal;
 }
 
-.pastePrompt {
-  margin: 0 0 0.3em;
-  opacity: 0.78;
+/* The link to paste into the browser, under a phone's first step */
+.paste {
+  margin: 0.35em 0 0.15em;
+  font-size: 0.9em;
 }
 
 .slot .pasteChip {
