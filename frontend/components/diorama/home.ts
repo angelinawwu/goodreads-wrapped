@@ -55,12 +55,13 @@ export const newSlot = (): HomeSlot => ({
 });
 
 /**
- * On a phone there's nothing to click or drop onto: you tap, and the export lands in Downloads
- * (iOS Safari asks first, Android saves it), where the file picker can find it.
+ * On a phone there's nothing to click or drop onto. Tapping the export often just shows it (the
+ * Goodreads app and iOS open it in a viewer), so it has to be saved to Files before the picker can
+ * find it, or the picker offers an older export with the same name.
  */
 export const TOUCH_COPY: Partial<HomeSlot['copy']> = {
   sub: 'It takes two taps on Goodreads.',
-  steps: 'Tap Export Library.\nWait for “Your export from…”, or refresh.\nTap it to download, then select it.',
+  steps: 'Tap Export Library.\nWait for “Your export from…”, or refresh.\nTap it, save it to Files, then select it.',
 };
 
 /** Fills in anything an older slot is missing */
