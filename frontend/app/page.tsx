@@ -258,29 +258,6 @@ export default function Home() {
         onOpenGoodreads={onOpenGoodreads}
         back={back}
         touch={phone}
-        top={
-          <>
-            <p>
-              Your file stays in this browser. Only titles, authors, and ISBNs go to{' '}
-              <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer">
-                Open Library
-              </a>
-              —your data is temporary and never stored.
-            </p>
-            <p>
-              Designed and created with love by{' '}
-              <a
-                href="https://angelinawwu.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => track('Clicked Portfolio Link')}
-              >
-                Angelina Wu
-              </a>
-              . Goodreads Wrapped is not affiliated with Goodreads.
-            </p>
-          </>
-        }
         fine={
           <div ref={helpRef} className={h.fineInner}>
             {phone && (
@@ -314,6 +291,18 @@ export default function Home() {
                         Open Library
                       </a>{' '}
                       to look up covers and genres.
+                    </p>
+                    <p>
+                      Designed and created with love by{' '}
+                      <a
+                        href="https://angelinawwu.com"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => track('Clicked Portfolio Link')}
+                      >
+                        Angelina Wu
+                      </a>
+                      . Goodreads Wrapped is not affiliated with Goodreads.
                     </p>
                   </motion.div>
                 </div>
