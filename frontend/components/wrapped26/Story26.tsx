@@ -11,6 +11,7 @@ import { beatsFor, type Answers, type Beat } from '@/lib/wrapped/story26/beats';
 import { clearStats } from '@/lib/wrapped/store';
 import type { WrappedStats } from '@/lib/wrapped/types';
 import { useImageExport } from '@/hooks/useImageExport';
+import { cancelHaptic, doorStrain, haptic } from '@/lib/haptics';
 import styles from './story26.module.css';
 
 /**
@@ -125,6 +126,7 @@ function Player({ beats, imageFor, title }: { beats: Beat[]; imageFor: (a: Answe
     holdTimer.current = setTimeout(() => {
       holding.current = true;
       setHeld(true);
+      haptic('selection');
     }, HOLD_MS);
   };
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
@@ -153,6 +155,7 @@ function Player({ beats, imageFor, title }: { beats: Beat[]; imageFor: (a: Answe
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     try {
       if (imageRef.current) await exportImage(imageRef.current, 'goodreads-wrapped-2026.png');
+      haptic('success');
       track('Saved image');
     } finally {
       setSaving(false);
@@ -307,7 +310,10 @@ function Hit({ screen, id, label, onClick, pose }: { screen: Screen; id: string;
       type="button"
       className={styles.hit}
       style={style}
-      onClick={onClick}
+      onClick={() => {
+        haptic('light');
+        onClick();
+      }}
       aria-label={label}
       onPointerEnter={() => fine() && to('scale(1.015)', '200ms ease')}
       onPointerLeave={() => to('none', SETTLE)}
@@ -336,7 +342,10 @@ function Ribbon({ screen, i, pose, onPick }: { screen: Screen; i: number; pose: 
       onPointerEnter={() => fine() && to(14, '200ms ease')}
       onPointerLeave={() => to(0, SETTLE)}
       onPointerDown={() => to(36, '150ms cubic-bezier(0.25, 0.46, 0.45, 0.94)')}
-      onClick={onPick}
+      onClick={() => {
+        haptic('medium');
+        onPick();
+      }}
     />
   );
 }
@@ -344,7 +353,8 @@ function Ribbon({ screen, i, pose, onPick }: { screen: Screen; i: number; pose: 
 /**
  * Press and hold anywhere on the screen to open the doors. While they're held they're pulled ajar at a
  * steady pace (linear: the hold is a timer); let go early and they settle shut. Held long
- * enough, they give, and the story swings them off to either side.
+ * enough, they give, and the story swings them off to either side. The hand feels it too:
+ * creaks that quicken as they're pulled, a thunk as they give, and nothing once let go.
  */
 function Doors({ screen, pose, onOpen }: { screen: Screen; pose: SetPoses; onOpen: () => void }) {
   const [down, setDown] = useState(false);
@@ -367,11 +377,19 @@ function Doors({ screen, pose, onOpen }: { screen: Screen; pose: SetPoses; onOpe
 
   if (!screen.sheets.some((s) => s.id === 'g26-title-door-L') || !screen.sheets.some((s) => s.id === 'g26-title-door-R')) return null;
 
+  // Started and stopped in the press itself, not an effect, so it's inside the gesture
+  const press = (isDown: boolean) => {
+    if (isDown === down) return;
+    setDown(isDown);
+    if (isDown) haptic(doorStrain(DOOR_MS));
+    else cancelHaptic();
+  };
+
   const key = (e: ReactKeyboardEvent, isDown: boolean) => {
     if (e.key !== ' ' && e.key !== 'Enter') return;
     e.preventDefault();
     if (isDown && e.repeat) return;
-    setDown(isDown);
+    press(isDown);
   };
 
   return (
@@ -386,13 +404,13 @@ function Doors({ screen, pose, onOpen }: { screen: Screen; pose: SetPoses; onOpe
         try {
           e.currentTarget.setPointerCapture(e.pointerId);
         } catch {}
-        setDown(true);
+        press(true);
       }}
-      onPointerUp={() => setDown(false)}
-      onPointerCancel={() => setDown(false)}
+      onPointerUp={() => press(false)}
+      onPointerCancel={() => press(false)}
       onKeyDown={(e) => key(e, true)}
       onKeyUp={(e) => key(e, false)}
-      onBlur={() => setDown(false)}
+      onBlur={() => press(false)}
       onContextMenu={(e) => e.preventDefault()}
     />
   );
