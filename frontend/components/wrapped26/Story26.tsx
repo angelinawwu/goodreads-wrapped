@@ -342,7 +342,7 @@ function Ribbon({ screen, i, pose, onPick }: { screen: Screen; i: number; pose: 
 }
 
 /**
- * Press and hold the doors to open them. While they're held they're pulled ajar at a
+ * Press and hold anywhere on the screen to open the doors. While they're held they're pulled ajar at a
  * steady pace (linear: the hold is a timer); let go early and they settle shut. Held long
  * enough, they give, and the story swings them off to either side.
  */
@@ -365,11 +365,7 @@ function Doors({ screen, pose, onOpen }: { screen: Screen; pose: SetPoses; onOpe
     return () => clearTimeout(t);
   }, [down, pose]);
 
-  const l = screen.sheets.find((s) => s.id === 'g26-title-door-L');
-  const r = screen.sheets.find((s) => s.id === 'g26-title-door-R');
-  if (!l || !r) return null;
-  const left = l.x - l.w / 2;
-  const top = Math.min(l.y - l.h / 2, r.y - r.h / 2);
+  if (!screen.sheets.some((s) => s.id === 'g26-title-door-L') || !screen.sheets.some((s) => s.id === 'g26-title-door-R')) return null;
 
   const key = (e: ReactKeyboardEvent, isDown: boolean) => {
     if (e.key !== ' ' && e.key !== 'Enter') return;
@@ -382,8 +378,9 @@ function Doors({ screen, pose, onOpen }: { screen: Screen; pose: SetPoses; onOpe
     <button
       type="button"
       className={`${styles.hit} ${styles.holdHit}`}
-      style={{ left, top, width: r.x + r.w / 2 - left, height: Math.max(l.y + l.h / 2, r.y + r.h / 2) - top }}
-      aria-label="Press and hold the doors to open them"
+      // The whole screen takes the hold, not just the doors
+      style={{ inset: 0 }}
+      aria-label="Press and hold anywhere to open the doors"
       onPointerDown={(e) => {
         // Keep the hold while the finger wanders
         try {
