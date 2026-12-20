@@ -11,7 +11,7 @@ import { fitReader } from './fitReader';
 import { upgradeBook } from './link';
 import type { Project } from './model';
 import PlayerEnds from './PlayerEnds';
-import { fitToDevice, groupsOf, type Box, type Fit, type Group, type Responsive } from './responsive';
+import { fitToDevice, groupsOf, keepInView, type Box, type Fit, type Group, type Responsive } from './responsive';
 import { createLookDrag } from './useLookDrag';
 import { doorOrder, doorOutlines, World } from './world';
 import s from './player.module.css';
@@ -182,6 +182,11 @@ export default function Player({
     () => project.layers.filter((l) => l.source.kind === 'cover' && /^top\d$/.test(l.source.slot)).map((l) => ({ id: l.id, slot: l.source.kind === 'cover' ? l.source.slot : '', screen: l.screen })),
     [project],
   );
+  /** A hold screen's type ("press and hold"): never cut off, whatever the screen's shape */
+  const keep = useMemo(() => {
+    const hold = new Set(screens.filter((sc) => sc.advance === 'hold').map((sc) => sc.id));
+    return project.layers.filter((l) => l.source.kind === 'text' && l.screen && hold.has(l.screen)).map((l) => l.id);
+  }, [project, screens]);
   /** The guess page's question and the answer that takes its place */
   const guessLines = useMemo(() => {
     const on = project.layers.filter((l) => l.screen === guessId && l.source.kind === 'text');
@@ -264,7 +269,7 @@ export default function Player({
         if (fitOn && rules.rules) {
           // The rules can set layers apart or bind them, so groups follow them
           groups = groupsOf(project, rules.rules);
-          const f = fitToDevice(project, { w, h }, rules.rules, groups);
+          const f = keepInView(fitToDevice(project, { w, h }, rules.rules, groups), keep, insetsOf(el));
           fittedRef.current = f.project;
           world.sync(f.project);
           zoom = f.fit.zoom;
@@ -395,7 +400,7 @@ export default function Player({
     };
     // `paused` is read once, so a remount keeps it; toggling it goes through setPaused
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, skipped, tokens, cards, screens, shown, hotTakeLandT, guessId, guessLayer, flat, hinted, favs, guessLines, fitOn]);
+  }, [project, skipped, tokens, cards, screens, shown, hotTakeLandT, guessId, guessLayer, flat, hinted, favs, guessLines, keep, fitOn]);
 
   // Keys: → Space Enter on, ← back, Esc out. Space or Enter held on a hold screen holds.
   useEffect(() => {
@@ -746,6 +751,16 @@ export default function Player({
 }
 
 const RING = 2 * Math.PI * 19;
+
+/** The screen's safe areas (CSS px), as the page's --safe-* give them */
+function insetsOf(el: HTMLElement) {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;width:var(--safe-top);height:var(--safe-bottom)';
+  el.appendChild(probe);
+  const out = { top: probe.offsetWidth, bottom: probe.offsetHeight };
+  probe.remove();
+  return out;
+}
 
 /** ease-out-cubic */
 const easeOut = (u: number) => 1 - Math.pow(1 - u, 3);
