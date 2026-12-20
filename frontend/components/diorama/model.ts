@@ -650,6 +650,14 @@ export type Finish = {
   shadows?: Tone;
   midtones?: Tone;
   highlights?: Tone;
+  /**
+   * The end cards' paper texture (grain, fibres and a soft vignette) laid over
+   * the frame: on every screen, or only on the blank pages (the plain paper a
+   * page turn lands on, light or dark). Unset is none.
+   */
+  paper?: 'all' | 'blank';
+  /** How much of the paper texture shows, 0–100; unset is 100 */
+  paperAmount?: number;
 };
 
 /**

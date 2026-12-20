@@ -1,6 +1,6 @@
 'use client';
 
-import { LookRig, senseTilt, type V } from './look';
+import { LookRig, senseTilt, type V } from './lookRig';
 
 /**
  * Drag-to-look for the story and the home book, outside React (stepped every

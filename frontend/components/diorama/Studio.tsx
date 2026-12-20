@@ -620,6 +620,31 @@ function useAutosave(setBooks: (fn: (b: Project[]) => Project[]) => void) {
             lastDisk = cur.updatedAt;
             warnedConflict = false;
             window.dispatchEvent(new CustomEvent('diorama:saved', { detail: cur.updatedAt }));
+          } else if (ok === 'conflict') {
+            if (warnedConflict) return;
+            warnedConflict = true;
+            // Someone else wrote the file (another tab, a script, a checkout): saving
+            // this tab's copy would quietly undo that, so ask which one to keep
+            toast.error('This book changed on disk', {
+              description: 'designs/diorama has a newer copy than this tab. Load it, or overwrite it with this tab’s copy.',
+              duration: Infinity,
+              action: {
+                label: 'Load disk copy',
+                onClick: async () => {
+                  const fresh = (await disk.list()).find((b) => b.id === cur.id);
+                  if (fresh) useStudio.getState().load(fresh);
+                  warnedConflict = false;
+                },
+              },
+              cancel: {
+                label: 'Overwrite',
+                onClick: async () => {
+                  const now = useStudio.getState().project;
+                  if ((await disk.put(now, true)) === true) lastDisk = now.updatedAt;
+                  warnedConflict = false;
+                },
+              },
+            });
           } else if (!warnedConflict) {
             // Once per run of failures, so a broken save can't go unnoticed for hours
             warnedConflict = true;

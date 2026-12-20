@@ -11,7 +11,7 @@ import { windowTemplates } from './match';
 import { holeOutline } from './make';
 import { isScene, nameOfArchetype, revealAt, sceneFor, sceneKitOf } from './archetypes';
 import { barsScene, barWidths, jostleAt, zoomOutAt } from './bars';
-import { FINISH_FRAG, FINISH_VERT, finishUniforms, packFinish, plainFinish } from './finish';
+import { blankAt, FINISH_FRAG, FINISH_VERT, finishUniforms, packFinish, plainFinish } from './finish';
 
 /** The reader asked for less motion: decorative movement (the genre bars' jostle) stays still */
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1308,6 +1308,7 @@ export class World {
     // With reduced motion a scroll stays open where it was set, rather than rolling away and lying down
     if (reducedMotion()) restT = Number.NEGATIVE_INFINITY;
     this.wiped = wipedAt(project, t);
+    this.posedAt = t;
     // Far layers fade into the blank page once a wipe has left one
     const bg = this.wiped.paper ? rawColor(this.wiped.paper) : new THREE.Color(project.background);
     const grade = this.compare ? undefined : lookAt(project.gradeKeys, project.grade, project.screens, t);
@@ -1633,6 +1634,8 @@ export class World {
   /** The finish pass: what's been drawn, copied off the canvas, and the full-screen quad that draws it back graded */
   private finishTex: THREE.FramebufferTexture | null = null;
   private finishU = finishUniforms();
+  /** The time the frame was last posed at, for the finish's blank-page texture */
+  private posedAt = 0;
   private finishScene = (() => {
     const scene = new THREE.Scene();
     const quad = new THREE.Mesh(
@@ -1663,7 +1666,8 @@ export class World {
     }
     r.copyFramebufferToTexture(this.finishTex, new THREE.Vector2(Math.round(pane.x * dpr), Math.round(y * dpr)));
     this.finishU.src.value = this.finishTex;
-    packFinish(f!, this.finishU);
+    packFinish(f!, this.finishU, f!.paper === 'blank' ? blankAt(this.project!, this.posedAt) : 0);
+    this.finishU.paneSize.value.set(pane.w, pane.h);
     r.setViewport(pane.x, y, pane.w, pane.h);
     r.setScissor(pane.x, y, pane.w, pane.h);
     r.render(this.finishScene, this.finishCam);

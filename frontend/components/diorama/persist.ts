@@ -47,24 +47,36 @@ export const local = {
 
 export const disk = {
   writable: false,
+  /** Each book's updatedAt as this tab last read or wrote it on disk */
+  seen: new Map<string, number>(),
   async list(): Promise<Project[]> {
     try {
       const r = await fetch('/api/diorama', { cache: 'no-store' });
       disk.writable = r.headers.get('x-writable') === 'true';
       if (!r.ok) return [];
       const j = (await r.json()) as { books: Project[] };
+      for (const b of j.books ?? []) if (b?.id) disk.seen.set(b.id, b.updatedAt ?? 0);
       return j.books ?? [];
     } catch {
       return [];
     }
   },
-  /** True once it's on disk, or why it isn't */
-  async put(p: Project): Promise<true | string> {
+  /**
+   * True once it's on disk, 'conflict' when the file changed since this tab last
+   * saw it (saving would undo that change), or why it isn't saved
+   */
+  async put(p: Project, force = false): Promise<true | 'conflict' | string> {
     if (!disk.writable) return 'Saving to disk only works in dev';
-    const r = await fetch('/api/diorama', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) }).catch(() => null);
+    const base = force ? undefined : disk.seen.get(p.id);
+    const url = base === undefined ? '/api/diorama' : `/api/diorama?base=${base}`;
+    const r = await fetch(url, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) }).catch(() => null);
     if (!r) return 'The dev server didn’t answer';
-    if (r.ok) return true;
+    if (r.ok) {
+      disk.seen.set(p.id, p.updatedAt);
+      return true;
+    }
     const body = await r.json().catch(() => null);
+    if (body?.conflict) return 'conflict';
     return body?.error ?? `The server said ${r.status}`;
   },
   async remove(id: string) {

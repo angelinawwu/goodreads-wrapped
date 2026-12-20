@@ -21,7 +21,9 @@ export default function FinishFolder() {
   const [open, setOpen] = useState(false);
   const f: Finish = finish ?? {};
   const write = (fn: (f: Finish) => Finish, tag?: string) => st.edit((q) => ({ ...q, finish: tidyFinish(fn(q.finish ?? {})) }), tag);
-  const preset = FINISH_PRESETS.find((p) => JSON.stringify(tidyFinish(p.finish)) === JSON.stringify(tidyFinish(f)));
+  // The paper texture sits beside a preset, not in it
+  const colour = { ...f, paper: undefined, paperAmount: undefined };
+  const preset = FINISH_PRESETS.find((p) => JSON.stringify(tidyFinish(p.finish)) === JSON.stringify(tidyFinish(colour)));
   const touched = !plainFinish(f);
 
   const summary = touched ? (preset?.label ?? 'On') : undefined;
@@ -58,7 +60,7 @@ export default function FinishFolder() {
           value={preset?.id ?? ''}
           onChange={(e) => {
             const p = FINISH_PRESETS.find((x) => x.id === e.target.value);
-            write(() => ({ ...(p?.finish ?? {}) }));
+            write((x) => ({ ...(p?.finish ?? {}), paper: x.paper, paperAmount: x.paperAmount }));
           }}
         >
           <option value="">{touched ? 'Your own' : 'None'}</option>
@@ -99,6 +101,17 @@ export default function FinishFolder() {
         <DialSlider key={sl.id} label={sl.label} value={f[sl.id] ?? 0} min={sl.min} max={sl.max} reset={0} onChange={(val) => write((x) => ({ ...x, [sl.id]: val }), `finish-${sl.id}`)} />
       ))}
       <DialSlider label="Strength" value={f.strength ?? 100} min={0} max={100} unit="%" reset={100} onChange={(strength) => write((x) => ({ ...x, strength }), 'finish-strength')} />
+      <label className={s.dialSelect} title="The paper end cards' grain and vignette, over every screen or just the blank pages (light and dark)">
+        <span>Paper texture</span>
+        <select className={s.select} value={f.paper ?? ''} onChange={(e) => write((x) => ({ ...x, paper: (e.target.value || undefined) as Finish['paper'] }), 'finish-paper')}>
+          <option value="">None</option>
+          <option value="blank">Blank pages</option>
+          <option value="all">Every screen</option>
+        </select>
+      </label>
+      {f.paper && (
+        <DialSlider label="Texture" value={f.paperAmount ?? 100} min={0} max={100} unit="%" reset={100} onChange={(paperAmount) => write((x) => ({ ...x, paperAmount }), 'finish-paper-amount')} />
+      )}
     </Folder>
   );
 }

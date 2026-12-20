@@ -62,10 +62,15 @@ export async function PUT(req: Request) {
   }
   await mkdir(DIR, { recursive: true });
   const file = path.join(DIR, `${book.id}.json`);
-  // Keep the newer copy if another tab got there first
+  // Keep the newer copy if another tab got there first. `base` is the copy the
+  // tab last read or wrote: if the file has changed since (another tab, a
+  // script, a git checkout), saving would quietly undo that change
+  const base = Number(new URL(req.url).searchParams.get('base') ?? NaN);
   try {
     const current = JSON.parse(await readFile(file, 'utf8'));
-    if ((current.updatedAt ?? 0) > (book.updatedAt ?? 0)) return Response.json({ error: 'A newer copy is on disk', updatedAt: current.updatedAt }, { status: 409 });
+    const onDisk = current.updatedAt ?? 0;
+    if (onDisk > (book.updatedAt ?? 0)) return Response.json({ error: 'A newer copy is on disk', updatedAt: onDisk, conflict: true }, { status: 409 });
+    if (Number.isFinite(base) && onDisk > base) return Response.json({ error: 'The book changed on disk since this tab loaded it', updatedAt: onDisk, conflict: true }, { status: 409 });
   } catch {}
   const tmp = `${file}.${process.pid}-${Date.now()}.tmp`;
   await writeFile(tmp, JSON.stringify(await externalizeImages(book), null, 1) + '\n');
