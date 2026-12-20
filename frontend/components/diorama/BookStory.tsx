@@ -8,6 +8,7 @@ import { storyAndTokens } from '@/lib/wrapped/story';
 import type { WrappedStats } from '@/lib/wrapped/types';
 import type { Project } from './model';
 import Player from './Player';
+import { devFit } from './devDevice';
 import type { Responsive } from './responsive';
 
 /**
@@ -23,9 +24,3 @@ export default function BookStory({ stats }: { stats: WrappedStats }) {
   return <Player book={book as unknown as Project} tokens={tokens} responsive={responsive} onDone={() => router.push('/')} />;
 }
 
-/** Dev only: ?fit=device plays full screen with the saved pins, ?fit=design letterboxed, whichever is saved */
-function devFit(saved: Responsive): Responsive {
-  if (process.env.NODE_ENV === 'production') return saved;
-  const fit = new URLSearchParams(window.location.search).get('fit');
-  return fit ? { ...saved, enabled: fit === 'device' } : saved;
-}

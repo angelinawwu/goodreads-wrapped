@@ -219,6 +219,12 @@
   overflow: hidden;
 }
 
+.pageFrame[data-fit='device'] {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+}
+
 .pageFrame[data-dragging] {
   cursor: grabbing;
 }
