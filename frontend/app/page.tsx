@@ -31,15 +31,17 @@ type OpenFilePicker = (options: {
 
 const subscribe = () => () => {};
 
-/** Goodreads beside this page rather than over it, so the steps stay in view. Phones just get a tab. */
-function openGoodreads() {
-  const w = 640;
-  const h = Math.min(860, screen.availHeight);
-  const left = Math.max(0, screen.availWidth - w);
-  // noopener: Goodreads gets no handle on this page. It also means we can't watch the popup, so
-  // coming back is noticed by focus instead
-  window.open(EXPORT_URL, 'goodreads-export', `noopener,popup,width=${w},height=${h},left=${left},top=0`);
+/** The last day anything was shelved or finished: an old export has nothing recent */
+function lastActivity(library: LibraryBook[]): string | null {
+  let last: string | null = null;
+  for (const b of library) {
+    for (const d of [b.dateAdded, b.dateRead]) if (d && (!last || d > last)) last = d;
+  }
+  return last;
 }
+
+/** A file, as far as picking it again can tell (pickers can restamp lastModified, so it's left out) */
+const fileKey = (f: File) => `${f.name}|${f.size}`;
 
 type Phase =
   | { name: 'idle'; error?: string }
@@ -61,6 +63,8 @@ export default function Home() {
   const openedAt = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
+  /** An export that looked old, which picking again means to use anyway */
+  const staleFile = useRef('');
   const helpRef = useRef<HTMLDivElement>(null);
 
   const build = useCallback(
@@ -140,7 +144,22 @@ export default function Home() {
   const readFile = useCallback(
     async (file: File) => {
       try {
-        start(parseLibrary(await file.text()));
+        const library = parseLibrary(await file.text());
+        // Phones keep every download under the same name, so an export from years ago is easy to
+        // pick by mistake (the fresh one often only opens in a viewer and never reaches Files)
+        const last = lastActivity(library);
+        if (last && last < `${YEAR}-01-01` && staleFile.current !== fileKey(file)) {
+          staleFile.current = fileKey(file);
+          const when = new Date(`${last}T00:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+          track('Picked old export', { last: last.slice(0, 7) });
+          setStep((s) => (s === 'profile' ? 'start' : s));
+          setPhase({
+            name: 'idle',
+            error: `This export stops in ${when}, so it may be an old copy. Save a fresh export and select that, or select this one again to use it anyway.`,
+          });
+          return;
+        }
+        start(library);
       } catch (error) {
         // A file's error belongs with the export steps, not under the profile field
         setStep((s) => (s === 'profile' ? 'start' : s));
@@ -162,8 +181,8 @@ export default function Home() {
     setPhase((p) => (p.name === 'idle' && p.error ? { name: 'idle' } : p));
   };
 
+  // The link itself opens Goodreads in a new tab (see ImportSlot); this just moves the steps along
   const onOpenGoodreads = () => {
-    openGoodreads();
     openedAt.current = Date.now();
     setBack(false);
     goTo('exporting');
@@ -256,6 +275,9 @@ export default function Home() {
         step={step}
         onStep={goTo}
         onOpenGoodreads={onOpenGoodreads}
+        // Phones go through our own page, which moves on to Goodreads without a tap, so the
+        // system doesn't hand it to the Goodreads app (see app/to-goodreads/route.ts)
+        exportUrl={phone ? '/to-goodreads' : EXPORT_URL}
         back={back}
         touch={phone}
         fine={

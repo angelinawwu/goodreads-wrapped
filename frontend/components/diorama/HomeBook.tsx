@@ -24,6 +24,8 @@ type Props = {
   step: GuideStep;
   onStep: (step: GuideStep) => void;
   onOpenGoodreads: () => void;
+  /** Goodreads' export page, which the Go and Reopen links open in a new tab */
+  exportUrl: string;
   back: boolean;
   /** A phone or tablet: tap, not click, and no file to drop */
   touch?: boolean;
@@ -48,6 +50,7 @@ export default function HomeBook({
   step,
   onStep,
   onOpenGoodreads,
+  exportUrl,
   back,
   touch = false,
   top,
@@ -272,6 +275,7 @@ export default function HomeBook({
                 onQuiet={onChooseFile}
                 onChoose={onChooseFile}
                 onReopen={onOpenGoodreads}
+                goHref={exportUrl}
               />
             )}
           </div>

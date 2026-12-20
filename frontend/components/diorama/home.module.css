@@ -87,6 +87,9 @@
 
 .slot .go,
 .slot .quiet {
+  /* The Goodreads ones are links: same pill as the buttons */
+  display: inline-block;
+  text-decoration: none;
   font: inherit;
   font-size: 0.95em;
   border-radius: 999px;
