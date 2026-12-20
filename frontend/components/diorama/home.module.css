@@ -303,10 +303,6 @@
   gap: 8px;
 }
 
-.finePhone {
-  max-width: 300px;
-}
-
 .fineRow {
   display: flex;
   align-items: center;
