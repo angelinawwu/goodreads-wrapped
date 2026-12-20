@@ -1,6 +1,129 @@
 {
   "version": 1,
-  "enabled": false,
+  "enabled": true,
   "maxCrop": 0.16,
-  "pins": {}
+  "pins": {
+    "l_gg8vizi22t": {
+      "scale": "frame",
+      "x": "left"
+    },
+    "l_42ele751bb": {
+      "y": "bottom",
+      "scale": "frame"
+    },
+    "l_50qxwtsjsv": {
+      "scale": "frame"
+    },
+    "l_anain9784a": {
+      "scale": "frame"
+    },
+    "l_0kynvxdp5h": {
+      "scale": "frame"
+    },
+    "l_w0if9w24c8": {
+      "scale": "frame"
+    },
+    "l_5kutmep6cyh": {
+      "y": "center",
+      "scale": "frame"
+    },
+    "l_5kutmep6cy": {
+      "y": "center",
+      "scale": "frame"
+    },
+    "l_m9b4orn2v4h": {
+      "y": "center",
+      "scale": "frame"
+    },
+    "l_m9b4orn2v4": {
+      "y": "center",
+      "scale": "frame"
+    },
+    "l_rulki306thh": {
+      "y": "center",
+      "scale": "frame"
+    },
+    "l_rulki306th": {
+      "y": "center",
+      "scale": "frame"
+    },
+    "l_lq1dbena0l": {
+      "y": "center",
+      "scale": "frame"
+    },
+    "l_lq1dbena0lw": {
+      "y": "center",
+      "scale": "frame"
+    },
+    "l_jtxvp88jiqh": {
+      "y": "center",
+      "scale": "frame"
+    },
+    "l_jtxvp88jiq": {
+      "y": "center",
+      "scale": "frame"
+    },
+    "l_tdt593mbc0": {
+      "scale": "height"
+    },
+    "l_z4yugylrkl": {
+      "scale": "height"
+    },
+    "l_tcrrwspedu": {
+      "scale": "height"
+    },
+    "l_0kw9k90e41": {
+      "scale": "height"
+    },
+    "l_c6boowes3v": {
+      "scale": "height"
+    },
+    "l_c6boowes3vv": {
+      "scale": "height"
+    },
+    "l_5sl20s1xrzt": {
+      "scale": "width"
+    },
+    "l_ws6qlqoqjz": {
+      "scale": "height"
+    },
+    "l_g01fjtlqjz": {
+      "scale": "height"
+    },
+    "l_jths3c2qjz": {
+      "scale": "height"
+    },
+    "l_1a2h4plqjz": {
+      "scale": "height"
+    },
+    "l_rbqy11nqjz": {
+      "scale": "height"
+    },
+    "l_qkjdhqdqjz": {
+      "scale": "height"
+    },
+    "l_7t5hx4mf66": {
+      "scale": "height"
+    },
+    "l_lvarmpge2d": {
+      "y": "top",
+      "scale": "height"
+    },
+    "l_2bhtgjb63l": {
+      "y": "top",
+      "scale": "width"
+    },
+    "l_bclvrx7cf8": {
+      "y": "top",
+      "scale": "width"
+    },
+    "l_sz4pxehb3e": {
+      "y": "top",
+      "scale": "width"
+    },
+    "l_lpzpbk0qx2": {
+      "y": "top",
+      "scale": "width"
+    }
+  }
 }
