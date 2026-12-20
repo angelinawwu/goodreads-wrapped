@@ -551,12 +551,14 @@ export default function Player({
           // A finger down holds the autoplay, as in a story
           c.pause(true);
           const pt = pointOf(e, e.currentTarget);
+          // A finger hides what's under it: the ring fills just above it
+          const ring = ringAt(pt, e.pointerType === 'touch');
           // Pressed while a hold screen is still arriving: it holds once it's there
-          press.current = { hold: c.holdable(), pending: !c.holdable() && c.arrivingHold(), x: pt.x, y: pt.y };
+          press.current = { hold: c.holdable(), pending: !c.holdable() && c.arrivingHold(), x: ring.x, y: ring.y };
           if (!press.current.hold) return;
           heldBy.current = 'pointer';
           c.holdStart();
-          setHeld({ x: pt.x, y: pt.y });
+          setHeld(ring);
         }}
         onPointerMove={(e) => {
           if (endsRef.current) return;
@@ -751,6 +753,15 @@ export default function Player({
 }
 
 const RING = 2 * Math.PI * 19;
+
+/** On a touchscreen the ring fills this far above the finger, CSS px, so the thumb doesn't hide it */
+const RING_LIFT = 84;
+/** Keeps the ring this far inside the frame's top, CSS px */
+const RING_TOP = 44;
+
+/** Where a press's ring goes, as a share of the frame: over the point, or above a finger */
+const ringAt = (pt: { x: number; y: number; r: DOMRect }, touch: boolean) =>
+  touch ? { x: pt.x, y: Math.max(RING_TOP / pt.r.height, pt.y - RING_LIFT / pt.r.height) } : { x: pt.x, y: pt.y };
 
 /** The screen's safe areas (CSS px), as the page's --safe-* give them */
 function insetsOf(el: HTMLElement) {
