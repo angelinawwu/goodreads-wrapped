@@ -67,7 +67,12 @@ export default function ImportSlot({ slot, state, frame, zoom, note, selected, e
   } as CSSProperties;
   const title: CSSProperties = { fontFamily: fontCss(slot.font), fontSize: slot.size, fontWeight: slot.weight, fontStyle: slot.italic ? 'italic' : 'normal' };
   const c = slot.copy;
-  const steps = c.steps.split('\n').map((x) => x.trim()).filter(Boolean);
+  // **like this** in a step is set in bold
+  const steps = c.steps
+    .split('\n')
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map((x) => x.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part)));
   const actions = slot.align === 'center' ? h.actions : `${h.actions} ${h.actionsLeft}`;
   // A real link, not window.open: a plain new tab on desktop, and on a phone the system can hand it to
   // the Goodreads app before any tab is made, rather than leaving a blank one behind

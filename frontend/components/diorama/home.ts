@@ -67,7 +67,7 @@ export const EXPORT_URL = 'https://www.goodreads.com/review/import';
  */
 export const TOUCH_COPY: Partial<HomeSlot['copy']> = {
   steps:
-    'Copy this link and paste it into your browser, not the Goodreads app:\nSign in if asked, then tap Export Library.\nTap “Your export from…” when it appears, save it to Files, and select it here.',
+    'Copy this link and paste it into **your browser** (not the Goodreads app!)\nSign in if asked, then tap Export Library.\nTap “Your export from…” when it appears, save it to Files, and select it here.',
 };
 
 /** The export page's link, to copy on a phone */
