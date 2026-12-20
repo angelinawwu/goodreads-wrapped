@@ -1,6 +1,7 @@
 'use client';
 
-import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { track } from '@vercel/analytics';
 import { fontCss } from '../cutout/fonts';
 import type { HomeSlot, SlotState } from './model';
 import h from './home.module.css';
@@ -19,6 +20,8 @@ export type SlotActions = {
   onReopen?: () => void;
   /** Where Go and Reopen lead: given, they're links that open it in a new tab (the page); without it, plain buttons (the studio) */
   goHref?: string;
+  /** A link to copy and paste into the browser, shown under the export steps (on a phone) */
+  paste?: { url: string; label: string; prompt: string };
 };
 
 type Props = SlotActions & {
@@ -35,14 +38,15 @@ type Props = SlotActions & {
   onBoxDown?: (e: ReactPointerEvent<HTMLElement>, part: 'move' | 'resize' | 'rotate') => void;
 };
 
-export default function ImportSlot({ slot, state, frame, zoom, note, selected, editing, onBoxDown, onGo, onQuiet, onChoose, onReopen, goHref }: Props) {
+export default function ImportSlot({ slot, state, frame, zoom, note, selected, editing, onBoxDown, onGo, onQuiet, onChoose, onReopen, goHref, paste }: Props) {
   const w = slot.w * frame.w;
   const hgt = slot.h * frame.h;
   const box = {
     left: slot.x * frame.w * zoom,
     top: slot.y * frame.h * zoom,
     width: w,
-    height: hgt,
+    // At least as designed, and taller rather than letting longer copy spill off the paper
+    minHeight: hgt,
     transform: `translate(-50%, -50%) scale(${zoom}) rotate(${slot.rotation}deg)`,
     background: slot.paper || 'transparent',
     borderRadius: slot.radius,
@@ -108,6 +112,7 @@ export default function ImportSlot({ slot, state, frame, zoom, note, selected, e
                 ))}
               </ol>
             )}
+            {paste && <PasteLink {...paste} editing={editing} />}
             <div className={actions}>
               <button type="button" className={h.go} onClick={onChoose} tabIndex={editing ? -1 : undefined}>
                 {c.choose}
@@ -142,6 +147,49 @@ export default function ImportSlot({ slot, state, frame, zoom, note, selected, e
           <span className={h.knob} onPointerDown={(e) => (e.stopPropagation(), onBoxDown?.(e, 'rotate'))} />
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * A link to paste into the browser's address bar, which no app can take: a tap copies it. Goodreads'
+ * app claims its links, but has no export.
+ */
+function PasteLink({ url, label, prompt, editing }: { url: string; label: string; prompt: string; editing?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      // No clipboard API (or it was refused): the old way, through a selected field
+      const field = document.createElement('textarea');
+      field.value = url;
+      field.setAttribute('readonly', '');
+      field.style.cssText = 'position:fixed;opacity:0';
+      document.body.appendChild(field);
+      field.select();
+      const ok = document.execCommand('copy');
+      field.remove();
+      if (!ok) return;
+    }
+    setCopied(true);
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setCopied(false), 1800);
+    track('Copied Goodreads link');
+  };
+
+  return (
+    <div className={h.paste}>
+      <p className={h.pastePrompt}>{prompt}</p>
+      <button type="button" className={h.pasteChip} onClick={copy} tabIndex={editing ? -1 : undefined} aria-label={`Copy ${label}`}>
+        <span className={h.pasteUrl}>{label}</span>
+        <span className={h.pasteAction} aria-live="polite">
+          {copied ? 'Copied' : 'Copy'}
+        </span>
+      </button>
     </div>
   );
 }
