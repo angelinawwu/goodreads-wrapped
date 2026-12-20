@@ -7,6 +7,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { track } from '@vercel/analytics';
 import type { GuideStep, StartPhase } from '@/components/wrapped26/Start26';
 import h from '@/components/diorama/home.module.css';
+import { standInForDevice } from '@/components/diorama/devDevice';
 
 // Diorama Studio homepage renders with WebGL and client fonts
 const HomeBook = dynamic(() => import('@/components/diorama/HomeBook'), {
@@ -222,6 +223,9 @@ export default function Home() {
       if (!(error instanceof DOMException && error.name === 'AbortError')) inputRef.current?.click();
     }
   };
+
+  // Dev only: /?device=<id> shows the page as /devices embeds it
+  useEffect(() => standInForDevice(), []);
 
   useEffect(() => {
     if (!helpOpen) return;

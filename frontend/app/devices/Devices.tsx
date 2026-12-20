@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import book from '@/designs/diorama/p_9u4o5t4fpq.json';
+import homeDesign from '@/designs/diorama/p_home.json';
 import { skippedScreens } from '@/components/diorama/data';
 import { fitReader } from '@/components/diorama/fitReader';
 import { upgradeBook } from '@/components/diorama/link';
@@ -35,10 +36,12 @@ import s from './devices.module.css';
  * (in its browser, or full screen with its insets). Pick a group of layers on the
  * right to see where it lands and pin it to another edge or scale it another way;
  * the frames lay out again as you change it. Save writes designs/responsive.json,
- * and "Use in the live story" turns it on for everyone.
+ * and "Use in the live story" turns it on for everyone. Home shows the home page
+ * the same way, laid out by the same pins.
  */
 
 type Mode = 'browser' | 'full';
+type Book = 'story' | 'home';
 type FitMode = 'device' | 'design';
 type Story = { jump: (i: number) => void; pause: (v: boolean, why?: 'user') => void };
 type FrameWin = Window & { __story?: Story; __fit?: (r: Responsive) => void };
@@ -106,6 +109,7 @@ export default function Devices() {
   const [saved, setSaved] = useState<string>('');
   const [readers, setReaders] = useState<Record<string, { stats: WrappedStats }> | null>(null);
   const [reader, setReader] = useState('');
+  const [which, setWhich] = useState<Book>('story');
   const [mode, setMode] = useState<Mode>('browser');
   const [fit, setFit] = useState<FitMode>('device');
   const [height, setHeight] = useState(520);
@@ -138,7 +142,10 @@ export default function Devices() {
 
   const stats = useMemo(() => (reader ? readers?.[reader]?.stats : loadStats()) ?? null, [reader, readers]);
   const tokens = useMemo(() => (stats ? storyAndTokens(stats).tokens : {}), [stats]);
-  const project = useMemo(() => fitReader(upgradeBook(book as unknown as Project), tokens), [tokens]);
+  const project = useMemo(
+    () => (which === 'home' ? upgradeBook(homeDesign as unknown as Project) : fitReader(upgradeBook(book as unknown as Project), tokens)),
+    [tokens, which],
+  );
   // Type is measured in the book's own faces, as the story measures it: nothing is grouped until they've loaded
   const [faces, setFaces] = useState(false);
   useEffect(() => {
@@ -187,6 +194,14 @@ export default function Devices() {
       for (const d of devices) {
         const f = frames.current.get(d.id);
         const win = f?.contentWindow as FrameWin | null | undefined;
+        // The home page has no screens to step through: it only takes the pins
+        if (which === 'home') {
+          if (win?.__fit && sentTo.current.get(d.id) !== 'home') {
+            sentTo.current.set(d.id, 'home');
+            win.__fit(rules);
+          }
+          continue;
+        }
         const ready = !!f?.contentDocument?.querySelector('[data-progress]');
         if (win?.__story && ready && sentTo.current.get(d.id) !== `${screenIndex}`) {
           sentTo.current.set(d.id, `${screenIndex}`);
@@ -201,7 +216,7 @@ export default function Devices() {
     tick();
     const id = window.setInterval(tick, 400);
     return () => window.clearInterval(id);
-  }, [devices, screenIndex, rules, mode]);
+  }, [devices, screenIndex, rules, mode, which]);
 
   const go = useCallback(
     (by: number) => {
@@ -257,6 +272,7 @@ export default function Devices() {
   const src = (d: Device) => {
     const v = viewportOf(d, mode);
     const q = new URLSearchParams({ device: d.id, safe: `${v.safe.top},${v.safe.bottom},0`, fit });
+    if (which === 'home') return `/?${q}`;
     if (reader) q.set('play', reader);
     return `/wrapped?${q}`;
   };
@@ -269,7 +285,15 @@ export default function Devices() {
     <div className={s.root}>
       <header className={s.bar}>
         <strong className={s.title}>Devices</strong>
-        <label className={s.field}>
+        <Segmented
+          value={which}
+          options={[
+            ['story', 'Story'],
+            ['home', 'Home'],
+          ]}
+          onChange={(v) => (setWhich(v as Book), setScreenIndex(0), setSelected(null), setFaces(false))}
+        />
+        <label className={s.field} hidden={which === 'home'}>
           Reader
           <select value={reader} onChange={(e) => setReader(e.target.value)}>
             <option value="">This session’s story</option>
@@ -398,9 +422,11 @@ export default function Devices() {
                     {fit === 'device' && ` · frame ${Math.round(frame.w)} × ${Math.round(frame.h)}`}
                   </span>
                   <span className={s.badges}>
-                    <span className={s.badge} data-ok={bar ? bar.ok : undefined} title={bar?.why ?? 'Loading…'}>
-                      {bar ? (bar.ok ? 'Bar clear' : `Bar ${bar.why}`) : 'Loading…'}
-                    </span>
+                    {which === 'story' && (
+                      <span className={s.badge} data-ok={bar ? bar.ok : undefined} title={bar?.why ?? 'Loading…'}>
+                        {bar ? (bar.ok ? 'Bar clear' : `Bar ${bar.why}`) : 'Loading…'}
+                      </span>
+                    )}
                     {fit === 'device' && (
                       <span className={s.badge} data-ok={n === 0} title={`${layout.issues.length} in the whole story for this reader`}>
                         {n ? `${n} issue${n > 1 ? 's' : ''} here` : 'Nothing clipped'}
