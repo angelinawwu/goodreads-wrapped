@@ -490,7 +490,8 @@ export default function Player({
 
   /** A finger or button down: whether it holds, or will once the hold screen it pressed on arrives */
   const press = useRef<{ hold: boolean; pending: boolean; x: number; y: number } | null>(null);
-  const ended = at.resting && nextShown(shown, at.index) < 0;
+  // On the last screen from the moment it's there: a tap before its rest had played out was lost
+  const ended = (at.resting || arrived === at.index) && nextShown(shown, at.index) < 0;
   // Resting on the last screen with cards to come: a tap on goes to them
   useEffect(() => {
     atEnd.current = ended && cards.length > 0;
