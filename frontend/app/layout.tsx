@@ -2,8 +2,6 @@ import type { Metadata, Viewport } from 'next';
 import { Bricolage_Grotesque, Newsreader } from 'next/font/google';
 import './globals.css';
 import { Analytics } from '@vercel/analytics/next';
-import { DialRoot } from 'dialkit';
-import 'dialkit/styles.css';
 
 const bricolage = Bricolage_Grotesque({
   subsets: ['latin'],
@@ -73,7 +71,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en">
       <body className={`${bricolage.variable} ${newsreader.variable} antialiased`}>
         {children}
-        <DialRoot />
         <Analytics />
       </body>
     </html>
