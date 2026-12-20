@@ -924,8 +924,9 @@ export class World {
     return true;
   }
 
-  setSize(w: number, h: number, dpr: number) {
-    this.renderer.setPixelRatio(Math.min(2, dpr));
+  /** `max` caps the pixel ratio: 2 on screen, higher only for a dev still (/capture) */
+  setSize(w: number, h: number, dpr: number, max = 2) {
+    this.renderer.setPixelRatio(Math.min(max, dpr));
     this.renderer.setSize(w, h, false);
   }
 
