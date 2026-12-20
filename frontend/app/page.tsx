@@ -31,6 +31,20 @@ type OpenFilePicker = (options: {
 
 const subscribe = () => () => {};
 
+/**
+ * When Goodreads was opened, kept for this tab: on a phone the Goodreads app takes the link, and
+ * iOS may reload this page while it's away, so coming back still lands on choosing the file.
+ */
+const OPENED_KEY = 'gw-opened-goodreads';
+const OPENED_FOR = 60 * 60 * 1000;
+const storage = () => {
+  try {
+    return sessionStorage;
+  } catch {
+    return null; // Storage blocked: the page just starts over
+  }
+};
+
 /** The last day anything was shelved or finished: an old export has nothing recent */
 function lastActivity(library: LibraryBook[]): string | null {
   let last: string | null = null;
@@ -159,6 +173,7 @@ export default function Home() {
           });
           return;
         }
+        storage()?.removeItem(OPENED_KEY);
         start(library);
       } catch (error) {
         // A file's error belongs with the export steps, not under the profile field
@@ -184,6 +199,7 @@ export default function Home() {
   // The link itself opens Goodreads in a new tab (see ImportSlot); this just moves the steps along
   const onOpenGoodreads = () => {
     openedAt.current = Date.now();
+    storage()?.setItem(OPENED_KEY, String(openedAt.current));
     setBack(false);
     goTo('exporting');
     track('Opened Goodreads export');
@@ -223,7 +239,20 @@ export default function Home() {
     };
   }, [helpOpen]);
 
-  // Back from Goodreads (a popup closed or a tab switched back): the file is next
+  // Reloaded while away at Goodreads (iOS drops background tabs): pick up at choosing the file
+  // (After hydration: the server can't know, so the first render is always the start)
+  useEffect(() => {
+    const opened = Number(storage()?.getItem(OPENED_KEY));
+    if (!opened || Date.now() - opened > OPENED_FOR) return;
+    openedAt.current = opened;
+    const frame = requestAnimationFrame(() => {
+      setStep('exporting');
+      setBack(true);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  // Back from Goodreads (the app, a tab or a popup): the file is next
   useEffect(() => {
     if (step !== 'exporting') return;
     const onReturn = () => {
@@ -275,9 +304,7 @@ export default function Home() {
         step={step}
         onStep={goTo}
         onOpenGoodreads={onOpenGoodreads}
-        // Phones go through our own page, which moves on to Goodreads without a tap, so the
-        // system doesn't hand it to the Goodreads app (see app/to-goodreads/route.ts)
-        exportUrl={phone ? '/to-goodreads' : EXPORT_URL}
+        exportUrl={EXPORT_URL}
         back={back}
         touch={phone}
         fine={
