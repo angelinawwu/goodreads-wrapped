@@ -408,6 +408,20 @@ export type TextLayout = {
 let measurer: CanvasRenderingContext2D | null = null;
 const measure = () => (measurer ??= document.createElement('canvas').getContext('2d')!);
 
+/** The text, cut short with an ellipsis if it runs past `room` in the type set on ctx */
+function ellipsize(ctx: CanvasRenderingContext2D, text: string, room: number) {
+  if (ctx.measureText(text).width <= room) return text;
+  const chars = [...text];
+  // The longest start that still fits with its ellipsis
+  let lo = 0, hi = chars.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (ctx.measureText(`${chars.slice(0, mid).join('').trimEnd()}…`).width <= room) lo = mid;
+    else hi = mid - 1;
+  }
+  return `${chars.slice(0, lo).join('').trimEnd()}…`;
+}
+
 /** Lays out the text's lines (wrapped to width if set, each paragraph in its own type), its initial, and its size. */
 export function layoutText(t: TextSource, sample: Record<string, string>): TextLayout {
   const ctx = measure();
@@ -446,6 +460,7 @@ export function layoutText(t: TextSource, sample: Record<string, string>): TextL
     const st = lineStyle(t, kept[p]?.line ?? p);
     setType(st);
     if (!t.width) return push(para, st);
+    if (t.oneLine) return push(ellipsize(ctx, para.trim(), t.width - indent(lines.length)), st);
     const words = para.split(/(\s+)/).filter(Boolean);
     let cur = '';
     for (const word of words) {

@@ -143,6 +143,8 @@ export type TextSource = {
   align: 'left' | 'center' | 'right';
   /** Wrap width in px; 0 keeps each line as typed */
   width: number;
+  /** Keep each line to one, cut with an ellipsis where it runs past the width, instead of wrapping */
+  oneLine?: boolean;
   /** Line height, as a multiple of the size */
   leading: number;
   /** Letter spacing, thousandths of an em */

@@ -191,9 +191,17 @@ export function layoutLayers(kit: EndKit, card: EndCard, book: Book): WindowLaye
   return layout.layers.flatMap((l, i) => {
     if (l.hidden || card.hide?.includes(l.id) || !passes(l, sample)) return [];
     if (l.source.kind === 'cover' && !coverBook(l.source.slot, sample).title) return [];
-    const src = card.ink && l.source.kind === 'text' ? { ...l.source, color: card.ink } : l.source;
-    return [{ ...l, source: src, z: -(n - i) * 0.01 }];
+    return [{ ...l, source: cardText(l.source, card), z: -(n - i) * 0.01 }];
   });
+}
+
+/** Names that can run long: on a card they stay on one line, cut with an ellipsis at the layer's width */
+const ONE_LINE = /\{(topAuthor|genre1?)\}/;
+
+/** A layout layer's source as the card draws it: in the card's ink, long names kept to one line */
+function cardText(src: WindowLayer['source'], card: EndCard): WindowLayer['source'] {
+  if (src.kind !== 'text') return src;
+  return { ...src, ...(card.ink ? { color: card.ink } : {}), ...(src.width && ONE_LINE.test(src.text) ? { oneLine: true } : {}) };
 }
 
 export type CardDraw = {
