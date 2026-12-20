@@ -233,6 +233,10 @@ export default function Player({
     let groups: Group[] | undefined;
     let alive = true;
     let release = 0;
+    // Dev (/capture): one frame drawn `width` device px wide, saved as a PNG, then back to the screen's own size
+    let snap: { width: number; done: (b: Blob | null) => void } | null = null;
+    if (process.env.NODE_ENV !== 'production')
+      Object.assign(window, { __still: (width: number) => new Promise<Blob | null>((done) => (snap = { width, done })) });
     // Dev (/devices): new pins, laid out again on the next frame
     if (process.env.NODE_ENV !== 'production')
       Object.assign(window, {
@@ -278,6 +282,7 @@ export default function Player({
           setFit((was) => (JSON.stringify(was) === JSON.stringify({ fit: f.fit, page }) ? was : { fit: f.fit, page }));
         } else zoom = w / project.frame.w;
       }
+      if (snap) world.setSize(w, h, snap.width / w, 8);
       const pane = { x: 0, y: 0, w, h };
       const board = { zoom, x: 0, y: 0 };
       const shakeY = fx.tickAndShake(dt);
@@ -368,6 +373,13 @@ export default function Player({
       if (turn) world.renderPageTurn(turn, pane, h, board, c.time, eye, [], idleT);
       world.finish(pane, h);
       if (fxRef.current) fx.draw(fxRef.current, w, h, dt);
+      if (snap) {
+        const { done } = snap;
+        snap = null;
+        // Read before the frame goes to the screen: the drawing buffer isn't kept past it
+        canvasRef.current!.toBlob(done, 'image/png');
+        world.setSize(w, h, Math.min(2, window.devicePixelRatio || 1));
+      }
       if (ringRef.current) ringRef.current.style.strokeDashoffset = String(RING * (1 - c.holdProgress()));
       // Arrived, or let go and run back: the ring goes
       if (heldRef.current && !c.holding()) {
