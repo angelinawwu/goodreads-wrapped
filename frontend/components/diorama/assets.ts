@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { Asset, Cutout, Layer, Project } from './model';
-import { sampleOf } from './data';
+import type { Asset, Cutout, Layer, Project, TextSource } from './model';
+import { countables, countLine, sampleOf } from './data';
 import { bookCover, coverKey } from './covers';
 import { COVER_SIZE, drawPaper, drawText, layoutText, loadFaces, resFor, TEXT_PAD, withThread, type TextLayout } from './make';
-import { drawParchment, scrollBox } from './parchment';
+import { blankParchment, drawParchment, inkParchment, scrollBox } from './parchment';
 
 /* ----------------------------------------------------------------- plates -- */
 
@@ -296,20 +296,113 @@ export function buildPiece(layer: Layer, project: Book): Promise<Piece> {
   let p = pieces.get(key);
   if (p) return p;
   p = (async () => {
-    const base = await buildBase(layer, project, key);
-    // Mirrored before the thread goes on, so it still hangs from the top
-    if (layer.source.kind !== 'windows' && (layer.flipX || layer.flipY)) {
-      base.canvas = mirror(base.canvas, !!layer.flipX, !!layer.flipY);
-      if (base.back) base.back = mirror(base.back, !!layer.flipX, !!layer.flipY);
-    }
-    const len = Math.max(0, layer.thread ?? 0);
-    if (len < 1) return finish(base.canvas, key, base.size, base.back);
-    const R = base.canvas.width / base.size.w;
-    return finish(withThread(base.canvas, len, R), key, { w: base.size.w, h: base.size.h + len });
+    const d = dress(layer, await buildBase(layer, project, key));
+    return finish(d.canvas, key, d.size, d.back);
   })();
   pieces.set(key, p);
   p.catch(() => pieces.delete(key));
   return p;
+}
+
+type Base = { canvas: HTMLCanvasElement; size: { w: number; h: number }; back?: HTMLCanvasElement };
+
+/** A piece's base mirrored as it's set, then hung from its thread */
+function dress(layer: Layer, base: Base): Base {
+  // Mirrored before the thread goes on, so it still hangs from the top
+  if (layer.source.kind !== 'windows' && (layer.flipX || layer.flipY)) {
+    base.canvas = mirror(base.canvas, !!layer.flipX, !!layer.flipY);
+    if (base.back) base.back = mirror(base.back, !!layer.flipX, !!layer.flipY);
+  }
+  const len = Math.max(0, layer.thread ?? 0);
+  if (len < 1) return base;
+  const R = base.canvas.width / base.size.w;
+  // A thread's back is never drawn (only scrolls have one, and they hang from none)
+  return { canvas: withThread(base.canvas, len, R), size: { w: base.size.w, h: base.size.h + len } };
+}
+
+/* --------------------------------------------------------------- counting -- */
+
+/**
+ * Text with the reader's numbers part-way through counting up from 0, `k`
+ * (0 → 1) of the way: laid out as the finished text is, each line set again
+ * where its type sits so the plane it's drawn on never changes size or
+ * re-wraps mid-count. Null when it has none to count, or isn't laid out yet.
+ * `shown` is the text as it reads, to tell when it needs drawing again.
+ */
+export function countedText(layer: Layer, project: Book, k: number): { L: TextLayout; shown: string } | null {
+  const src = layer.source;
+  if (src.kind !== 'text') return null;
+  const counts = countables(src.text, sampleOf(project));
+  const L = counts.size ? layouts.get(pieceKey(layer, project)) : null;
+  if (!L) return null;
+  const ctx = measure();
+  const lines = L.lines.map((l) => {
+    const text = countLine(l.text, counts, k);
+    if (text === l.text) return l;
+    ctx.font = l.font;
+    ctx.letterSpacing = `${(src.tracking / 1000) * l.size}px`;
+    const w = ctx.measureText(text).width;
+    // Held where the finished line is aligned: centred on its middle, or to its side
+    const x = l.x + (l.w - w) * (src.align === 'center' ? 0.5 : src.align === 'right' ? 1 : 0);
+    return { ...l, text, w, x };
+  });
+  return { L: { ...L, lines }, shown: lines.map((l) => l.text).join('\n') };
+}
+
+/** Draws text laid out by countedText the size its finished piece is, to stand in for it while it counts. Its back stays the piece's. */
+export function drawCounted(layer: Layer, L: TextLayout): HTMLCanvasElement {
+  return dress(layer, textBase(layer, layer.source as TextSource, L, true)).canvas;
+}
+
+let measurer: CanvasRenderingContext2D | null = null;
+const measure = () => (measurer ??= document.createElement('canvas').getContext('2d')!);
+
+/** Blank sheets of the scrolls counting now, so each frame only lays its ink again. A few at a time. */
+const blanks = new Map<string, HTMLCanvasElement>();
+
+function blankFor(W: number, H: number, R: number, seedKey: string) {
+  const key = `${seedKey}|${W}x${H}@${R}`;
+  let b = blanks.get(key);
+  if (!b) {
+    b = blankParchment(W, H, R, seedKey);
+    blanks.set(key, b);
+    if (blanks.size > 3) blanks.delete(blanks.keys().next().value!);
+  }
+  return b;
+}
+
+/** A text layer's art from its layout. `counting` draws a scroll's front only, onto a kept blank sheet. */
+function textBase(layer: Layer, src: TextSource, L: TextLayout, counting = false): Base {
+  if (src.style === 'scroll') {
+    // Written on parchment: the type is laid into the sheet, which is the whole piece (no border or feather)
+    const box = scrollBox(src.size, L.w, L.h);
+    const ink = drawText(src, L, 0);
+    const R = resFor(box.w, box.h, 3);
+    const at = { x: box.x, y: box.y, w: L.w, h: L.h };
+    const size = { w: box.w, h: box.h };
+    if (!counting) {
+      const sheet = drawParchment(box.w, box.h, R, layer.id, ink, at);
+      return { canvas: sheet.front, back: sheet.back, size };
+    }
+    const blank = blankFor(box.w, box.h, R, layer.id);
+    const front = makeCanvas(blank.width, blank.height);
+    front.getContext('2d')!.drawImage(blank, 0, 0);
+    inkParchment(front, blank, R, ink, at);
+    return { canvas: front, size };
+  }
+  const pad = padOf(layer);
+  const art = drawText(src, L, pad);
+  const R = art.width / (L.w + pad * 2);
+  let c = art;
+  const border = Math.max(0, layer.border);
+  if (border > 0) {
+    c = makeCanvas(art.width, art.height);
+    const ctx = c.getContext('2d')!;
+    drawBorder(ctx, art, 0, 0, border * R, layer.borderColor);
+    ctx.drawImage(art, 0, 0);
+  }
+  featherEdge(c, (layer.feather ?? 0) * R);
+  return { canvas: c, size: { w: L.w + pad * 2, h: L.h + pad * 2 } };
 }
 
 /** A mirrored copy of a canvas */
@@ -323,7 +416,7 @@ function mirror(src: HTMLCanvasElement, x: boolean, y: boolean): HTMLCanvasEleme
 }
 
 /** The piece without its thread: its canvas and its size in world units. */
-async function buildBase(layer: Layer, project: Book, key: string): Promise<{ canvas: HTMLCanvasElement; size: { w: number; h: number }; back?: HTMLCanvasElement }> {
+async function buildBase(layer: Layer, project: Book, key: string): Promise<Base> {
   const src = layer.source;
   const border = Math.max(0, layer.border);
   if (src.kind === 'paper') {
@@ -349,25 +442,7 @@ async function buildBase(layer: Layer, project: Book, key: string): Promise<{ ca
     // Measured again now its faces are in, so the size matches what's drawn
     const L = layoutText(src, sampleOf(project));
     layouts.set(key, L);
-    if (src.style === 'scroll') {
-      // Written on parchment: the type is laid into the sheet, which is the whole piece (no border or feather)
-      const box = scrollBox(src.size, L.w, L.h);
-      const ink = drawText(src, L, 0);
-      const sheet = drawParchment(box.w, box.h, resFor(box.w, box.h, 3), layer.id, ink, { x: box.x, y: box.y, w: L.w, h: L.h });
-      return { canvas: sheet.front, back: sheet.back, size: { w: box.w, h: box.h } };
-    }
-    const pad = padOf(layer);
-    const art = drawText(src, L, pad);
-    const R = art.width / (L.w + pad * 2);
-    let c = art;
-    if (border > 0) {
-      c = makeCanvas(art.width, art.height);
-      const ctx = c.getContext('2d')!;
-      drawBorder(ctx, art, 0, 0, border * R, layer.borderColor);
-      ctx.drawImage(art, 0, 0);
-    }
-    featherEdge(c, (layer.feather ?? 0) * R);
-    return { canvas: c, size: { w: L.w + pad * 2, h: L.h + pad * 2 } };
+    return textBase(layer, src, L);
   }
   const pad = padOf(layer);
   if (src.kind === 'asset') {

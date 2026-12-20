@@ -1,4 +1,5 @@
 import samples from '@/lib/wrapped/story/samples.json';
+import { TOKENS } from '@/lib/wrapped/story/token-list';
 import type { Layer, Project } from './model';
 
 /**
@@ -87,6 +88,66 @@ export function fillLines(text: string, sample: Record<string, string>) {
       return !ids.length || ids.some((id) => !(id in sample) || sample[id].trim());
     })
     .map(({ line, typed }) => ({ line, text: typed.replace(/\{(\w+)\}/g, (m, id: string) => (id in sample ? sample[id] : m)) }));
+}
+
+/* --------------------------------------------------------------- counting -- */
+
+/** A number of the reader's as written in their copy: what it counts up to, and how it's written */
+export type Count = { to: number; decimals: number; grouped: boolean };
+
+/** Every number as written: 11,041 · 3.9 · 27 */
+const NUM = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
+
+/** Tokens holding a year: a year is a date, not a count */
+const YEARS = new Set(['year', 'wantToReadDoneBy']);
+
+/** Prose tokens that aren't in the Lines group, but are copy with the reader's numbers in it */
+const PROSE = new Set(['height', 'hotTakeStars', 'archetypeWhy', 'archetypeLine']);
+
+/** Tokens that name something (a book, an author, a genre, a door): a number in "Fahrenheit 451" isn't one to count */
+const NAMES = TOKENS.filter((t) => !t.numeric && t.group !== 'Lines' && !PROSE.has(t.id)).map((t) => t.id);
+
+/**
+ * The reader's numbers in a text layer, by how they're written, so they can
+ * count up from 0 as the text comes in. Only numbers the story fills in
+ * count: not the designer's own type, not years, and not the numbers in a
+ * book's title or an author's name, even inside a line of copy.
+ */
+export function countables(text: string, sample: Record<string, string>): Map<string, Count> {
+  const out = new Map<string, Count>();
+  const names = NAMES.map((id) => sample[id] ?? '').filter((v) => v.trim().length > 1);
+  for (const id of new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))) {
+    const v = sample[id];
+    if (!v || YEARS.has(id) || NAMES.includes(id)) continue;
+    // Spans of the value that are a name, written into the copy
+    const named: [number, number][] = [];
+    for (const name of names) for (let i = v.indexOf(name); i >= 0; i = v.indexOf(name, i + 1)) named.push([i, i + name.length]);
+    for (const m of v.matchAll(NUM)) {
+      const s = m[0], at = m.index!;
+      if (named.some(([a, b]) => at < b && at + s.length > a)) continue;
+      // A year in a line of copy, or a number that's part of a word (3rd)
+      if (/^(19|20|21)\d\d$/.test(s) || /[a-z]/i.test(v[at + s.length] ?? '')) continue;
+      const decimals = s.split('.')[1]?.length ?? 0;
+      out.set(s, { to: Number(s.replace(/,/g, '')), decimals, grouped: s.includes(',') });
+    }
+  }
+  return out;
+}
+
+/** A number `k` (0 → 1) of the way up to where it counts, written as it is there */
+export function countedTo(c: Count, k: number) {
+  const f = 10 ** c.decimals;
+  // Rounded, not down: rounding down holds the last step through most of the ease's long tail
+  const v = Math.round(c.to * Math.min(1, Math.max(0, k)) * f) / f;
+  return c.grouped ? v.toLocaleString('en-US', { minimumFractionDigits: c.decimals, maximumFractionDigits: c.decimals }) : v.toFixed(c.decimals);
+}
+
+/** A line as typed and filled, with each of the reader's numbers `k` of the way up */
+export function countLine(line: string, counts: Map<string, Count>, k: number) {
+  return line.replace(NUM, (s, at: number) => {
+    const c = counts.get(s);
+    return c && !/[a-z]/i.test(line[at + s.length] ?? '') ? countedTo(c, k) : s;
+  });
 }
 
 export const numberOf = (v: string | undefined) => {

@@ -142,6 +142,8 @@ export default function Stage() {
       };
       const sr = st.view !== '3d' ? rel(screenRef.current) : null;
       const or = st.view !== 'screen' ? rel(orbitRef.current) : null;
+      // Numbers count up while the story plays; sitting still, they show as they land
+      world.counting = st.playing || st.present;
       world.pose(st.time, eye, sel, true, idleT, restT);
       if (sr && sr.w > 0) {
         const board = boardFor(st, sr);

@@ -98,7 +98,31 @@ type Sheet = { front: HTMLCanvasElement; back: HTMLCanvasElement };
  * its edges, foxed and stained, its sides ragged. `ink` is the type
  * (drawn at the same size), laid into the front and faintly through the back.
  */
-export function drawParchment(W: number, H: number, R: number, seedKey: string, ink: HTMLCanvasElement, inkAt: { x: number; y: number; w: number; h: number }): Sheet {
+export function drawParchment(W: number, H: number, R: number, seedKey: string, ink: HTMLCanvasElement, inkAt: InkAt): Sheet {
+  const front = blankParchment(W, H, R, seedKey);
+  // The back: the same sheet, grimier from handling, the writing showing faintly through
+  const back = document.createElement('canvas');
+  back.width = front.width;
+  back.height = front.height;
+  const bctx = back.getContext('2d')!;
+  bctx.drawImage(front, 0, 0);
+  bctx.globalCompositeOperation = 'source-atop';
+  bctx.fillStyle = 'rgba(122, 88, 44, 0.06)';
+  bctx.fillRect(0, 0, back.width, back.height);
+  bctx.globalAlpha = 0.07;
+  bctx.filter = `blur(${1.2 * R}px)`;
+  bctx.drawImage(ink, inkAt.x * R, inkAt.y * R, inkAt.w * R, inkAt.h * R);
+  bctx.filter = 'none';
+  bctx.globalAlpha = 1;
+  bctx.globalCompositeOperation = 'source-over';
+  inkParchment(front, back, R, ink, inkAt);
+  return { front, back };
+}
+
+type InkAt = { x: number; y: number; w: number; h: number };
+
+/** The bare sheet, before any ink: mottled, browned, foxed, ragged-edged (see drawParchment) */
+export function blankParchment(W: number, H: number, R: number, seedKey: string): HTMLCanvasElement {
   let seed = 7;
   for (let i = 0; i < seedKey.length; i++) seed = (Math.imul(seed, 31) + seedKey.charCodeAt(i)) % 100003;
   const cw = Math.max(1, Math.round(W * R)), ch = Math.max(1, Math.round(H * R));
@@ -184,25 +208,17 @@ export function drawParchment(W: number, H: number, R: number, seedKey: string, 
   ctx.globalCompositeOperation = 'destination-in';
   ctx.drawImage(low, 0, 0, cw, ch);
   ctx.globalCompositeOperation = 'source-over';
+  return base;
+}
 
-  // The back: the same sheet, grimier from handling, the writing showing faintly through
-  const back = document.createElement('canvas');
-  back.width = cw;
-  back.height = ch;
-  const bctx = back.getContext('2d')!;
-  bctx.drawImage(base, 0, 0);
-  bctx.globalCompositeOperation = 'source-atop';
-  bctx.fillStyle = 'rgba(122, 88, 44, 0.06)';
-  bctx.fillRect(0, 0, cw, ch);
-  bctx.globalAlpha = 0.07;
-  bctx.filter = `blur(${1.2 * R}px)`;
-  bctx.drawImage(ink, inkAt.x * R, inkAt.y * R, inkAt.w * R, inkAt.h * R);
-  bctx.filter = 'none';
-  bctx.globalAlpha = 1;
-  bctx.globalCompositeOperation = 'source-over';
-
-  // The front: ink soaked a little into the fibres, then laid on, thinned where the pen ran dry
-  const front = base;
+/**
+ * Lays the type into `front`, a blank sheet (blankParchment) the size of
+ * `mask`, whose silhouette it keeps to: ink soaked a little into the fibres,
+ * then laid on, thinned where the pen ran dry.
+ */
+export function inkParchment(front: HTMLCanvasElement, mask: HTMLCanvasElement, R: number, ink: HTMLCanvasElement, inkAt: InkAt) {
+  const cw = front.width, ch = front.height;
+  const ctx = front.getContext('2d')!;
   const inked = document.createElement('canvas');
   inked.width = cw;
   inked.height = ch;
@@ -229,7 +245,6 @@ export function drawParchment(W: number, H: number, R: number, seedKey: string, 
   ctx.drawImage(inked, 0, 0);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'destination-in';
-  ctx.drawImage(back, 0, 0);
+  ctx.drawImage(mask, 0, 0);
   ctx.globalCompositeOperation = 'source-over';
-  return { front, back };
 }

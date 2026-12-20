@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { scrollRoll, rollRadius } from './parchment';
-import { cameraAt, cuePose, unfurlAt, lookAt, pageSheetHidden, poseAt, samplePath, turnPose, windowEnterAt, wipedAt, type PageTurn } from './anim';
-import { buildPiece, pieceKey, sourceSize, type Piece } from './assets';
+import { cameraAt, countAt, cuePose, unfurlAt, lookAt, pageSheetHidden, poseAt, samplePath, turnPose, windowEnterAt, wipedAt, type PageTurn } from './anim';
+import { buildPiece, countedText, drawCounted, pieceKey, sourceSize, type Piece } from './assets';
 import { coverBook, fillOf, passes, sampleOf, skippedScreens } from './data';
 import { SOFTNESS, type Adjust, type CameraPose, type Layer, type Project } from './model';
 import { bookFor, kitOf, renderWindows, windowTemplates, type SlotView } from './windows';
@@ -575,6 +575,10 @@ type LayerNode = {
   text: boolean;
   /** Text styled as a scroll: a finely divided sheet the vertex shader rolls in from both sides */
   scroll: boolean;
+  /** Its piece's texture, as built */
+  tex: THREE.CanvasTexture | null;
+  /** Text whose numbers are counting up: drawn as they read now, shown in place of its piece until they land */
+  count: { shown: string; tex: THREE.CanvasTexture } | null;
   /** The genre windows, drawn into this canvas every frame they're in view */
   live: {
     canvas: HTMLCanvasElement;
@@ -692,6 +696,14 @@ export class World {
   private project: Project | null = null;
   /** Held while comparing: draws every layer without its colour adjustments or the book's grade */
   compare = false;
+  /**
+   * The reader's numbers count up as their text comes in (countAt). Off
+   * while the studio sits still, so a screen being designed shows its
+   * numbers as they land rather than part-way up.
+   */
+  counting = true;
+  /** Set while posing a moment other than now (a page turn's leaving page), so counts aren't redrawn for it */
+  private countsHeld = false;
   private orbitDom: HTMLElement | null = null;
   /** Page turns: the leaving page is drawn here, then curled over the screen below */
   private pageTarget: THREE.WebGLRenderTarget | null = null;
@@ -850,8 +862,10 @@ export class World {
               node!.size = { ...piece.size };
               this.resize(node!);
             }
-            const old = node!.mesh.material.uniforms.map.value as THREE.Texture | null;
+            const old = node!.tex;
+            this.endCount(node!);
             const tex = new THREE.CanvasTexture(piece.canvas);
+            node!.tex = tex;
             tex.colorSpace = THREE.NoColorSpace;
             tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
             tex.generateMipmaps = true;
@@ -881,6 +895,9 @@ export class World {
       this.scene.remove(node.root);
       node.mesh.geometry.dispose();
       node.shadow.geometry.dispose();
+      // While it counts, its map is the count's, so its piece's goes too
+      node.count?.tex.dispose();
+      node.tex?.dispose();
       (node.mesh.material.uniforms.map.value as THREE.Texture | null)?.dispose();
       (node.mesh.material.uniforms.backMap.value as THREE.Texture | null)?.dispose();
       node.mesh.material.dispose();
@@ -1067,7 +1084,7 @@ export class World {
     hinge.add(shadow, mesh, outline);
     root.add(hinge);
     this.scene.add(root);
-    return { id, root, hinge, mesh, shadow, outline, key: '', size: { w: 0, h: 0 }, piece: null, pivot: 'center', text: false, scroll: false, live: null };
+    return { id, root, hinge, mesh, shadow, outline, key: '', size: { w: 0, h: 0 }, piece: null, pivot: 'center', text: false, scroll: false, tex: null, count: null, live: null };
   }
 
   private resize(node: LayerNode) {
@@ -1201,6 +1218,7 @@ export class World {
         m.uniforms.hazeAmt.value = hazeAmt;
       }
       if (node.scroll) this.scrollShape(node, reducedMotion() ? 1 : (unfurlAt(project, layer, t, restT) ?? 1));
+      if (node.text && !this.countsHeld) this.count(node, layer, project, t);
       node.shadow.material.uniforms.shadow.value = layer.shadow;
       node.shadow.visible = layer.shadow > 0.01;
       if (node.root.visible) lit.push({ node, layer, z: p.z, rot: (p.rotation * Math.PI) / 180, scale: p.scale });
@@ -1211,6 +1229,35 @@ export class World {
       node.outline.visible = selected.includes(layer.id);
     }
     this.light(lit, project, eye);
+  }
+
+  /** Draws text's numbers as far as they've counted at t, or puts its finished piece back once they've landed */
+  private count(node: LayerNode, layer: Layer, project: Project, t: number) {
+    const k = this.counting && node.root.visible && !reducedMotion() && node.piece?.key === node.key ? countAt(project, layer, t) : null;
+    const c = k != null && k < 1 ? countedText(layer, project, k) : null;
+    if (!c) return this.endCount(node);
+    if (node.count?.shown === c.shown) return;
+    const canvas = drawCounted(layer, c.L);
+    if (node.count && node.count.tex.image.width === canvas.width && node.count.tex.image.height === canvas.height) {
+      node.count.tex.image = canvas;
+      node.count.tex.needsUpdate = true;
+    } else {
+      node.count?.tex.dispose();
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.minFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
+      node.count = { shown: c.shown, tex };
+    }
+    node.count.shown = c.shown;
+    for (const m of [node.mesh.material, node.shadow.material]) m.uniforms.map.value = node.count.tex;
+  }
+
+  private endCount(node: LayerNode) {
+    if (!node.count) return;
+    node.count.tex.dispose();
+    node.count = null;
+    for (const m of [node.mesh.material, node.shadow.material]) m.uniforms.map.value = node.tex;
   }
 
   /**
@@ -1386,7 +1433,9 @@ export class World {
     else if (this.pageTarget.width !== pw || this.pageTarget.height !== ph) this.pageTarget.setSize(pw, ph);
 
     // The leaving page: its keys hold where they were when it started to turn, but its idle loops (sway, float…) keep going
+    this.countsHeld = true;
     this.pose(turn.start, turn.from.camera, [], true, idleT);
+    this.countsHeld = false;
     this.aimScreen(turn.from.camera, pane, board);
     this.helpers.visible = false;
     this.live.visible = false;
@@ -1576,7 +1625,11 @@ export class World {
     const height = Math.round((width * h) / w);
     const rt = new THREE.WebGLRenderTarget(width, height);
     const cam = cameraAt(project, t);
+    // A still shows the numbers as they land
+    const counting = this.counting;
+    this.counting = false;
     this.pose(t, cam, [], true);
+    this.counting = counting;
     this.aimScreen(cam, { x: 0, y: 0, w: width, h: height }, { zoom: width / w, x: 0, y: 0 });
     this.helpers.visible = false;
     this.live.visible = false;
@@ -1605,6 +1658,8 @@ export class World {
     this.orbit?.dispose();
     this.gizmo?.dispose();
     for (const node of this.layers.values()) {
+      node.count?.tex.dispose();
+      node.tex?.dispose();
       (node.mesh.material.uniforms.map.value as THREE.Texture | null)?.dispose();
       node.mesh.geometry.dispose();
       node.shadow.geometry.dispose();

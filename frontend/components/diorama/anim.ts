@@ -463,6 +463,31 @@ export function lastScreenIndex(layer: Layer, screens: Screen[]) {
 }
 
 /**
+ * The reader's numbers in text count up from 0 as it comes in: from `lead`
+ * seconds before the camera arrives (or as it starts coming in, if that's
+ * later) to `after` seconds past it, never past the screen's rest, so it has
+ * landed by the time the story waits for a tap.
+ */
+export const COUNT = { lead: 0.5, after: 0.7 };
+const COUNT_EASE: Easing = { id: 'out-quart' };
+
+/** How far text's numbers have counted up at time t, 0 → 1 (eased). Null when it isn't bound to its screens. */
+export function countAt(project: Pick<Project, 'screens'>, layer: Layer, t: number): number | null {
+  const screens = project.screens;
+  const c = cueOf(layer, screens);
+  if (!c) return null;
+  const s = screens[c.first], prev = screens[c.first - 1];
+  let start = s.t;
+  if (prev && layer.cue?.enter !== 'cut') {
+    const enterDur = layer.cue?.enterDur ?? (isScroll(layer) ? SCROLL_CUE.enter : CUE.rise);
+    start = s.t - Math.min(COUNT.lead, Math.max(0, enterDur), s.t - (prev.t + prev.hold));
+  }
+  const end = s.t + Math.min(COUNT.after, Math.max(0, s.hold));
+  if (end - start < 1e-3) return 1;
+  return ease(COUNT_EASE, clamp((t - start) / (end - start), 0, 1));
+}
+
+/**
  * Carries a pose framed by one camera over to another, so it sits in the
  * same place on the frame at the same distance: what holds text still on
  * the frame while the camera travels on.
