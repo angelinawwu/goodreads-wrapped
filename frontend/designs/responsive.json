@@ -82,7 +82,8 @@
       "scale": "height"
     },
     "l_5sl20s1xrzt": {
-      "scale": "width"
+      "scale": "width",
+      "y": "top"
     },
     "l_ws6qlqoqjz": {
       "scale": "height"
@@ -111,19 +112,39 @@
     },
     "l_2bhtgjb63l": {
       "y": "top",
-      "scale": "width"
+      "scale": "frame"
     },
     "l_bclvrx7cf8": {
       "y": "top",
       "scale": "width"
     },
     "l_sz4pxehb3e": {
-      "y": "top",
-      "scale": "width"
+      "y": "bottom",
+      "scale": "frame"
     },
     "l_lpzpbk0qx2": {
       "y": "top",
       "scale": "width"
+    },
+    "l_o24nbzk63m": {
+      "x": "center",
+      "y": "center",
+      "scale": "cover"
+    },
+    "l_qlp989ixrz": {
+      "y": "bottom",
+      "scale": "frame"
     }
-  }
+  },
+  "alone": [
+    "l_2bhtgjb63l",
+    "l_sz4pxehb3e",
+    "l_qlp989ixrz"
+  ],
+  "together": [
+    [
+      "l_lpzpbk0qx2",
+      "l_bclvrx7cf8"
+    ]
+  ]
 }
