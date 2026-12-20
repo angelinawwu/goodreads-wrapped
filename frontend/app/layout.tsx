@@ -24,6 +24,19 @@ const title = 'Goodreads Wrapped 2026';
 const description =
   'Your year in books, from your Goodreads library export: books, pages, top authors, genres, hot takes and more.';
 
+/**
+ * The link preview. A JPEG under 300 KB so WhatsApp shows it too, at the
+ * 1200x630 every platform crops to. A new file name gets crawlers that
+ * cached the last one (Facebook, LinkedIn, Slack, iMessage) to fetch it again.
+ */
+const ogImage = {
+  url: '/og-image-2026.jpg',
+  width: 1200,
+  height: 630,
+  type: 'image/jpeg',
+  alt: 'Goodreads Wrapped 2026, in white blackletter over botanical cutouts of leaves and a red flower',
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
   title: { default: title, template: `%s | ${title}` },
@@ -44,9 +57,9 @@ export const metadata: Metadata = {
     siteName: title,
     locale: 'en_US',
     type: 'website',
-    images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'Goodreads Wrapped 2026' }],
+    images: [ogImage],
   },
-  twitter: { card: 'summary_large_image', title, description, images: ['/og-image.png'] },
+  twitter: { card: 'summary_large_image', title, description, images: [ogImage] },
   alternates: { canonical: process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000' },
 };
 
