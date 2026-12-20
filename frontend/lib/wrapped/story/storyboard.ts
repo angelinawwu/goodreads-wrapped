@@ -51,7 +51,7 @@ export const STORYBOARD: BeatDef[] = [
   // One rating is a sample, not an average; nothing rated still gets its say past a few books
   { id: 'rating', storyboard: 6, show: (r) => r.rated >= 2 || (r.rated === 0 && r.n >= 3), lines: ['ratingLine', 'ratingAside'] },
   { id: 'authors', storyboard: 7, show: (r) => r.n > 0, lines: ['authorsLine', 'authorsAside'] },
-  { id: 'topAuthor', storyboard: 8, show: (r) => !!r.topAuthor, lines: ['topAuthorLine', 'topAuthorAside'] },
+  { id: 'topAuthor', storyboard: 8, show: (r) => !!r.topAuthor, lines: ['topAuthorLine', 'topAuthorAside', 'quoteIntro'] },
   { id: 'guess', storyboard: 9, interaction: 'choose', show: (r) => !!r.guess, lines: ['guessLine', 'guessRight', 'guessClose', 'guessWrong', 'guessSkip'] },
   { id: 'genre', storyboard: 10, show: (r) => !!r.topGenre, lines: ['genreLine', 'genreAside'] },
   { id: 'genres', storyboard: 11, show: (r) => r.genres.length >= 2, lines: ['genresLine'] },

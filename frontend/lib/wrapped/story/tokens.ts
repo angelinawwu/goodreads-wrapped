@@ -11,6 +11,8 @@ import type { Story } from './storyboard';
 
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const num = (n: number | null | undefined, digits = 0) => (n === null || n === undefined || !Number.isFinite(n) ? '0' : digits ? n.toFixed(digits) : fmt(n));
+/** The first letter of a name, for an illuminated initial: "bell hooks" → "B", "Gabriel García Márquez" → "G" */
+const initialOf = (name?: string) => (name?.normalize('NFD').match(/\p{L}/u)?.[0] ?? '').toUpperCase();
 /** A book's cover: Open Library's, else Goodreads' */
 const coverOf = (b?: WrappedBook) => b?.cover ?? b?.goodreadsCover ?? '';
 
@@ -39,6 +41,18 @@ export function tokensFor(story: Story): Record<string, string> {
   t.topAuthorBooks = num(r.topAuthor?.books.length ?? 0);
   t.topQuote = r.topAuthorQuote?.text ?? '';
   t.topQuoteFrom = r.topAuthorQuote?.title ?? '';
+  t.topAuthorTied = r.topAuthorTies.length > 1 ? '1' : '0';
+  t.topAuthorAbout = r.topAuthorAbout;
+  t.topAuthorInitial = initialOf(r.topAuthor?.name);
+  t.topAuthorPhoto = r.topAuthorPhoto?.url ?? '';
+  t.hasTopAuthorPhoto = r.topAuthorPhoto ? '1' : '0';
+  t.topAuthorPhotoCredit = r.topAuthorPhoto ? (r.topAuthorPhoto.source === 'wikipedia' ? 'Wikimedia Commons' : 'Open Library') : '';
+  t.quote = r.quote.text;
+  t.quoteBy = r.quote.by;
+  t.quoteFrom = r.quote.from;
+  t.quoteKind = r.quote.kind === 'author' ? '2' : r.quote.kind === 'review' ? '1' : '0';
+  t.authorQuote = r.quote.kind === 'author' ? r.quote.text : '';
+  t.authorQuoteFrom = r.quote.kind === 'author' ? r.quote.from : '';
 
   for (let i = 0; i < 5; i++) {
     const g = r.genres[i];
