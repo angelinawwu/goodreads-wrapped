@@ -341,12 +341,18 @@ export function countedText(layer: Layer, project: Book, k: number): { L: TextLa
   const lines = L.lines.map((l) => {
     const text = countLine(l.text, counts, k);
     if (text === l.text) return l;
-    ctx.font = l.font;
     ctx.letterSpacing = `${(src.tracking / 1000) * l.size}px`;
-    const w = ctx.measureText(text).width;
+    // Numbers set heavier are runs of their own: each counts in its own weight
+    const runs = l.runs?.map((r) => ({ ...r, text: countLine(r.text, counts, k) }));
+    const w = runs
+      ? runs.reduce((sum, r) => {
+          ctx.font = r.font;
+          return sum + ctx.measureText(r.text).width;
+        }, 0)
+      : ((ctx.font = l.font), ctx.measureText(text).width);
     // Held where the finished line is aligned: centred on its middle, or to its side
     const x = l.x + (l.w - w) * (src.align === 'center' ? 0.5 : src.align === 'right' ? 1 : 0);
-    return { ...l, text, w, x };
+    return { ...l, text, w, x, ...(runs ? { runs } : {}) };
   });
   return { L: { ...L, lines }, shown: lines.map((l) => l.text).join('\n') };
 }
