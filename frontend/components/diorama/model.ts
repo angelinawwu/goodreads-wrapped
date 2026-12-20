@@ -207,6 +207,11 @@ export type WindowsSource = {
    * zooming out of the top genre's scene when its screen's travel is a window.
    */
   scene?: 'archetype' | 'bars';
+  /**
+   * Laid out for a frame wider than the design (responsive.ts): the width, page
+   * px, its windows were placed on, centred in `w`. The rest is more page.
+   */
+  content?: number;
 };
 
 /**

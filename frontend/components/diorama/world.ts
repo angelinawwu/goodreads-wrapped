@@ -1087,6 +1087,8 @@ export class World {
       W: w,
       H: h,
       kit: { ...kit, paper },
+      // A sheet widened for a wide frame keeps its windows where they were
+      inner: layer.source.content ? layer.source.content / w : undefined,
       ...this.pageOut(node, paper, w, h),
       slots: windowSlots(project, sample),
       // Stepping in goes through the top genre's window, wherever it stands
@@ -1146,6 +1148,7 @@ export class World {
       W: w,
       H: h,
       kit: { ...kit, paper: template?.backdrop ?? kit.paper },
+      inner: layer.source.content ? layer.source.content / w : undefined,
       slots: [{ template, genre: nameOfArchetype(sample.archetypeId ?? ''), book: project }],
       active: 0,
       u,
@@ -1173,7 +1176,8 @@ export class World {
     if (live.drawn === key) return;
     live.drawn = key;
     const { w, h } = layer.source;
-    const { kit, slots, insideKp } = barsScene(project, sample, w, h);
+    const inner = layer.source.content ? layer.source.content / w : 1;
+    const { kit, slots, insideKp } = barsScene(project, sample, w, h, inner);
     renderWindows(live.ctx, {
       W: w,
       H: h,
@@ -1185,6 +1189,7 @@ export class World {
       time: idleT,
       px: live.canvas.width / w,
       shape: 'pane',
+      inner,
       ...(stretch ? { stretch } : {}),
       insideKp,
       look,

@@ -11,6 +11,7 @@ import { fitReader } from './fitReader';
 import { upgradeBook } from './link';
 import type { Project } from './model';
 import PlayerEnds from './PlayerEnds';
+import { fitToDevice, groupsOf, type Box, type Fit, type Group, type Responsive } from './responsive';
 import { createLookDrag } from './useLookDrag';
 import { doorOrder, doorOutlines, World } from './world';
 import s from './player.module.css';
@@ -59,7 +60,18 @@ const ANSWER_RISE = 14;
 type Run = { to: number; then?: () => void };
 type Fav = { id: string; slot: string };
 
-export default function Player({ book, tokens, onDone }: { book: Project; tokens: Record<string, string>; onDone?: () => void }) {
+export default function Player({
+  book,
+  tokens,
+  onDone,
+  responsive,
+}: {
+  book: Project;
+  tokens: Record<string, string>;
+  onDone?: () => void;
+  /** Plays full screen, each layer pinned to its screen's edges (responsive.ts); unset or off keeps the designed frame, letterboxed */
+  responsive?: Responsive | null;
+}) {
   // Laid out for this reader once, from the story's first tokens (the guess only adds a verdict)
   const [first] = useState(tokens);
   const project = useMemo(() => fitReader(upgradeBook(book), first), [book, first]);
@@ -70,6 +82,11 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
   // The current screen's progress bar, filled every frame
   const fillRef = useRef<HTMLElement>(null);
   const [ready, setReady] = useState(false);
+  // Full screen: the pins in force (a ref, so /devices can change them live), and the frame they give
+  const fitOn = !!responsive?.enabled;
+  const rulesRef = useRef({ rules: responsive ?? null, version: 0 });
+  // Laid out full screen: the frame, and where the genre windows page landed on it (its doors go there too)
+  const [fit, setFit] = useState<{ fit: Fit; page: Box | null } | null>(null);
   const [dragging, setDragging] = useState(false);
   // Where the reader is: the screen it rests on (index into the book's screens), and whether a press-and-hold moves it on
   const [at, setAt] = useState<{ index: number; resting: boolean }>({ index: 0, resting: false });
@@ -203,7 +220,17 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
     let raf = 0;
     let last = performance.now();
     let size = { w: 0, h: 0 };
+    let zoom = 1;
+    let fitted = -1;
+    let groups: Group[] | undefined;
     let alive = true;
+    // Dev (/devices): new pins, laid out again on the next frame
+    if (process.env.NODE_ENV !== 'production')
+      Object.assign(window, {
+        __fit: (r: Responsive) => {
+          rulesRef.current = { rules: r, version: rulesRef.current.version + 1 };
+        },
+      });
 
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
@@ -226,12 +253,23 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
       // The end cards cover the stage: nothing to draw under them
       if (!el || endsRef.current) return;
       const w = el.clientWidth, h = el.clientHeight;
-      if (w !== size.w || h !== size.h) {
+      const rules = rulesRef.current;
+      if (w !== size.w || h !== size.h || rules.version !== fitted) {
         size = { w, h };
+        fitted = rules.version;
         world.setSize(w, h, Math.min(2, window.devicePixelRatio || 1));
+        if (fitOn && rules.rules) {
+          // The rules can set layers apart or bind them, so groups follow them
+          groups = groupsOf(project, rules.rules);
+          const f = fitToDevice(project, { w, h }, rules.rules, groups);
+          world.sync(f.project);
+          zoom = f.fit.zoom;
+          const page = (guessLayer && f.layerBoxes.get(guessLayer.id)) ?? null;
+          setFit((was) => (JSON.stringify(was) === JSON.stringify({ fit: f.fit, page }) ? was : { fit: f.fit, page }));
+        } else zoom = w / project.frame.w;
       }
       const pane = { x: 0, y: 0, w, h };
-      const board = { zoom: w / project.frame.w, x: 0, y: 0 };
+      const board = { zoom, x: 0, y: 0 };
       const shakeY = fx.tickAndShake(dt);
       const baseEye = cameraAt(project, c.time);
       const eye = shakeY ? { ...baseEye, y: baseEye.y + shakeY } : baseEye;
@@ -353,7 +391,7 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
     };
     // `paused` is read once, so a remount keeps it; toggling it goes through setPaused
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, skipped, tokens, cards, screens, shown, hotTakeLandT, guessId, flat, hinted, favs, guessLines]);
+  }, [project, skipped, tokens, cards, screens, shown, hotTakeLandT, guessId, guessLayer, flat, hinted, favs, guessLines, fitOn]);
 
   // Keys: → Space Enter on, ← back, Esc out. Space or Enter held on a hold screen holds.
   useEffect(() => {
@@ -436,6 +474,8 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
       world.setNudge(id, 0);
     }
     world.sync(project);
+    // Full screen, the pinned layout goes back over it on the next frame
+    rulesRef.current = { ...rulesRef.current, version: rulesRef.current.version + 1 };
   };
   useEffect(() => () => window.clearTimeout(guessTimer.current), []);
   const lockIn = () => {
@@ -484,7 +524,11 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
         ref={frameRef}
         className={`${s.frame} phone-screen`}
         data-dragging={dragging || undefined}
-        style={{ aspectRatio: `${project.frame.w} / ${project.frame.h}`, ['--frame-ratio' as string]: project.frame.w / project.frame.h }}
+        data-fit={fitOn ? 'device' : undefined}
+        style={{
+          ...(fitOn ? {} : { aspectRatio: `${project.frame.w} / ${project.frame.h}` }),
+          ['--frame-ratio' as string]: project.frame.w / project.frame.h,
+        }}
         onPointerDown={(e) => {
           const c = ctl.current;
           if (!c || e.button !== 0 || endsRef.current) return;
@@ -568,7 +612,7 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
         </p>
         {ends && <PlayerEnds project={project} cards={cards} onAgain={again} onDone={onDone} onBack={() => setEnds(false)} />}
         {ready && stops.length + (cards.length ? 1 : 0) > 1 && (
-          <div className={s.progress} aria-hidden>
+          <div className={s.progress} data-progress aria-hidden>
             {stops.map((i, n) => (
               <span key={i} data-on={ends || n < step}>
                 {!ends && n === step && <i ref={fillRef} />}
@@ -593,7 +637,10 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
           <svg
             className={s.doors}
             viewBox={`0 0 ${guessLayer.source.w} ${guessLayer.source.h}`}
+            // Full screen, the windows page covers the frame as it grows: so do its doors
             preserveAspectRatio="none"
+            // Full screen, the windows page is laid out again: its doors go where it went
+            style={fit?.page ? pageStyle(fit.page, fit.fit) : undefined}
             data-resting={at.resting}
             data-locked={door.locked}
             role="radiogroup"
@@ -636,7 +683,11 @@ export default function Player({ book, tokens, onDone }: { book: Project; tokens
               const pts = doors[door.picked]!;
               const src = guessLayer.source as { w: number; h: number };
               const cx = pts.reduce((a, q) => a + q.x, 0) / pts.length, cy = pts.reduce((a, q) => a + q.y, 0) / pts.length;
-              return { left: `${(cx / src.w) * 100}%`, top: `${(cy / src.h) * 100}%` };
+              if (!fit?.page) return { left: `${(cx / src.w) * 100}%`, top: `${(cy / src.h) * 100}%` };
+              // On the windows page, wherever it was laid out
+              const { page, fit: f } = fit;
+              const x = page.x0 + (cx / src.w) * (page.x1 - page.x0), y = page.y0 + (cy / src.h) * (page.y1 - page.y0);
+              return { left: `${((x + f.frame.w / 2) / f.frame.w) * 100}%`, top: `${((y + f.frame.h / 2) / f.frame.h) * 100}%` };
             })()}
             onPointerDown={(e) => e.stopPropagation()}
             onPointerUp={(e) => e.stopPropagation()}
@@ -704,6 +755,14 @@ function favUnder(c: ReturnType<typeof controller>, world: World, favs: { id: st
   const f = onHere.find((x) => x.id === id);
   return f ? { id: f.id, slot: f.slot } : null;
 }
+
+/** A box laid out on a fitted frame, as a share of the frame for CSS */
+const pageStyle = (b: Box, f: Fit) => ({
+  left: `${((b.x0 + f.frame.w / 2) / f.frame.w) * 100}%`,
+  top: `${((b.y0 + f.frame.h / 2) / f.frame.h) * 100}%`,
+  width: `${((b.x1 - b.x0) / f.frame.w) * 100}%`,
+  height: `${((b.y1 - b.y0) / f.frame.h) * 100}%`,
+});
 
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
