@@ -11,7 +11,7 @@ import { fitReader } from './fitReader';
 import { upgradeBook } from './link';
 import type { Project } from './model';
 import PlayerEnds from './PlayerEnds';
-import { fitToDevice, groupsOf, keepInView, textOnTop, type Box, type Fit, type Group, type Responsive } from './responsive';
+import { alignTops, fitToDevice, groupsOf, keepInView, textOnTop, type Box, type Fit, type Group, type Responsive } from './responsive';
 import { createLookDrag } from './useLookDrag';
 import { doorOrder, doorOutlines, World } from './world';
 import s from './player.module.css';
@@ -40,6 +40,8 @@ const DWELL = 4;
 
 /** Screens with subtle distant graveyard lightning behind dark silhouettes */
 const GRAVEYARD_SCREENS = new Set(['s_myg95dc63l', 's_se08no9x0s', 's_69jwkvp69o', 's_u27zeoljbo', 's_0dtqtv3s7r', 's_lgkljc61b0']);
+/** The opening lines (the cover's, the books count's, the favourites'): top-aligned with the first, however many lines each runs to */
+const TOP_ALIGNED = ['l_w0if9w24c8', 'l_1nq9qcl11b', 'l_pjuqs8ea0r'];
 /** Screen where the hot-take book lands with a heavy thud & dust puff */
 const HOT_TAKE_LAND_ID = 's_0dtqtv3s7r';
 
@@ -89,6 +91,8 @@ export default function Player({
   const [fit, setFit] = useState<{ fit: Fit; page: Box | null } | null>(null);
   // The book as last laid out full screen: what the world must be synced with, never the book as designed
   const fittedRef = useRef<Project | null>(null);
+  // The book for this reader once their type is measured (alignTops): what's laid out full screen, or drawn as designed
+  const bookRef = useRef<Project>(project);
   const [dragging, setDragging] = useState(false);
   // Where the reader is: the screen it rests on (index into the book's screens), and whether a press-and-hold moves it on
   const [at, setAt] = useState<{ index: number; resting: boolean }>({ index: 0, resting: false });
@@ -198,6 +202,8 @@ export default function Player({
     // The reader's data, over the book's sample, for as long as their story is up
     playAs(tokens);
     fittedRef.current = null;
+    let book = project;
+    bookRef.current = book;
     const world = new World(canvasRef.current!);
     worldRef.current = world;
     const fx = new DioramaFx();
@@ -269,9 +275,9 @@ export default function Player({
         world.setSize(w, h, Math.min(2, window.devicePixelRatio || 1));
         if (fitOn && rules.rules) {
           // The rules can set layers apart or bind them, so groups follow them
-          groups = groupsOf(project, rules.rules);
+          groups = groupsOf(book, rules.rules);
           // Informative type always reads on top of whatever its new place puts it under
-          const f = textOnTop(keepInView(fitToDevice(project, { w, h }, rules.rules, groups), keep, insetsOf(el)));
+          const f = textOnTop(keepInView(fitToDevice(book, { w, h }, rules.rules, groups), keep, insetsOf(el)));
           fittedRef.current = f.project;
           world.sync(f.project);
           zoom = f.fit.zoom;
@@ -386,6 +392,10 @@ export default function Player({
       const pieces = Promise.all(project.layers.map((l) => buildPiece(l, project).catch(() => null)));
       await Promise.race([pieces, new Promise((r) => setTimeout(r, PRELOAD_CAP))]);
       if (!alive) return;
+      // Its type measured in its own faces now: the opening lines line up by their tops
+      book = alignTops(project, TOP_ALIGNED);
+      bookRef.current = book;
+      if (book !== project) world.sync(book);
       // Once on the GPU, the pieces' canvases go (a phone can't hold both), and so does any built later
       world.releaseCanvases();
       world.onPieceReady = () => {
@@ -502,7 +512,7 @@ export default function Player({
   };
   useEffect(() => () => window.clearTimeout(guessTimer.current), []);
   /** The book the world draws: laid out for the screen when full screen */
-  const laidOut = () => (fitOn && fittedRef.current) || project;
+  const laidOut = () => (fitOn && fittedRef.current) || bookRef.current;
   const lockIn = () => {
     const c = ctl.current;
     if (door.picked == null || door.locked || !c || !guessId) return;

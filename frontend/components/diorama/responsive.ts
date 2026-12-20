@@ -533,3 +533,35 @@ export function textOnTop(fitted: Fitted): Fitted {
   });
   return { ...fitted, project: { ...project, layers } };
 }
+
+/* ------------------------------------------------------------ align tops -- */
+
+/**
+ * Text layers that open their screens at one height, top-aligned with the first:
+ * each keeps its top where the first one's is, however many lines the reader's
+ * words run to (a text layer is drawn centred on its position, so a longer line
+ * would otherwise grow up as well as down). Measures type: call it once the
+ * layers' faces have loaded.
+ */
+export function alignTops(project: Project, ids: string[]): Project {
+  const byId = new Map(project.layers.map((l) => [l.id, l]));
+  const first = byId.get(ids[0]);
+  const lead = first && place(project, first);
+  if (!lead) return project;
+  const shifts = new Map<string, number>();
+  for (const id of ids.slice(1)) {
+    const l = byId.get(id);
+    const p = l && place(project, l);
+    if (!p) continue;
+    // Frame px (y down) to world units at its depth, y up
+    const dy = -(lead.box.y0 - p.box.y0) * (p.depth / project.focal);
+    if (Math.abs(dy) >= 0.05) shifts.set(id, dy);
+  }
+  if (!shifts.size) return project;
+  const layers = project.layers.map((l) => {
+    const dy = shifts.get(l.id);
+    if (dy == null) return l;
+    return { ...l, y: l.y + dy, tracks: l.tracks.y ? { ...l.tracks, y: l.tracks.y.map((k) => ({ ...k, v: k.v + dy })) } : l.tracks };
+  });
+  return { ...project, layers };
+}
