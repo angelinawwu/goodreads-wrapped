@@ -176,3 +176,17 @@
     transform: none;
   }
 }
+
+/* Align */
+.alignRow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.alignGap {
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--ui-line-strong);
+}

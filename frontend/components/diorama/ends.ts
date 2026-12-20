@@ -270,3 +270,61 @@ export function sizeLayer(l: Layer, book: Book, depth: number, frame: { w: numbe
   if (size.cover) return round(Math.max(frame.w / (box.w * k), frame.h / (box.h * k)) * 1.04, 3);
   return round((size.width ?? 160) / (box.w * k), 3);
 }
+
+/* -------------------------------------------------------------- alignment -- */
+
+/** Edges and middles to line up on, and even spacing across or down */
+export type AlignOp = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom' | 'spaceX' | 'spaceY';
+
+/** A box on the frame, frame px */
+export type Rect = { x0: number; x1: number; y0: number; y1: number };
+
+export const boundsOf = (boxes: Rect[]): Rect => ({
+  x0: Math.min(...boxes.map((b) => b.x0)),
+  x1: Math.max(...boxes.map((b) => b.x1)),
+  y0: Math.min(...boxes.map((b) => b.y0)),
+  y1: Math.max(...boxes.map((b) => b.y1)),
+});
+
+/**
+ * How far to move each box, frame px (y down), to line it up with `to` (the
+ * selection's bounds, the margins or the card), or to space the boxes evenly:
+ * the outermost stay put and the gaps between the rest come out equal.
+ */
+export function alignShifts(boxes: Rect[], op: AlignOp, to: Rect): { dx: number; dy: number }[] {
+  if (op === 'spaceX' || op === 'spaceY') return spaceOut(boxes, op === 'spaceX' ? 'x' : 'y');
+  return boxes.map((b) => {
+    switch (op) {
+      case 'left':
+        return { dx: to.x0 - b.x0, dy: 0 };
+      case 'center':
+        return { dx: (to.x0 + to.x1) / 2 - (b.x0 + b.x1) / 2, dy: 0 };
+      case 'right':
+        return { dx: to.x1 - b.x1, dy: 0 };
+      case 'top':
+        return { dx: 0, dy: to.y0 - b.y0 };
+      case 'middle':
+        return { dx: 0, dy: (to.y0 + to.y1) / 2 - (b.y0 + b.y1) / 2 };
+      default:
+        return { dx: 0, dy: to.y1 - b.y1 };
+    }
+  });
+}
+
+function spaceOut(boxes: Rect[], axis: 'x' | 'y') {
+  const out = boxes.map(() => ({ dx: 0, dy: 0 }));
+  if (boxes.length < 3) return out;
+  const lo = (b: Rect) => (axis === 'x' ? b.x0 : b.y0);
+  const hi = (b: Rect) => (axis === 'x' ? b.x1 : b.y1);
+  const order = boxes.map((_, i) => i).sort((a, c) => lo(boxes[a]) + hi(boxes[a]) - (lo(boxes[c]) + hi(boxes[c])));
+  const first = boxes[order[0]], last = boxes[order[order.length - 1]];
+  const sizes = order.reduce((sum, i) => sum + hi(boxes[i]) - lo(boxes[i]), 0);
+  const gap = (hi(last) - lo(first) - sizes) / (boxes.length - 1);
+  let at = lo(first);
+  for (const i of order) {
+    const d = at - lo(boxes[i]);
+    out[i] = axis === 'x' ? { dx: d, dy: 0 } : { dx: 0, dy: d };
+    at += hi(boxes[i]) - lo(boxes[i]) + gap;
+  }
+  return out;
+}

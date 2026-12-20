@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { ArrowDown, ArrowUp, Check, Copy, Download, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Grid2x2, Lock, LockOpen, PanelsTopLeft, Plus, Redo2, RotateCcw, Scissors, Trash2, Undo2, X } from 'lucide-react';
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, ArrowDown, ArrowUp, Check, Copy, Download, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Grid2x2, Lock, LockOpen, PanelsTopLeft, Plus, Redo2, RotateCcw, Scissors, Trash2, Undo2, X } from 'lucide-react';
 import type { ArchetypeId } from '@/lib/wrapped/archetype';
 import { AdjustSliders, PRESETS } from './Adjust';
 import { ARCHETYPES, nameOfArchetype } from './archetypes';
@@ -10,7 +10,9 @@ import { buildPiece, thumbOf, usePlates } from './assets';
 import { DialSlider, Folder } from './controls';
 import { COVER_SLOTS, sampleOf } from './data';
 import {
+  alignShifts,
   bakeLayer,
+  boundsOf,
   bakeScene,
   bookOf,
   cardImage,
@@ -25,6 +27,8 @@ import {
   sceneSources,
   sizeLayer,
   usersOf,
+  type AlignOp,
+  type Rect,
 } from './ends';
 import { CoverFields, DataFields, SampleReader, ShapeFields, TextFields, type LayerPatch } from './MakeFields';
 import { writeSample } from './mine';
@@ -74,6 +78,17 @@ function editLayout(id: string, fn: (y: EndLayout) => EndLayout, tag?: string) {
 function editLayer(lid: string, fn: (l: WindowLayer) => WindowLayer, tag?: string) {
   const map = <T extends { layers: WindowLayer[] }>(o: T): T => (o.layers.some((l) => l.id === lid) ? { ...o, layers: o.layers.map((l) => (l.id === lid ? fn(l) : l)) } : o);
   editEnds((k) => ({ ...k, cards: k.cards.map(map), layouts: k.layouts.map(map) }), tag);
+}
+/** Edits several layers, wherever each lives, in one undo step */
+function editLayers(ids: string[], fn: (l: WindowLayer) => WindowLayer, tag?: string) {
+  const set = new Set(ids);
+  const map = <T extends { layers: WindowLayer[] }>(o: T): T => (o.layers.some((l) => set.has(l.id)) ? { ...o, layers: o.layers.map((l) => (set.has(l.id) ? fn(l) : l)) } : o);
+  editEnds((k) => ({ ...k, cards: k.cards.map(map), layouts: k.layouts.map(map) }), tag);
+}
+function removeLayers(ids: string[]) {
+  const set = new Set(ids);
+  const drop = <T extends { layers: WindowLayer[] }>(o: T): T => (o.layers.some((l) => set.has(l.id)) ? { ...o, layers: o.layers.filter((l) => !set.has(l.id)) } : o);
+  editEnds((k) => ({ ...k, cards: k.cards.map(drop), layouts: k.layouts.map(drop) }));
 }
 function removeLayer(lid: string) {
   const drop = <T extends { layers: WindowLayer[] }>(o: T): T => (o.layers.some((l) => l.id === lid) ? { ...o, layers: o.layers.filter((l) => l.id !== lid) } : o);
@@ -175,6 +190,75 @@ function standsFor(card: EndCard, kit: EndKit) {
   return [own, fb].filter(Boolean).join(' · ') || 'No one yet';
 }
 
+/* ------------------------------------------------------------- alignment -- */
+
+/** What layers line up with: each other, the guides' margins, or the card's edges */
+type AlignTo = 'selection' | 'margins' | 'card';
+
+/** One layer has nothing to line up with but the margins or the card */
+function alignTarget(to: AlignTo, boxes: Rect[], W: number, H: number): Rect {
+  if (to === 'card') return { x0: 0, x1: W, y0: 0, y1: H };
+  if (to === 'margins' || boxes.length < 2) return { x0: MARGIN, x1: W - MARGIN, y0: MARGIN, y1: H - MARGIN };
+  return boundsOf(boxes);
+}
+
+/** Figma's: ⌥A ⌥H ⌥D across, ⌥W ⌥V ⌥S down; ⌥⇧H and ⌥⇧V space them out */
+const ALIGN_KEYS: Record<string, AlignOp> = {
+  KeyA: 'left',
+  KeyH: 'center',
+  KeyD: 'right',
+  KeyW: 'top',
+  KeyV: 'middle',
+  KeyS: 'bottom',
+  '⇧KeyH': 'spaceX',
+  '⇧KeyV': 'spaceY',
+};
+
+const ALIGN_BUTTONS: { op: AlignOp; label: string; keys: string; Icon: typeof AlignStartVertical }[] = [
+  { op: 'left', label: 'Align left', keys: '⌥A', Icon: AlignStartVertical },
+  { op: 'center', label: 'Align centres across', keys: '⌥H', Icon: AlignCenterVertical },
+  { op: 'right', label: 'Align right', keys: '⌥D', Icon: AlignEndVertical },
+  { op: 'top', label: 'Align top', keys: '⌥W', Icon: AlignStartHorizontal },
+  { op: 'middle', label: 'Align middles down', keys: '⌥V', Icon: AlignCenterHorizontal },
+  { op: 'bottom', label: 'Align bottom', keys: '⌥S', Icon: AlignEndHorizontal },
+];
+
+function AlignPanel({ count, to, onTo, onAlign }: { count: number; to: AlignTo; onTo: (t: AlignTo) => void; onAlign: (op: AlignOp) => void }) {
+  // With one layer, "selection" means the margins
+  const shown: AlignTo = to === 'selection' && count < 2 ? 'margins' : to;
+  return (
+    <section className={s.section}>
+      <h3 className={s.sectionTitle}>Align</h3>
+      <div className={e.alignRow}>
+        {ALIGN_BUTTONS.map(({ op, label, keys, Icon }) => (
+          <button key={op} className={s.iconBtn} onClick={() => onAlign(op)} title={`${label} (${keys})`} aria-label={label}>
+            <Icon size={15} />
+          </button>
+        ))}
+        <span className={e.alignGap} />
+        <button className={s.iconBtn} disabled={count < 3} onClick={() => onAlign('spaceX')} title="Space evenly across (⌥⇧H): the outermost stay put" aria-label="Space evenly across">
+          <AlignHorizontalSpaceAround size={15} />
+        </button>
+        <button className={s.iconBtn} disabled={count < 3} onClick={() => onAlign('spaceY')} title="Space evenly down (⌥⇧V): the outermost stay put" aria-label="Space evenly down">
+          <AlignVerticalSpaceAround size={15} />
+        </button>
+      </div>
+      <div className={s.seg} role="radiogroup" aria-label="Align to">
+        <button className={s.segItem} data-on={shown === 'selection'} disabled={count < 2} onClick={() => onTo('selection')} title="Line them up with each other">
+          Each other
+        </button>
+        <button className={s.segItem} data-on={shown === 'margins'} onClick={() => onTo('margins')} title={`The guides' margins, ${MARGIN}px in from the edge`}>
+          Margins
+        </button>
+        <button className={s.segItem} data-on={shown === 'card'} onClick={() => onTo('card')} title="The card's edges">
+          Card
+        </button>
+      </div>
+      {count < 2 && <p className={s.hint}>⇧-click more layers to line them up with each other.</p>}
+    </section>
+  );
+}
+
 /* ================================================================== tool */
 
 export default function EndCards() {
@@ -184,7 +268,15 @@ export default function EndCards() {
   const [tab, setTab] = useState<Tab>('cards');
   const [cid, setCid] = useState<string | null>(kit.cards[0]?.id ?? null);
   const [yid, setYid] = useState<string | null>(kit.layouts[0]?.id ?? null);
-  const [lid, setLid] = useState<string | null>(null);
+  /** The selected layers, the last picked last: it's the one the inspector shows */
+  const [sel, setSel] = useState<string[]>([]);
+  const lid = sel[sel.length - 1] ?? null;
+  const setLid = (id: string | null) => setSel(id ? [id] : []);
+  /** A click picks one layer; ⇧- or ⌘-click adds it to the selection or takes it out */
+  const pick = (id: string, add?: boolean) => (add ? setSel((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id])) : setLid(id));
+  const [alignTo, setAlignTo] = useState<AlignTo>('selection');
+  /** Where the stage last drew each layer, for lining them up */
+  const placedRef = useRef<Placed>({ scene: [], layout: [] });
   /** The card a layout is previewed over, on the Layouts tab */
   const [under, setUnder] = useState<string | null>(null);
   const [guides, setGuides] = useState(true);
@@ -201,6 +293,31 @@ export default function EndCards() {
   const sceneLayer_ = card?.layers.find((l) => l.id === lid) ?? null;
   const layoutLayer = layout?.layers.find((l) => l.id === lid) ?? null;
   const layer = tab === 'layouts' ? layoutLayer : (layoutLayer ?? sceneLayer_);
+  const pool = tab === 'layouts' ? (layout?.layers ?? []) : [...(card?.layers ?? []), ...(layout?.layers ?? [])];
+  const selected = sel.flatMap((id) => pool.filter((l) => l.id === id));
+
+  /** Lines the selected layers up (or one, with the margins or the card), as the stage last drew them */
+  const align = (op: AlignOp) => {
+    const W = project.frame.w, H = project.frame.h;
+    const drawn = [...placedRef.current.scene, ...placedRef.current.layout];
+    const boxes = selected.filter((l) => !l.locked).flatMap((l) => {
+      const p = drawn.find((q) => q.layer === l.id);
+      if (!p) return [];
+      const c = corners(p);
+      return [{ id: l.id, k: p.k, x0: Math.min(...c.map((v) => v[0])), x1: Math.max(...c.map((v) => v[0])), y0: Math.min(...c.map((v) => v[1])), y1: Math.max(...c.map((v) => v[1])) }];
+    });
+    if (!boxes.length) return;
+    const to = alignTarget(alignTo, boxes, W, H);
+    const shifts = alignShifts(boxes, op, to);
+    const by = new Map(boxes.map((b, i) => [b.id, { k: b.k, ...shifts[i] }]));
+    editLayers(
+      boxes.map((b) => b.id),
+      (l) => {
+        const m = by.get(l.id)!;
+        return { ...l, x: round(l.x + m.dx / m.k, 1), y: round(l.y - m.dy / m.k, 1) };
+      },
+    );
+  };
 
   const pickCard = (id: string | null) => {
     setCid(id);
@@ -227,16 +344,31 @@ export default function EndCards() {
     const inLayout = layoutIds.has(hit.layer);
     const l = inLayout ? layout!.layers.find((x) => x.id === hit.layer) : shown.layers.find((x) => x.id === hit.layer);
     if (!l) return null;
-    setLid(l.id);
-    if (l.locked) return null;
-    const x0 = l.x, y0 = l.y;
+    if (ev.shiftKey || ev.metaKey) {
+      pick(l.id, true);
+      return null;
+    }
+    // A press on one of several selected drags them all; anywhere else picks just that one
+    const group = sel.length > 1 && sel.includes(l.id) ? selected : [l];
+    if (group.length === 1) setLid(l.id);
+    const moving = group.filter((x) => !x.locked);
+    if (!moving.length) return null;
+    // Frame px per world unit at each one's depth (a layout's layers stand at the card)
+    const start = new Map(moving.map((x) => [x.id, { x: x.x, y: x.y, k: x.id === l.id ? hit.k : depthScale(1, -x.z) }]));
     const tag = `edrag-${l.id}-${ev.timeStamp}`;
     return (p: Pt) => {
-      let x = x0 + (p.x - pt.x) / hit.k;
-      const y = y0 - (p.y - pt.y) / hit.k;
-      // The words line up on the middle
-      if (inLayout && guides && Math.abs(x * hit.k) < SNAP) x = 0;
-      editLayer(l.id, (c) => ({ ...c, x: round(x, 1), y: round(y, 1) }), tag);
+      let dx = p.x - pt.x;
+      const dy = p.y - pt.y;
+      // One of the words lines up on the middle
+      if (moving.length === 1 && inLayout && guides && Math.abs((start.get(l.id)!.x * hit.k) + dx) < SNAP) dx = -start.get(l.id)!.x * hit.k;
+      editLayers(
+        moving.map((x) => x.id),
+        (c) => {
+          const o = start.get(c.id)!;
+          return { ...c, x: round(o.x + dx / o.k, 1), y: round(o.y - dy / o.k, 1) };
+        },
+        tag,
+      );
     };
   };
   const onDouble = (pt: Pt, placed: Placed) => {
@@ -302,12 +434,15 @@ export default function EndCards() {
         const from = layoutIds.has(layer.id) ? 'layout' : 'scene';
         const owner = from === 'layout' ? layout?.id : card?.id;
         if (!owner) return;
+        // The selected layers from the same place as the last one picked, in their stacking order
+        const from_ = (from === 'layout' ? layout?.layers : card?.layers) ?? [];
+        const layers = from_.filter((l) => sel.includes(l.id));
         ev.preventDefault();
-        ev.clipboardData.setData('text/plain', CLIP_MARK + JSON.stringify(clipOf(project, [layer], from, owner)));
+        ev.clipboardData.setData('text/plain', CLIP_MARK + JSON.stringify(clipOf(project, layers, from, owner)));
         // A cut pasted back where it was lands there; a copy lands a step off
         pastes = { text: '', n: cut ? -1 : 0 };
-        if (cut && !layer.locked) {
-          removeLayer(layer.id);
+        if (cut) {
+          removeLayers(layers.filter((l) => !l.locked).map((l) => l.id));
           setLid(null);
         }
       },
@@ -339,8 +474,7 @@ export default function EndCards() {
         if (pastes.text !== text) pastes = { text, n: pastes.text ? 0 : pastes.n };
         pastes.n++;
         const home = clip.project === project.id && clip.from === to.where && clip.owner === to.id;
-        const ids = pasteInto(clip, to, home ? 16 * pastes.n : 0);
-        setLid(ids[ids.length - 1] ?? null);
+        setSel(pasteInto(clip, to, home ? 16 * pastes.n : 0));
       },
     };
   });
@@ -389,22 +523,33 @@ export default function EndCards() {
         return;
       }
       if (typing) return;
+      // ⌥ and a letter lines the selection up, as in Figma (by key position, since ⌥ changes the letter)
+      const op = ev.altKey && !mod && selected.length ? ALIGN_KEYS[(ev.shiftKey ? '⇧' : '') + ev.code] : undefined;
+      if (op) {
+        ev.preventDefault();
+        align(op);
+        return;
+      }
       if (ev.key === 'Escape') {
         ev.preventDefault();
-        if (lid) setLid(null);
+        if (sel.length) setLid(null);
         else st().set('windows', false);
-      } else if ((ev.key === 'Backspace' || ev.key === 'Delete') && layer) {
+      } else if ((ev.key === 'Backspace' || ev.key === 'Delete') && selected.length) {
         ev.preventDefault();
-        removeLayer(layer.id);
+        removeLayers(selected.map((l) => l.id));
         setLid(null);
-      } else if (mod && ev.key.toLowerCase() === 'd' && layer) {
+      } else if (mod && ev.key.toLowerCase() === 'd' && selected.length) {
         ev.preventDefault();
-        setLid(duplicateLayer(layer.id));
-      } else if (ev.key.startsWith('Arrow') && layer) {
+        setSel(selected.map((l) => duplicateLayer(l.id)));
+      } else if (ev.key.startsWith('Arrow') && selected.length) {
         ev.preventDefault();
         const d = ev.shiftKey ? 10 : 1;
         const [dx, dy] = ev.key === 'ArrowLeft' ? [-d, 0] : ev.key === 'ArrowRight' ? [d, 0] : ev.key === 'ArrowUp' ? [0, d] : [0, -d];
-        editLayer(layer.id, (l) => ({ ...l, x: l.x + dx, y: l.y + dy }), `enudge-${layer.id}`);
+        editLayers(
+          selected.filter((l) => !l.locked).map((l) => l.id),
+          (l) => ({ ...l, x: l.x + dx, y: l.y + dy }),
+          `enudge-${sel.join()}`,
+        );
       } else if (ev.key.toLowerCase() === 'g' && !mod) {
         setGuides((g) => !g);
       }
@@ -468,13 +613,13 @@ export default function EndCards() {
         {tab === 'cards' && (
           <>
             <CardList kit={kit} project={project} current={card?.id ?? null} onPick={pickCard} />
-            {card && <CardLayers card={card} layout={layout} current={lid} onPick={setLid} project={project} />}
+            {card && <CardLayers card={card} layout={layout} selected={sel} onPick={pick} project={project} />}
           </>
         )}
         {tab === 'layouts' && (
           <>
             <LayoutList kit={kit} current={editingLayout?.id ?? null} onPick={(id) => (setYid(id), setLid(null))} />
-            {editingLayout && <LayoutLayers layout={editingLayout} current={lid} onPick={setLid} />}
+            {editingLayout && <LayoutLayers layout={editingLayout} selected={sel} onPick={pick} />}
           </>
         )}
         {tab === 'reader' && <ReaderData kit={kit} sample={sample} />}
@@ -486,7 +631,7 @@ export default function EndCards() {
         ) : (
           <>
             {shown ? (
-              <CardStage project={project} card={shown} selected={lid} guides={guides} zones={tab === 'cards' && guides} plain={plain} noScene={tab === 'layouts' && !under} dropping={dropping} onDown={onDown} onDouble={onDouble} />
+              <CardStage project={project} card={shown} selected={sel} placedRef={placedRef} guides={guides} zones={tab === 'cards' && guides} plain={plain} noScene={tab === 'layouts' && !under} dropping={dropping} onDown={onDown} onDouble={onDouble} />
             ) : (
               <div className={w.stage}>
                 <p className={s.hint}>{tab === 'cards' ? 'No cards yet: start some on the left.' : 'No layouts yet: start one on the left.'}</p>
@@ -538,8 +683,30 @@ export default function EndCards() {
             <p className={s.hint}>At the end of the story the reader gets three cards: the classic one, the one for their archetype and the one for their top genre. They tick the ones they want and save them.</p>
             <p className={s.hint}>Change the reader on the left to see which cards someone else would get. A card that says &ldquo;no card&rdquo; needs one made for it, or one set to stand in for any other.</p>
           </section>
+        ) : selected.length > 1 ? (
+          <>
+            <AlignPanel count={selected.length} to={alignTo} onTo={setAlignTo} onAlign={align} />
+            <section className={s.section}>
+              <h3 className={s.sectionTitle}>
+                {selected.length} layers
+                <span className={s.iconRow}>
+                  <button className={s.iconBtn} onClick={() => setSel(selected.map((l) => duplicateLayer(l.id)))} title="Duplicate them (⌘D)">
+                    <Copy size={13} />
+                  </button>
+                  <button className={s.iconBtn} onClick={() => (removeLayers(selected.map((l) => l.id)), setLid(null))} title="Delete them (⌫)">
+                    <Trash2 size={13} />
+                  </button>
+                </span>
+              </h3>
+              <p className={s.hint}>{selected.map((l) => l.name).join(', ')}</p>
+              <p className={s.hint}>Drag any of them to move them all; arrows nudge them, ⌘C copies them. ⇧-click one to take it out.</p>
+            </section>
+          </>
         ) : layer ? (
-          <LayerInspector layer={layer} inLayout={layoutIds.has(layer.id)} layout={layout} kit={kit} card={tab === 'cards' ? card : null} onGone={() => setLid(null)} onPick={setLid} onCompare={setPlain} />
+          <>
+            <AlignPanel count={1} to={alignTo} onTo={setAlignTo} onAlign={align} />
+            <LayerInspector layer={layer} inLayout={layoutIds.has(layer.id)} layout={layout} kit={kit} card={tab === 'cards' ? card : null} onGone={() => setLid(null)} onPick={setLid} onCompare={setPlain} />
+          </>
         ) : tab === 'cards' ? (
           card ? (
             <CardInspector card={card} kit={kit} onGone={() => pickCard(null)} onCompare={setPlain} />
@@ -573,6 +740,7 @@ function CardStage({
   project,
   card,
   selected,
+  placedRef,
   guides,
   zones,
   plain,
@@ -583,7 +751,9 @@ function CardStage({
 }: {
   project: Project;
   card: EndCard;
-  selected: string | null;
+  selected: string[];
+  /** Told where each layer was drawn, every frame */
+  placedRef: React.RefObject<Placed>;
   guides: boolean;
   /** Outline where the layout's layers are, so the scene can be dressed round them */
   zones: boolean;
@@ -629,13 +799,15 @@ function CardStage({
         c.height = bh;
       }
       const o = latest.current;
-      placed.current = drawCard(ctx, o.project, o.card, { px, time: now / 1000, selected: o.selected, plain: o.plain, noScene: o.noScene });
+      placed.current = drawCard(ctx, o.project, o.card, { px, time: now / 1000, plain: o.plain, noScene: o.noScene });
+      placedRef.current = placed.current;
       if (o.guides) drawGuides(ctx, px, W, H, o.zones ? placed.current.layout : []);
+      drawSelection(ctx, px, [...placed.current.scene, ...placed.current.layout].filter((q) => o.selected.includes(q.layer)));
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [fit, W, H]);
+  }, [fit, W, H, placedRef]);
 
   const toFrame = (ev: { clientX: number; clientY: number }): Pt => {
     const r = canvas.current!.getBoundingClientRect();
@@ -690,6 +862,31 @@ function drawGuides(ctx: CanvasRenderingContext2D, px: number, W: number, H: num
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** A dashed outline round each selected layer, and round them all when there are several */
+function drawSelection(ctx: CanvasRenderingContext2D, px: number, picked: Placement[]) {
+  if (!picked.length) return;
+  ctx.save();
+  ctx.setTransform(px, 0, 0, px, 0, 0);
+  ctx.strokeStyle = '#5b9dff';
+  ctx.lineWidth = 1.25;
+  ctx.setLineDash([4, 3]);
+  const all = picked.map(corners);
+  for (const c of all) {
+    ctx.beginPath();
+    c.forEach(([x, y], j) => (j ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.stroke();
+  }
+  if (picked.length > 1) {
+    const b = boundsOf(all.map((c) => ({ x0: Math.min(...c.map((v) => v[0])), x1: Math.max(...c.map((v) => v[0])), y0: Math.min(...c.map((v) => v[1])), y1: Math.max(...c.map((v) => v[1])) })));
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 3]);
+    ctx.strokeStyle = 'rgba(91, 157, 255, 0.7)';
+    ctx.strokeRect(b.x0 - 4, b.y0 - 4, b.x1 - b.x0 + 8, b.y1 - b.y0 + 8);
   }
   ctx.restore();
 }
@@ -818,10 +1015,10 @@ function CardList({ kit, project, current, onPick }: { kit: EndKit; project: Pro
   );
 }
 
-function LayerRow({ l, on, hidden, onPick, onEye, faint, children }: { l: WindowLayer; on: boolean; hidden: boolean; onPick: () => void; onEye: () => void; faint?: string; children?: React.ReactNode }) {
+function LayerRow({ l, on, hidden, onPick, onEye, faint, children }: { l: WindowLayer; on: boolean; hidden: boolean; onPick: (add: boolean) => void; onEye: () => void; faint?: string; children?: React.ReactNode }) {
   return (
     <div className={w.layerRow} data-on={on} data-hidden={hidden}>
-      <button className={w.layerName} onClick={onPick}>
+      <button className={w.layerName} onClick={(ev) => onPick(ev.shiftKey || ev.metaKey)} title="⇧-click to pick several">
         <span className={s.ellipsis}>{l.name}</span>
         {faint && <span className={`${s.mono} ${s.faint}`}>{faint}</span>}
       </button>
@@ -833,7 +1030,7 @@ function LayerRow({ l, on, hidden, onPick, onEye, faint, children }: { l: Window
   );
 }
 
-function CardLayers({ card, layout, current, onPick, project }: { card: EndCard; layout: EndLayout | null; current: string | null; onPick: (id: string) => void; project: Project }) {
+function CardLayers({ card, layout, selected, onPick, project }: { card: EndCard; layout: EndLayout | null; selected: string[]; onPick: (id: string, add?: boolean) => void; project: Project }) {
   const [menu, setMenu] = useState<MenuPlace | null>(null);
   const [copying, setCopying] = useState(false);
   // Front to back, as they stack
@@ -852,7 +1049,7 @@ function CardLayers({ card, layout, current, onPick, project }: { card: EndCard;
           </h3>
           <div className={w.list}>
             {[...layout.layers].reverse().map((l) => (
-              <LayerRow key={l.id} l={l} on={l.id === current} hidden={l.hidden || !!card.hide?.includes(l.id)} onPick={() => onPick(l.id)} onEye={() => hide(l.id)} />
+              <LayerRow key={l.id} l={l} on={selected.includes(l.id)} hidden={l.hidden || !!card.hide?.includes(l.id)} onPick={(add) => onPick(l.id, add)} onEye={() => hide(l.id)} />
             ))}
           </div>
           <p className={s.hint}>Always on top, and in the same place on every card using this layout. The eye leaves one out of this card only.</p>
@@ -881,7 +1078,7 @@ function CardLayers({ card, layout, current, onPick, project }: { card: EndCard;
         {copying && <CopyFrom project={project} card={card} onAdded={onPick} />}
         <div className={w.list}>
           {layers.map((l) => (
-            <LayerRow key={l.id} l={l} on={l.id === current} hidden={l.hidden} faint={String(Math.round(-l.z))} onPick={() => onPick(l.id)} onEye={() => editLayer(l.id, (x) => ({ ...x, hidden: !x.hidden }))} />
+            <LayerRow key={l.id} l={l} on={selected.includes(l.id)} hidden={l.hidden} faint={String(Math.round(-l.z))} onPick={(add) => onPick(l.id, add)} onEye={() => editLayer(l.id, (x) => ({ ...x, hidden: !x.hidden }))} />
           ))}
         </div>
         {!!layers.length && <p className={s.hint}>Front to back. The number is how far back it stands.</p>}
@@ -1119,7 +1316,7 @@ function LayoutList({ kit, current, onPick }: { kit: EndKit; current: string | n
   );
 }
 
-function LayoutLayers({ layout, current, onPick }: { layout: EndLayout; current: string | null; onPick: (id: string) => void }) {
+function LayoutLayers({ layout, selected, onPick }: { layout: EndLayout; selected: string[]; onPick: (id: string, add?: boolean) => void }) {
   const [menu, setMenu] = useState<MenuPlace | null>(null);
   /** Moves a layer up (nearer the top of the list, drawn later) or down */
   const move = (id: string, by: number) =>
@@ -1151,7 +1348,7 @@ function LayoutLayers({ layout, current, onPick }: { layout: EndLayout; current:
       </h3>
       <div className={w.list}>
         {list.map((l, i) => (
-          <LayerRow key={l.id} l={l} on={l.id === current} hidden={l.hidden} onPick={() => onPick(l.id)} onEye={() => editLayer(l.id, (x) => ({ ...x, hidden: !x.hidden }))}>
+          <LayerRow key={l.id} l={l} on={selected.includes(l.id)} hidden={l.hidden} onPick={(add) => onPick(l.id, add)} onEye={() => editLayer(l.id, (x) => ({ ...x, hidden: !x.hidden }))}>
             <button className={s.iconBtn} disabled={i === 0} onClick={() => move(l.id, 1)} title="Bring forward">
               <ArrowUp size={13} />
             </button>
