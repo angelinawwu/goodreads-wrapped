@@ -66,12 +66,18 @@ export default function Player({
   tokens,
   onDone,
   responsive,
+  link,
+  shared,
 }: {
   book: Project;
   tokens: Record<string, string>;
   onDone?: () => void;
   /** Plays full screen, each layer pinned to its screen's edges (responsive.ts); unset or off keeps the designed frame, letterboxed */
   responsive?: Responsive | null;
+  /** A link to this story, for its reader to share */
+  link?: string;
+  /** Played from someone's link: whoever's watching may not have one of their own yet */
+  shared?: boolean;
 }) {
   // Laid out for this reader once, from the story's first tokens (the guess only adds a verdict)
   const [first] = useState(tokens);
@@ -656,7 +662,8 @@ export default function Player({
         <p className={s.said} aria-live="polite">
           {words}
         </p>
-        {ends && <PlayerEnds project={project} cards={cards} onAgain={again} onDone={onDone} onBack={() => setEnds(false)} />}
+        {ends && <PlayerEnds project={project} cards={cards} onAgain={again} onDone={onDone} onBack={() => setEnds(false)} link={link} shared={shared} />}
+        {shared && ready && !ends && at.index === stops[0] && <p className={s.sharedTag}>Someone shared their Wrapped with you</p>}
         {ready && stops.length + (cards.length ? 1 : 0) > 1 && (
           <div className={s.progress} data-progress aria-hidden>
             {stops.map((i, n) => (

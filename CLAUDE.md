@@ -9,7 +9,7 @@ A Next.js (App Router, React 19) app in `frontend/` that turns a Goodreads libra
 - Never commit `goodreads_library_export*.csv` or any other personal reading data.
 - Commit style here: plain imperative subjects, no conventional-commit prefixes (e.g. "Tighten motion after an animation audit").
 - Default branch is `main`; open PRs against it.
-- The deployed app is only `/`, `/wrapped`, `/make` (redirect) and `/api/goodreads-user`; `frontend/proxy.ts` 404s anything else in production. Don't add studios, experiments or dev-only tools here.
+- The deployed app is only `/`, `/wrapped`, `/w` (a shared story, packed in its link), `/make` (redirect) and `/api/goodreads-user`; `frontend/proxy.ts` 404s anything else in production. Don't add studios, experiments or dev-only tools here.
 - Studios and dev tools (Diorama Studio, Cutout Studio, Fold Studio, `/capture`, `/devices`, `/og`, `/figma-spec`, the Figma tooling) live in `../goodreads-wrapped-archive`, a local playground on port 3100 (`archive` in `.claude/launch.json`). Scene changes come from there via its `npm run publish:diorama`. The Diorama renderer (`frontend/components/diorama/`) exists in both repos; port renderer changes by hand.
 
 # IMPORTANT

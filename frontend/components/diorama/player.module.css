@@ -336,6 +336,30 @@
   margin-top: 14px;
   padding-inline: 16px;
 }
+.endsNote {
+  margin: 10px 0 0;
+  padding-inline: 16px;
+  text-align: center;
+  text-wrap: balance;
+  font: 400 12px/1.4 var(--font-sans), system-ui, sans-serif;
+  color: rgba(244, 236, 220, 0.7);
+}
+/* Over a shared story's first screen: whose this is */
+.sharedTag {
+  position: absolute;
+  top: calc(max(10px, var(--safe-top)) + 18px);
+  left: 50%;
+  translate: -50% 0;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(27, 25, 21, 0.6);
+  color: #f4ecdc;
+  font: 500 12px var(--font-sans), system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: fadeIn 0.28s cubic-bezier(0.23, 1, 0.32, 1) both;
+}
 .endsActions button,
 .end button {
   appearance: none;

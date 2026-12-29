@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { track as trackEvent } from '@vercel/analytics';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { copyText } from '@/lib/copyText';
 import { sampleOf } from './data';
 import { cardImage, download, drawCard, endKitOf, isSimpleCard, makeSimpleCard, SIMPLE_PAPERS } from './ends';
 import type { EndCard, Project } from './model';
@@ -36,9 +38,13 @@ type Props = {
   doneLabel?: string;
   /** ← on the first card: back to the story's last screen */
   onBack?: () => void;
+  /** A link that plays this whole story, to share or keep */
+  link?: string;
+  /** Played from someone's link: the way on is making one's own */
+  shared?: boolean;
 };
 
-export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel = 'Start over', onBack }: Props) {
+export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel = 'Start over', onBack, link, shared }: Props) {
   const W = project.frame.w, H = project.frame.h;
   const row = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -185,6 +191,29 @@ export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel 
     }
   };
 
+  // The link is ready before the tap: a share sheet (and Safari's clipboard) only opens straight from one
+  const [sent, setSent] = useState<'copied' | 'failed' | null>(null);
+  const sentTimer = useRef(0);
+  useEffect(() => () => clearTimeout(sentTimer.current), []);
+  const share = async () => {
+    if (!link) return;
+    if (matchMedia('(pointer: coarse)').matches && navigator.share) {
+      try {
+        await navigator.share({ title: `My ${sample.year || '2026'} in books`, url: link });
+        trackEvent('Shared link', { how: 'sheet' });
+        return;
+      } catch (err) {
+        // Closed without sharing is fine; a browser that won't share after all still copies it
+        if ((err as DOMException)?.name === 'AbortError') return;
+      }
+    }
+    const ok = await copyText(link);
+    if (ok) trackEvent('Shared link', { how: 'copy' });
+    setSent(ok ? 'copied' : 'failed');
+    clearTimeout(sentTimer.current);
+    sentTimer.current = window.setTimeout(() => setSent(null), 2400);
+  };
+
   const imageOf = (card: EndCard) => {
     let p = images.current.get(card.id);
     if (!p) {
@@ -209,6 +238,7 @@ export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel 
   };
   const kindOf = (c: EndCard) => {
     if (isSimpleCard(c)) return 'Paper';
+    if (shared) return c.kind === 'archetype' ? 'Archetype' : c.kind === 'genre' ? 'Top genre' : 'Classic';
     return c.kind === 'archetype' ? 'Your archetype' : c.kind === 'genre' ? 'Your top genre' : 'Classic';
   };
   const cur = allCards[at];
@@ -216,7 +246,7 @@ export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel 
 
   return (
     <div className={s.ends} style={{ background: project.background }} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
-      <h2 className={s.endsTitle}>{allCards.length > 1 ? 'Keep a card' : 'Your card to keep'}</h2>
+      <h2 className={s.endsTitle}>{shared ? 'What did your year look like?' : allCards.length > 1 ? 'Keep a card' : 'Your card to keep'}</h2>
       <div
         ref={row}
         className={s.endsRow}
@@ -293,18 +323,44 @@ export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel 
         </div>
       )}
       <div className={s.endsActions}>
-        <button type="button" className={s.primary} onClick={save} disabled={saving}>
+        {shared && onDone && (
+          <button
+            type="button"
+            className={s.primary}
+            onClick={() => {
+              trackEvent('Made own from link');
+              onDone();
+            }}
+          >
+            Make your own
+          </button>
+        )}
+        {link && (
+          <button type="button" className={s.primary} onClick={share}>
+            {sent === 'copied' ? 'Link copied' : 'Share link'}
+          </button>
+        )}
+        <button type="button" className={link || shared ? undefined : s.primary} onClick={save} disabled={saving}>
           {saving ? 'Saving…' : 'Save image'}
         </button>
         <button type="button" onClick={onAgain}>
           Watch again
         </button>
-        {onDone && (
+        {onDone && !shared && (
           <button type="button" onClick={onDone}>
             {doneLabel}
           </button>
         )}
       </div>
+      {link && (
+        <p className={s.endsNote} aria-live="polite">
+          {sent === 'failed'
+            ? 'That didn’t copy. Try again, or save the image instead.'
+            : sent === 'copied'
+              ? 'Send it to a friend, and keep a copy to watch this again.'
+              : 'Your whole Wrapped is inside the link. We don’t keep a copy.'}
+        </p>
+      )}
     </div>
   );
 }
