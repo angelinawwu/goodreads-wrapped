@@ -18,7 +18,7 @@ import type { Responsive } from './responsive';
  */
 export default function BookStory({ tokens, shared }: { tokens: Record<string, string>; /** Opened from someone's link, not made in this tab */ shared?: boolean }) {
   const router = useRouter();
-  const link = useMemo(() => (shared ? undefined : shareLink(tokens)), [shared, tokens]);
+  const link = useMemo(() => shareLink(tokens), [tokens]);
   const [responsive] = useState(() => devFit(pins as Responsive));
   return <Player book={book as unknown as Project} tokens={tokens} responsive={responsive} link={link} shared={shared} onDone={() => router.push('/')} />;
 }

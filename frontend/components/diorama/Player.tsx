@@ -75,7 +75,7 @@ export default function Player({
   /** Plays full screen, each layer pinned to its screen's edges (responsive.ts); unset or off keeps the designed frame, letterboxed */
   responsive?: Responsive | null;
   /** A link to this story, for its reader to share */
-  link?: string;
+  link: string;
   /** Played from someone's link: whoever's watching may not have one of their own yet */
   shared?: boolean;
 }) {
