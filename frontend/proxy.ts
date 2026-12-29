@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 /**
  * The deployed site is the reader's side only: the upload page (/), the story
- * (/wrapped) and what they call. Any other route (a tool or experiment added
+ * (/wrapped), a shared one (/w) and what they call. Any other route (a tool or experiment added
  * later) is a 404 outside development. The studios and dev tools themselves
  * live in ../goodreads-wrapped-archive.
  *
@@ -10,7 +10,7 @@ import { NextResponse, type NextRequest } from 'next/server';
  * Files in public/ (fonts, /cutout/library.json, the OG image), Next's own
  * assets and Vercel Analytics never reach this check: the home page needs them.
  */
-const PUBLIC = new Set(['/', '/make', '/wrapped', '/api/goodreads-user', '/robots.txt', '/sitemap.xml']);
+const PUBLIC = new Set(['/', '/make', '/wrapped', '/w', '/api/goodreads-user', '/robots.txt', '/sitemap.xml']);
 
 export function proxy(req: NextRequest) {
   if (process.env.NODE_ENV === 'development' || PUBLIC.has(req.nextUrl.pathname)) return NextResponse.next();

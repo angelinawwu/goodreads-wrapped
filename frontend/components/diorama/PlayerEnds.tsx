@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { track as trackEvent } from '@vercel/analytics';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { ChevronLeft, ChevronRight, Download, Link2, Share, X } from 'lucide-react';
+import { copyText } from '@/lib/copyText';
 import { sampleOf } from './data';
 import { cardImage, download, drawCard, endKitOf, isSimpleCard, makeSimpleCard, SIMPLE_PAPERS } from './ends';
 import type { EndCard, Project } from './model';
@@ -30,15 +33,16 @@ const RECOLOUR = 240;
 type Props = {
   project: Project;
   cards: EndCard[];
-  onAgain: () => void;
   onDone?: () => void;
-  /** What the done button says: "Start over" in the story */
-  doneLabel?: string;
-  /** ← on the first card: back to the story's last screen */
+  /** ← or a swipe right on the first card: back to the story's last screen */
   onBack?: () => void;
+  /** A link that plays this whole story, to share or keep */
+  link: string;
+  /** Played from someone's link: the way on is making one's own */
+  shared?: boolean;
 };
 
-export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel = 'Start over', onBack }: Props) {
+export default function PlayerEnds({ project, cards, onDone, onBack, link, shared }: Props) {
   const W = project.frame.w, H = project.frame.h;
   const row = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -146,7 +150,8 @@ export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel 
     if (!d.on) return;
     const far = Math.abs(d.dx) > cardW * THROUGH, flick = Math.abs(d.v) > FLICK && Math.sign(d.v) === Math.sign(d.dx);
     const to = far || flick ? at - Math.sign(d.dx) : at;
-    if (to === at || to < 0 || to >= allCards.length) place(restX(at), true);
+    if (to < 0 && onBack) onBack();
+    else if (to === at || to < 0 || to >= allCards.length) place(restX(at), true);
     else go(to);
   };
 
@@ -185,6 +190,52 @@ export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel 
     }
   };
 
+  // The link is ready before the tap: a share sheet (and Safari's clipboard) only opens straight from one
+  const [sent, setSent] = useState<'copied' | 'failed' | null>(null);
+  const sentTimer = useRef(0);
+  useEffect(() => () => clearTimeout(sentTimer.current), []);
+  // The export menu: closes on a tap elsewhere or Esc
+  const [exporting, setExporting] = useState(false);
+  const exportRef = useRef<HTMLDivElement>(null);
+  const reduceMotion = useReducedMotion();
+  useEffect(() => {
+    if (!exporting) return;
+    const down = (e: PointerEvent) => {
+      if (!exportRef.current?.contains(e.target as Node)) setExporting(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // Only the menu: Esc would otherwise leave the story too
+      e.stopImmediatePropagation();
+      setExporting(false);
+      exportRef.current?.querySelector('button')?.focus();
+    };
+    document.addEventListener('pointerdown', down, true);
+    window.addEventListener('keydown', key, true);
+    return () => {
+      document.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('keydown', key, true);
+    };
+  }, [exporting]);
+
+  const share = async () => {
+    if (matchMedia('(pointer: coarse)').matches && navigator.share) {
+      try {
+        await navigator.share({ title: `My ${sample.year || '2026'} in books`, url: link });
+        trackEvent('Shared link', { how: 'sheet' });
+        return;
+      } catch (err) {
+        // Closed without sharing is fine; a browser that won't share after all still copies it
+        if ((err as DOMException)?.name === 'AbortError') return;
+      }
+    }
+    const ok = await copyText(link);
+    if (ok) trackEvent('Shared link', { how: 'copy' });
+    setSent(ok ? 'copied' : 'failed');
+    clearTimeout(sentTimer.current);
+    sentTimer.current = window.setTimeout(() => setSent(null), 2400);
+  };
+
   const imageOf = (card: EndCard) => {
     let p = images.current.get(card.id);
     if (!p) {
@@ -209,6 +260,7 @@ export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel 
   };
   const kindOf = (c: EndCard) => {
     if (isSimpleCard(c)) return 'Paper';
+    if (shared) return c.kind === 'archetype' ? 'Archetype' : c.kind === 'genre' ? 'Top genre' : 'Classic';
     return c.kind === 'archetype' ? 'Your archetype' : c.kind === 'genre' ? 'Your top genre' : 'Classic';
   };
   const cur = allCards[at];
@@ -216,7 +268,7 @@ export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel 
 
   return (
     <div className={s.ends} style={{ background: project.background }} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
-      <h2 className={s.endsTitle}>{allCards.length > 1 ? 'Keep a card' : 'Your card to keep'}</h2>
+      <h2 className={s.endsTitle}>{shared ? 'Their year in books' : allCards.length > 1 ? 'Keep a card' : 'Your card to keep'}</h2>
       <div
         ref={row}
         className={s.endsRow}
@@ -253,7 +305,7 @@ export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel 
         </div>
         {allCards.length > 1 && (
           <>
-            <button type="button" className={`${s.endsArrow} ${s.endsPrev}`} onClick={() => step(-1)} disabled={at === 0 && !onBack} aria-label="Previous card">
+            <button type="button" className={`${s.endsArrow} ${s.endsPrev}`} onClick={() => step(-1)} disabled={at === 0 && !onBack} aria-label={at === 0 ? 'Back to the story' : 'Previous card'}>
               <ChevronLeft size={18} />
             </button>
             <button type="button" className={`${s.endsArrow} ${s.endsNext}`} onClick={() => step(1)} disabled={at === allCards.length - 1} aria-label="Next card">
@@ -262,11 +314,6 @@ export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel 
           </>
         )}
       </div>
-      {cur && (
-        <p className={s.endsCaption} aria-live="polite">
-          <span>{kindOf(cur)}</span> {labelOf(cur)}
-        </p>
-      )}
       {showSwatches && (
         <div className={s.swatches} role="radiogroup" aria-label="Paper color">
           {SIMPLE_PAPERS.map((p, i) => (
@@ -293,18 +340,60 @@ export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel 
         </div>
       )}
       <div className={s.endsActions}>
-        <button type="button" className={s.primary} onClick={save} disabled={saving}>
-          {saving ? 'Saving…' : 'Save image'}
-        </button>
-        <button type="button" onClick={onAgain}>
-          Watch again
-        </button>
-        {onDone && (
-          <button type="button" onClick={onDone}>
-            {doneLabel}
+        {shared && onDone && (
+          <button
+            type="button"
+            className={s.primary}
+            onClick={() => {
+              trackEvent('Made own from link');
+              onDone();
+            }}
+          >
+            Make your own
           </button>
         )}
+        <div ref={exportRef} className={s.export}>
+          <button
+            type="button"
+            className={shared ? s.exportIcon : s.primary}
+            onClick={() => setExporting((o) => !o)}
+            aria-expanded={exporting}
+            aria-label="Share"
+          >
+            <Share size={17} aria-hidden />
+            {!shared && 'Share'}
+          </button>
+          <AnimatePresence>
+            {exporting && (
+              <motion.div
+                role="group"
+                aria-label="Share"
+                className={s.exportMenu}
+                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, transform: 'scale(0.96)' }}
+                animate={reduceMotion ? { opacity: 1 } : { opacity: 1, transform: 'scale(1)' }}
+                exit={{ opacity: 0, transition: { duration: 0.12 } }}
+                transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+              >
+                <button type="button" onClick={share}>
+                  <Link2 size={15} aria-hidden />
+                  <span aria-live="polite">{sent === 'copied' ? 'Link copied' : sent === 'failed' ? 'Couldn’t copy' : 'Share link'}</span>
+                </button>
+                <button type="button" onClick={save} disabled={saving}>
+                  <Download size={15} aria-hidden />
+                  {saving ? 'Saving…' : 'Save image'}
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
+      {onDone && !shared && (
+        <div className={s.corner}>
+          <button type="button" className={s.cornerButton} onClick={onDone} aria-label="Close" title="Close">
+            <X size={16} aria-hidden />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

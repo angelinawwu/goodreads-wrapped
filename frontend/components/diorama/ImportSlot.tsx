@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { track } from '@vercel/analytics';
+import { copyText } from '@/lib/copyText';
 import { fontCss } from './fonts';
 import type { HomeSlot, SlotState } from './model';
 import h from './home.module.css';
@@ -192,20 +193,7 @@ function PasteLink({ url, label, editing }: { url: string; label: string; editin
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      // No clipboard API (or it was refused): the old way, through a selected field
-      const field = document.createElement('textarea');
-      field.value = url;
-      field.setAttribute('readonly', '');
-      field.style.cssText = 'position:fixed;opacity:0';
-      document.body.appendChild(field);
-      field.select();
-      const ok = document.execCommand('copy');
-      field.remove();
-      if (!ok) return;
-    }
+    if (!(await copyText(url))) return;
     setCopied(true);
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setCopied(false), 1800);

@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { standInForDevice } from '@/components/diorama/devDevice';
 import { loadStats, saveStats } from '@/lib/wrapped/store';
+import { storyAndTokens } from '@/lib/wrapped/story';
 import type { WrappedStats } from '@/lib/wrapped/types';
 
 const blank = <div className="min-h-dvh bg-[#141210]" />;
@@ -29,11 +30,12 @@ export default function WrappedPage() {
   }, [router]);
 
   const shown = played ?? stats;
+  const tokens = useMemo(() => shown && storyAndTokens(shown).tokens, [shown]);
   return (
     <>
       {/* Keeps Next's dev badge out of /capture's recordings */}
       {played && <style>{'nextjs-portal { display: none !important; }'}</style>}
-      {shown ? <BookStory stats={shown} /> : blank}
+      {tokens ? <BookStory tokens={tokens} /> : blank}
     </>
   );
 }

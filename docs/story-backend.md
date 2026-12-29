@@ -113,6 +113,29 @@ the backend does with each:
 | Top author is a tie | No lookup, no quote (`quoteKind` 0), and the portrait slot hides itself. `topAuthorTied` is 1. |
 | Top author is "Unknown Author" or blank | No lookup; the quote is the reader's own line if any, and the portrait shows an initial. |
 
+## Sharing a story as a link
+
+**Share link**, under the end cards' Share button, gives `/w#1…`, which plays the whole story for
+anyone (`lib/wrapped/share/`). The link *is* the story: the tokens the book
+shows, compressed after the `#`, which browsers never send to a server. So
+there's no storage, no account and nothing to expire or delete, and "never
+uploaded or saved" stays true. A link can only come out of a finished Wrapped:
+there's no way in by link or username.
+
+- About 350–600 characters. Review quotes are left out, and so is anything no
+  screen shows.
+- **Links last, so version 1 is frozen.** `FIELDS` may only grow at the end, and
+  `dictionary-v1.json` must never change, even when the copy in `lines.ts` does
+  (links carry their own words, so old ones keep the old copy). Anything else is
+  a version 2. `story:check` opens a link made on day one, and fails when the
+  book shows a token that links don't carry.
+- Anyone can edit a link's text, so pictures only load from Open Library and
+  Wikimedia, and a checksum turns away links cut short on the way.
+- Vercel Analytics reports the full address, hash included.
+  `components/SiteAnalytics.tsx` strips it; keep it that way.
+- Every link has the same preview card, because no server sees whose it is. A
+  link can't be revoked, either: whoever has it can watch it.
+
 ## Changing the copy
 
 All copy is in `lib/wrapped/story/lines.ts`, as first-match tables:

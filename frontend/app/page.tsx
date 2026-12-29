@@ -335,7 +335,8 @@ export default function Home() {
                     </p>
                     <p>
                       <strong>Privacy:</strong> Your export is parsed right in this browser tab. It’s only kept
-                      temporarily while this tab stays open and is never uploaded or saved. Only book titles, authors,
+                      temporarily while this tab stays open and is never uploaded or saved. If you share a link, your
+                      results are stored in the link itself, not on a server. Anyone with the link can view them. Only book titles, authors,
                       and ISBNs are sent to{' '}
                       <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer">
                         Open Library
