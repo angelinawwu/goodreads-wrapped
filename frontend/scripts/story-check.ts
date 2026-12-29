@@ -15,7 +15,8 @@
  *   npm run story:check -- --authors "Ursula K. Le Guin" "Becky Chambers"
  *                                    also look real authors' quotes and photos up live
  *
- * It also checks the top author lookup offline, against a fake web (author-check.ts).
+ * It also checks the top author lookup offline, against a fake web (author-check.ts),
+ * and that every story survives being shared as a link (share-check.ts).
  *
  * The readers are made up, with well-known books; no one's real reading data is in here.
  */
@@ -30,6 +31,7 @@ import { computeStats } from '../lib/wrapped/stats';
 import { storyAndTokens, TOKENS, TOKEN_IDS } from '../lib/wrapped/story';
 import type { BookDetails, LibraryBook, ShelfFacts, WrappedStats } from '../lib/wrapped/types';
 import { checkAuthors, LE_GUIN, USER_AGENT } from './author-check';
+import { checkShare } from './share-check';
 
 const YEAR = 2026;
 const args = process.argv.slice(2);
@@ -455,11 +457,13 @@ async function main() {
   let failed = 0;
   const samples: Record<string, { label: string; values: Record<string, string> }> = {};
   const everyone: Record<string, { label: string; stats: WrappedStats; showcase?: true }> = {};
+  const told: { label: string; tokens: Record<string, string> }[] = [];
   const live = args.includes('--live');
   for (const f of FIXTURES) {
     const stats = live && f.showcase ? await liveStats(f) : statsOf(f);
     const { problems, tokens } = check(f.label, stats);
     failed += problems;
+    told.push({ label: f.label, tokens });
     everyone[f.id] = { label: f.label, stats, ...(f.showcase && { showcase: true as const }) };
     if (['typical', 'light', 'avid', 'zero', 'one', 'all-five'].includes(f.id)) samples[f.id] = { label: f.label, values: tokens };
   }
@@ -467,6 +471,7 @@ async function main() {
   if (dump >= 0 && args[dump + 1]) writeFileSync(args[dump + 1], `${JSON.stringify(everyone)}\n`);
 
   failed += await checkAuthors(args);
+  failed += checkShare(told);
 
   if (args.includes('--write')) {
     const out = join(__dirname, '../lib/wrapped/story/samples.json');
