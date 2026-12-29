@@ -501,29 +501,10 @@ export default function Player({
   useEffect(() => {
     atEnd.current = ended && cards.length > 0;
   }, [ended, cards.length]);
-  const again = () => {
-    setEnds(false);
-    resetGuess();
-    ctl.current?.restart();
-  };
 
   /* --------------------------------------------------------- the guess -- */
   const onGuess = guessId != null && screens[at.index]?.id === guessId;
   const guessTimer = useRef(0);
-  const resetGuess = () => {
-    window.clearTimeout(guessTimer.current);
-    setDoor({ hover: null, picked: null, locked: false });
-    answeredAt.current = 0;
-    playAs(tokens);
-    const world = worldRef.current;
-    if (!world) return;
-    for (const id of [guessLines.ask, guessLines.answer]) {
-      if (!id) continue;
-      world.setFade(id, 1);
-      world.setNudge(id, 0);
-    }
-    world.sync(laidOut());
-  };
   useEffect(() => () => window.clearTimeout(guessTimer.current), []);
   /** The book the world draws: laid out for the screen when full screen */
   const laidOut = () => (fitOn && fittedRef.current) || project;
@@ -662,7 +643,7 @@ export default function Player({
         <p className={s.said} aria-live="polite">
           {words}
         </p>
-        {ends && <PlayerEnds project={project} cards={cards} onAgain={again} onDone={onDone} onBack={() => setEnds(false)} link={link} shared={shared} />}
+        {ends && <PlayerEnds project={project} cards={cards} onDone={onDone} onBack={() => setEnds(false)} link={link} shared={shared} />}
         {shared && ready && !ends && at.index === stops[0] && <p className={s.sharedTag}>Someone shared their Wrapped with you</p>}
         {ready && stops.length + (cards.length ? 1 : 0) > 1 && (
           <div className={s.progress} data-progress aria-hidden>

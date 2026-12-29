@@ -115,7 +115,7 @@ the backend does with each:
 
 ## Sharing a story as a link
 
-**Share link**, in the end cards' export menu, gives `/w#1…`, which plays the whole story for
+**Share link**, under the end cards' Share button, gives `/w#1…`, which plays the whole story for
 anyone (`lib/wrapped/share/`). The link *is* the story: the tokens the book
 shows, compressed after the `#`, which browsers never send to a server. So
 there's no storage, no account and nothing to expire or delete, and "never

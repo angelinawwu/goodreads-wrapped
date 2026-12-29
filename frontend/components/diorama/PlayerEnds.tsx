@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { track as trackEvent } from '@vercel/analytics';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Download, Link2, Share } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Link2, Share, X } from 'lucide-react';
 import { copyText } from '@/lib/copyText';
 import { sampleOf } from './data';
 import { cardImage, download, drawCard, endKitOf, isSimpleCard, makeSimpleCard, SIMPLE_PAPERS } from './ends';
@@ -33,11 +33,8 @@ const RECOLOUR = 240;
 type Props = {
   project: Project;
   cards: EndCard[];
-  onAgain: () => void;
   onDone?: () => void;
-  /** What the done button says: "Start over" in the story */
-  doneLabel?: string;
-  /** ← on the first card: back to the story's last screen */
+  /** ← or a swipe right on the first card: back to the story's last screen */
   onBack?: () => void;
   /** A link that plays this whole story, to share or keep */
   link: string;
@@ -45,7 +42,7 @@ type Props = {
   shared?: boolean;
 };
 
-export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel = 'Start over', onBack, link, shared }: Props) {
+export default function PlayerEnds({ project, cards, onDone, onBack, link, shared }: Props) {
   const W = project.frame.w, H = project.frame.h;
   const row = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -153,7 +150,8 @@ export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel 
     if (!d.on) return;
     const far = Math.abs(d.dx) > cardW * THROUGH, flick = Math.abs(d.v) > FLICK && Math.sign(d.v) === Math.sign(d.dx);
     const to = far || flick ? at - Math.sign(d.dx) : at;
-    if (to === at || to < 0 || to >= allCards.length) place(restX(at), true);
+    if (to < 0 && onBack) onBack();
+    else if (to === at || to < 0 || to >= allCards.length) place(restX(at), true);
     else go(to);
   };
 
@@ -307,7 +305,7 @@ export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel 
         </div>
         {allCards.length > 1 && (
           <>
-            <button type="button" className={`${s.endsArrow} ${s.endsPrev}`} onClick={() => step(-1)} disabled={at === 0 && !onBack} aria-label="Previous card">
+            <button type="button" className={`${s.endsArrow} ${s.endsPrev}`} onClick={() => step(-1)} disabled={at === 0 && !onBack} aria-label={at === 0 ? 'Back to the story' : 'Previous card'}>
               <ChevronLeft size={18} />
             </button>
             <button type="button" className={`${s.endsArrow} ${s.endsNext}`} onClick={() => step(1)} disabled={at === allCards.length - 1} aria-label="Next card">
@@ -357,19 +355,19 @@ export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel 
         <div ref={exportRef} className={s.export}>
           <button
             type="button"
-            className={`${s.exportBtn} ${shared ? '' : s.primary}`}
+            className={shared ? s.exportIcon : s.primary}
             onClick={() => setExporting((o) => !o)}
             aria-expanded={exporting}
-            aria-label="Export"
-            title="Export"
+            aria-label="Share"
           >
-            <Share size={16} aria-hidden />
+            <Share size={17} aria-hidden />
+            {!shared && 'Share'}
           </button>
           <AnimatePresence>
             {exporting && (
               <motion.div
                 role="group"
-                aria-label="Export"
+                aria-label="Share"
                 className={s.exportMenu}
                 initial={reduceMotion ? { opacity: 0 } : { opacity: 0, transform: 'scale(0.96)' }}
                 animate={reduceMotion ? { opacity: 1 } : { opacity: 1, transform: 'scale(1)' }}
@@ -388,15 +386,14 @@ export default function PlayerEnds({ project, cards, onAgain, onDone, doneLabel 
             )}
           </AnimatePresence>
         </div>
-        <button type="button" onClick={onAgain}>
-          Watch again
-        </button>
-        {onDone && !shared && (
-          <button type="button" onClick={onDone}>
-            {doneLabel}
-          </button>
-        )}
       </div>
+      {onDone && !shared && (
+        <div className={s.corner}>
+          <button type="button" className={s.cornerButton} onClick={onDone} aria-label="Close" title="Close">
+            <X size={16} aria-hidden />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -325,27 +325,40 @@
 .export {
   position: relative;
 }
-.endsActions .exportBtn {
+/* The one main action, big and in the middle */
+.endsActions .primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 200px;
+  min-height: 50px;
+  border-color: #f4ecdc;
+  background: #f4ecdc;
+  color: #1b1915;
+  font-size: 16px;
+  font-weight: 600;
+}
+.endsActions .exportIcon {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 100%;
-  min-height: 36px;
+  width: 50px;
+  height: 50px;
   padding: 0;
 }
 .exportMenu {
   position: absolute;
   z-index: 2;
-  left: 0;
+  right: 0;
   bottom: calc(100% + 8px);
   display: grid;
-  min-width: 150px;
+  min-width: max(100%, 170px);
   padding: 4px;
   border: 1px solid rgba(244, 236, 220, 0.2);
   border-radius: 14px;
   background: #2b2620;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-  transform-origin: 22px 100%;
+  transform-origin: calc(100% - 25px) 100%;
 }
 .endsActions .exportMenu button {
   display: flex;
@@ -363,6 +376,10 @@
   .endsActions .exportMenu button:hover:not(:disabled) {
     background: rgba(244, 236, 220, 0.1);
   }
+}
+/* Under the wide button, it grows from its middle */
+.primary + .exportMenu {
+  transform-origin: 50% 100%;
 }
 /* Over a shared story's first screen: whose this is */
 .sharedTag {
@@ -395,11 +412,6 @@
   transition:
     background-color 200ms ease,
     transform 150ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
-}
-.endsActions .primary {
-  border-color: #f4ecdc;
-  background: #f4ecdc;
-  color: #1b1915;
 }
 .endsActions button:disabled {
   cursor: progress;
