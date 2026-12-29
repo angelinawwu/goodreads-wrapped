@@ -27,9 +27,9 @@ export default function SharedStory() {
   return (
     <main className="grid min-h-dvh place-items-center bg-[#1b1915] px-6 text-center text-[#f4ecdc]">
       <div className="max-w-sm">
-        <h1 className="font-serif text-2xl italic">This link is missing a piece</h1>
+        <h1 className="font-serif text-2xl">This link is broken</h1>
         <p className="mt-3 text-[15px] leading-relaxed opacity-75">
-          It may have been cut short on the way. Ask for it again, and copy the whole thing.
+          Part of the link is missing. Ask the person who sent it to copy the full link and send it again.
         </p>
         <Link href="/" className="mt-6 inline-block rounded-full bg-[#f4ecdc] px-5 py-2.5 text-sm font-medium text-[#1b1915]">
           Make your own

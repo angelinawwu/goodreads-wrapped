@@ -336,7 +336,7 @@ export default function Home() {
                     <p>
                       <strong>Privacy:</strong> Your export is parsed right in this browser tab. It’s only kept
                       temporarily while this tab stays open and is never uploaded or saved. If you share a link, your
-                      Wrapped is packed into the link itself, and anyone who has the link can watch it. Only book titles, authors,
+                      results are stored in the link itself, not on a server. Anyone with the link can view them. Only book titles, authors,
                       and ISBNs are sent to{' '}
                       <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer">
                         Open Library
