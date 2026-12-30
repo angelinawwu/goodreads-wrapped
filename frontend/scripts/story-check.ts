@@ -16,7 +16,8 @@
  *                                    also look real authors' quotes and photos up live
  *
  * It also checks the top author lookup offline, against a fake web (author-check.ts),
- * and that every story survives being shared as a link (share-check.ts).
+ * that every story survives being shared as a link (share-check.ts), and that exports
+ * are read right, re-saved ones included (csv-check.ts).
  *
  * The readers are made up, with well-known books; no one's real reading data is in here.
  */
@@ -31,6 +32,7 @@ import { computeStats } from '../lib/wrapped/stats';
 import { storyAndTokens, TOKENS, TOKEN_IDS } from '../lib/wrapped/story';
 import type { BookDetails, LibraryBook, ShelfFacts, WrappedStats } from '../lib/wrapped/types';
 import { checkAuthors, LE_GUIN, USER_AGENT } from './author-check';
+import { checkCsv } from './csv-check';
 import { checkShare } from './share-check';
 
 const YEAR = 2026;
@@ -472,6 +474,7 @@ async function main() {
 
   failed += await checkAuthors(args);
   failed += checkShare(told);
+  failed += checkCsv();
 
   if (args.includes('--write')) {
     const out = join(__dirname, '../lib/wrapped/story/samples.json');

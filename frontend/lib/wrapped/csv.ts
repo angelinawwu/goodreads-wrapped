@@ -1,3 +1,4 @@
+import { isDnfShelf } from './stats';
 import type { LibraryBook } from './types';
 
 /**
@@ -55,12 +56,39 @@ const REQUIRED_COLUMNS = ['Book Id', 'Title', 'Author', 'Exclusive Shelf', 'Date
 /** Goodreads wraps ISBNs as ="0307588378" so spreadsheets keep leading zeros. */
 const cleanIsbn = (value: string) => value.replace(/[^0-9X]/gi, '') || undefined;
 
-/** 2026/09/15 → 2026-09-15 */
-const cleanDate = (value: string): string | null => {
-  const match = value.trim().match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
-  if (!match) return null;
-  return `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
-};
+const YEAR_FIRST = /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/;
+const YEAR_LAST = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/;
+
+/**
+ * Goodreads writes 2026/09/15, but a spreadsheet that re-saves the file rewrites it in
+ * its own locale: 9/15/2026 or 15/9/2026. Month first, unless the file has dates that
+ * can only be day first and none that can only be month first.
+ */
+function isDayFirst(dates: string[]): boolean {
+  let dayFirst = false;
+  for (const date of dates) {
+    const match = date.trim().match(YEAR_LAST);
+    if (!match) continue;
+    if (Number(match[2]) > 12) return false;
+    if (Number(match[1]) > 12) dayFirst = true;
+  }
+  return dayFirst;
+}
+
+/** 2026/09/15, 9/15/2026 or (day first) 15/9/2026 → 2026-09-15 */
+function cleanDate(value: string, dayFirst: boolean): string | null {
+  const text = value.trim();
+  const iso = (year: string, month: string, day: string) =>
+    Number(month) >= 1 && Number(month) <= 12 && Number(day) >= 1 && Number(day) <= 31
+      ? `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+      : null;
+  const yearFirst = text.match(YEAR_FIRST);
+  if (yearFirst) return iso(yearFirst[1], yearFirst[2], yearFirst[3]);
+  const yearLast = text.match(YEAR_LAST);
+  if (!yearLast) return null;
+  const [, first, second, year] = yearLast;
+  return dayFirst ? iso(year, second, first) : iso(year, first, second);
+}
 
 const toNumber = (value: string): number | null => {
   const n = parseFloat(value);
@@ -100,6 +128,18 @@ export function splitTitle(title: string): { shortTitle: string; series?: string
   return { shortTitle: shortTitle.trim(), series };
 }
 
+/** Exclusive shelves for books not finished yet, whatever the reader named theirs. */
+const isUnreadShelf = (shelf: string) => /to.?(be.?)?read|(^|[^a-z])tbr|currently|^reading$/i.test(shelf);
+
+/**
+ * Readers can make their own exclusive shelves ("2026"), which take a book off "read".
+ * One with a finish date was still read, unless the shelf says otherwise.
+ */
+function exclusiveShelf(shelf: string, dateRead: string | null): string {
+  if (!shelf) return 'read';
+  return dateRead && !isDnfShelf(shelf) && !isUnreadShelf(shelf) ? 'read' : shelf;
+}
+
 export function parseLibrary(text: string): LibraryBook[] {
   const rows = parseCSV(text);
   if (rows.length === 0) {
@@ -135,9 +175,13 @@ export function parseLibrary(text: string): LibraryBook[] {
   };
   const get = (row: string[], i: number) => (i >= 0 ? (row[i] ?? '').trim() : '');
 
-  return rows.slice(1).map((row) => {
+  const books = rows.slice(1);
+  const dayFirst = isDayFirst(books.flatMap((row) => [get(row, idx.dateRead), get(row, idx.dateAdded)]));
+
+  return books.map((row) => {
     const title = get(row, idx.title);
     const review = reviewToText(get(row, idx.review));
+    const dateRead = cleanDate(get(row, idx.dateRead), dayFirst);
     return {
       id: get(row, idx.id),
       title,
@@ -148,9 +192,9 @@ export function parseLibrary(text: string): LibraryBook[] {
       avgRating: toNumber(get(row, idx.avgRating)) ?? undefined,
       pages: toNumber(get(row, idx.pages)),
       pubYear: toNumber(get(row, idx.originalYear)) ?? toNumber(get(row, idx.year)),
-      dateRead: cleanDate(get(row, idx.dateRead)),
-      dateAdded: cleanDate(get(row, idx.dateAdded)),
-      shelf: get(row, idx.shelf) || 'read',
+      dateRead,
+      dateAdded: cleanDate(get(row, idx.dateAdded), dayFirst),
+      shelf: exclusiveShelf(get(row, idx.shelf), dateRead),
       shelves: get(row, idx.shelves)
         .split(',')
         .map((s) => s.trim())

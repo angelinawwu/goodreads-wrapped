@@ -40,7 +40,7 @@ export function withReadDates(library: LibraryBook[]): LibraryBook[] {
 }
 
 /** Exclusive shelves that mean "gave up on it", whatever the reader named theirs. */
-export const isDnfShelf = (shelf: string) => /did.?not.?finish|^dnf|abandon|unfinished/i.test(shelf);
+export const isDnfShelf = (shelf: string) => /did.?not.?finish|(^|[^a-z])dnf|abandon|unfinished|gave.?up/i.test(shelf);
 
 let shared: Sentiment | null = null;
 
