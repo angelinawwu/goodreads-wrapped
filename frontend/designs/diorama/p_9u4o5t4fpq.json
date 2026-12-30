@@ -1959,7 +1959,13 @@
       "screen": "s_diuvu3vqiu",
       "v": 501.47340915888685,
       "ease": {
-       "id": "travel"
+       "id": "custom",
+       "bezier": [
+        0.55,
+        0.1,
+        0.3,
+        1.2
+       ]
       }
      },
      {
@@ -2902,6 +2908,90 @@
       "saturation": -24,
       "warmth": 22,
       "hue": 5
+     },
+     "ease": {
+      "id": "travel"
+     }
+    }
+   ],
+   "reveal": 1
+  },
+  {
+   "id": "l_nightback1",
+   "screen": "s_u3mmgzq1o6",
+   "x": -63.742583923287825,
+   "y": 631.5429621355548,
+   "z": -1250,
+   "scale": 0.6717339537597561,
+   "rotation": 0,
+   "tiltX": 0,
+   "tiltY": 0,
+   "opacity": 1,
+   "pivot": "center",
+   "hidden": false,
+   "locked": false,
+   "border": 0,
+   "borderColor": "#f4ecdc",
+   "shadow": 0,
+   "idle": {
+    "type": "none",
+    "amount": 0.5,
+    "period": 4
+   },
+   "tracks": {
+    "opacity": [
+     {
+      "id": "k_nightback1",
+      "screen": "s_u3mmgzq1o6",
+      "v": 1,
+      "ease": {
+       "id": "custom",
+       "bezier": [
+        0,
+        1,
+        0,
+        1
+       ]
+      }
+     },
+     {
+      "id": "k_nightback2",
+      "screen": "s_diuvu3vqiu",
+      "v": 0,
+      "ease": {
+       "id": "travel"
+      }
+     }
+    ]
+   },
+   "name": "Night sky · behind the turn",
+   "source": {
+    "kind": "cutout",
+    "id": "c_eunl9psumn"
+   },
+   "feather": 0,
+   "adjust": {
+    "brightness": 13,
+    "highlights": -78,
+    "contrast": 2,
+    "saturation": -24
+   },
+   "looks": [
+    {
+     "id": "c_nightback1",
+     "screen": "s_u3mmgzq1o6",
+     "v": {},
+     "ease": {
+      "id": "travel"
+     }
+    },
+    {
+     "id": "c_nightback2",
+     "screen": "s_diuvu3vqiu",
+     "v": {
+      "brightness": 23,
+      "warmth": 50,
+      "hue": -13
      },
      "ease": {
       "id": "travel"
