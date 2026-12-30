@@ -25,5 +25,11 @@ export function checkCsv(): number {
   expect('date added settles the order', parse({ read: '3/4/2026', added: '27/2/2026' })[0].dateRead, '2026-04-03');
   expect('not dates', dates('', 'soon', '2026/13/01', '0/4/2026'), [null, null, null, null]);
 
+  const shelf = (name: string, read = '2026/09/15') => parse({ shelf: name, read })[0].shelf;
+  for (const s of ['read', '2026', 'favorites', 'audiobooks']) expect(`finished on "${s}"`, shelf(s), 'read');
+  for (const s of ['to-read', 'want-to-read', 'tbr', '2026-tbr', 'currently-reading', 'reading', 'dnf', '2026-dnf', 'did-not-finish', 'abandoned', 'gave-up'])
+    expect(`"${s}" with a date`, shelf(s), s);
+  expect('custom shelf, no date', shelf('2026', ''), '2026');
+
   return failed;
 }

@@ -1,3 +1,4 @@
+import { isDnfShelf } from './stats';
 import type { LibraryBook } from './types';
 
 /**
@@ -127,6 +128,18 @@ export function splitTitle(title: string): { shortTitle: string; series?: string
   return { shortTitle: shortTitle.trim(), series };
 }
 
+/** Exclusive shelves for books not finished yet, whatever the reader named theirs. */
+const isUnreadShelf = (shelf: string) => /to.?(be.?)?read|(^|[^a-z])tbr|currently|^reading$/i.test(shelf);
+
+/**
+ * Readers can make their own exclusive shelves ("2026"), which take a book off "read".
+ * One with a finish date was still read, unless the shelf says otherwise.
+ */
+function exclusiveShelf(shelf: string, dateRead: string | null): string {
+  if (!shelf) return 'read';
+  return dateRead && !isDnfShelf(shelf) && !isUnreadShelf(shelf) ? 'read' : shelf;
+}
+
 export function parseLibrary(text: string): LibraryBook[] {
   const rows = parseCSV(text);
   if (rows.length === 0) {
@@ -168,6 +181,7 @@ export function parseLibrary(text: string): LibraryBook[] {
   return books.map((row) => {
     const title = get(row, idx.title);
     const review = reviewToText(get(row, idx.review));
+    const dateRead = cleanDate(get(row, idx.dateRead), dayFirst);
     return {
       id: get(row, idx.id),
       title,
@@ -178,9 +192,9 @@ export function parseLibrary(text: string): LibraryBook[] {
       avgRating: toNumber(get(row, idx.avgRating)) ?? undefined,
       pages: toNumber(get(row, idx.pages)),
       pubYear: toNumber(get(row, idx.originalYear)) ?? toNumber(get(row, idx.year)),
-      dateRead: cleanDate(get(row, idx.dateRead), dayFirst),
+      dateRead,
       dateAdded: cleanDate(get(row, idx.dateAdded), dayFirst),
-      shelf: get(row, idx.shelf) || 'read',
+      shelf: exclusiveShelf(get(row, idx.shelf), dateRead),
       shelves: get(row, idx.shelves)
         .split(',')
         .map((s) => s.trim())

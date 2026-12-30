@@ -14,7 +14,7 @@ export interface LibraryBook {
   pubYear: number | null; // Original publication year, when known
   dateRead: string | null; // YYYY-MM-DD
   dateAdded: string | null; // YYYY-MM-DD
-  shelf: string; // Exclusive shelf: read, to-read, currently-reading, …
+  shelf: string; // Exclusive shelf: read, to-read, currently-reading, … (a finished book on a custom one is "read")
   shelves: string[]; // Custom shelves / tags
   review?: string; // Plain text, HTML stripped
   readCount: number;
