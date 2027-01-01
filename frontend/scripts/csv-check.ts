@@ -3,6 +3,7 @@
  * including files a spreadsheet has re-saved. Run by story-check.ts.
  */
 import { parseLibrary } from '../lib/wrapped/csv';
+import { booksOfYear } from '../lib/wrapped/process';
 
 const HEADER = 'Book Id,Title,Author,Date Read,Date Added,Bookshelves,Exclusive Shelf';
 type Row = { read?: string; added?: string; shelf?: string };
@@ -30,6 +31,9 @@ export function checkCsv(): number {
   for (const s of ['to-read', 'want-to-read', 'tbr', '2026-tbr', 'currently-reading', 'reading', 'dnf', '2026-dnf', 'did-not-finish', 'abandoned', 'gave-up'])
     expect(`"${s}" with a date`, shelf(s), s);
   expect('custom shelf, no date', shelf('2026', ''), '2026');
+
+  const backfilled = parse({ read: '2026/12/27', added: '2026/12/27' }, { read: '2023/01/01', added: '2026/12/18' }, { added: '2026/12/18' });
+  expect('only the date read puts a book in a year', booksOfYear(backfilled, 2026).map((b) => b.title), ['Book 0']);
 
   return failed;
 }

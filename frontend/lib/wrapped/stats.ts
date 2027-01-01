@@ -19,25 +19,8 @@ const maxBy = <T>(items: T[], score: (item: T) => number): T | null =>
 /** A favourites shelf ("favorites", "2026-faves"), but not one for favourite covers or narrators. */
 const isFavorite = (book: LibraryBook) => book.shelves.some((s) => /fav/i.test(s) && !/cover|narrat|audio/i.test(s));
 
-/** Days with this many books added (or finished) at once are an import, not reading. */
+/** Days with this many books finished at once are an import, not reading. */
 export const BULK_DAY = 10;
-
-/**
- * Fills in a finish date Goodreads doesn't have: a book on the read shelf with no
- * date read is taken as finished the day it was added, unless it came in with a
- * bulk import (BULK_DAY or more books added that day), which is old reading.
- */
-export function withReadDates(library: LibraryBook[]): LibraryBook[] {
-  const undatedByDay = new Map<string, number>();
-  for (const b of library) {
-    if (b.shelf === 'read' && !b.dateRead && b.dateAdded) undatedByDay.set(b.dateAdded, (undatedByDay.get(b.dateAdded) ?? 0) + 1);
-  }
-  return library.map((b) =>
-    b.shelf === 'read' && !b.dateRead && b.dateAdded && (undatedByDay.get(b.dateAdded) ?? 0) < BULK_DAY
-      ? { ...b, dateRead: b.dateAdded, dateEstimated: true }
-      : b
-  );
-}
 
 /** Exclusive shelves that mean "gave up on it", whatever the reader named theirs. */
 export const isDnfShelf = (shelf: string) => /did.?not.?finish|(^|[^a-z])dnf|abandon|unfinished|gave.?up/i.test(shelf);
@@ -115,7 +98,6 @@ function shelfFactsOf(library: LibraryBook[], year: number, known: Partial<Shelf
     dnfThisYear: dnfDated,
     currentlyReading: library.filter((b) => b.shelf === 'currently-reading').map((b) => b.shortTitle),
     undated: read.filter((b) => !b.dateRead).length,
-    estimatedDates: read.filter((b) => b.dateEstimated && b.dateRead?.startsWith(prefix)).length,
     toReadCapped: false,
     ...known,
   };
@@ -130,13 +112,12 @@ function backfillOf(books: WrappedBook[]): WrappedStats['backfill'] {
 }
 
 export function computeStats(
-  rawLibrary: LibraryBook[],
+  library: LibraryBook[],
   details: Map<string, BookDetails>,
   year: number,
   /** Shelf facts known apart from the library (a profile's other shelves, fetched separately) */
   known: Partial<ShelfFacts> = {}
 ): WrappedStats {
-  const library = withReadDates(rawLibrary);
   const prefix = String(year);
   const books: WrappedBook[] = library
     .filter((b) => b.shelf === 'read' && b.dateRead?.startsWith(prefix))

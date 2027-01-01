@@ -18,8 +18,6 @@ export interface LibraryBook {
   shelves: string[]; // Custom shelves / tags
   review?: string; // Plain text, HTML stripped
   readCount: number;
-  /** True when dateRead was taken from dateAdded because Goodreads had no read date */
-  dateEstimated?: boolean;
   /** Goodreads' own cover, when the source sends one (PirateReads); Open Library's is preferred */
   goodreadsCover?: string;
 }
@@ -85,8 +83,6 @@ export interface ShelfFacts {
   currentlyReading: string[];
   /** Read books with no date at all, so not counted in any year */
   undated: number;
-  /** This year's books whose finish date was taken from the day they were added */
-  estimatedDates: number;
   /** The want-to-read count hit the counting cap, so it's "at least" */
   toReadCapped: boolean;
 }

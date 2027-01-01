@@ -1,7 +1,7 @@
 import { lookupAuthor, NO_MEDIA, within, type AuthorMedia, type LookupOptions } from './author';
 import { enrichBooks } from './enrich';
 import { SHELF_CAP } from './piratereads';
-import { computeStats, withReadDates } from './stats';
+import { computeStats } from './stats';
 import type { LibraryBook, LibrarySource, ShelfFacts, WrappedBook, WrappedStats } from './types';
 import { withDetails } from './types';
 
@@ -34,9 +34,9 @@ export async function withAuthorMedia(stats: WrappedStats, { lookup = lookupAuth
   return { ...stats, topAuthor: { ...top, media } };
 }
 
-/** The year's finished books, with finish dates filled in where Goodreads left them out. */
+/** The year's finished books, by date read alone, as Goodreads' Year in Books counts them. */
 export const booksOfYear = (library: LibraryBook[], year: number) =>
-  withReadDates(library).filter((b) => b.shelf === 'read' && b.dateRead?.startsWith(String(year)));
+  library.filter((b) => b.shelf === 'read' && b.dateRead?.startsWith(String(year)));
 
 /**
  * Looks up the year's books and computes the story. `onBook` fires as each lookup lands,

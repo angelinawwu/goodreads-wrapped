@@ -101,7 +101,7 @@ the backend does with each:
 |---|---|
 | 0 books this year | intro, books, pile, DNF, role, drumroll, **The Blank Page**, summary. Asides use last year's count or currently-reading. |
 | Brand-new or empty library | The same, minus the dark chapter. The role line doesn't say "enough darkness". |
-| Read books without dates | A read book with no date counts as finished the day it was added. Days with 10+ added are an import, so they don't count. If nothing is left, the zero story says how many need dates. |
+| Read books without dates | Only the date read puts a book in a year, as in Goodreads' Year in Books; the day it was added never does. If that leaves nothing, the zero story says how many need dates. |
 | Backfill (250 books "read" on one day) | Called out in the intro line, and left out of the Main Character score. |
 | Never rates | Favourites come from their longest reviews, else their latest books. The rating and hot-take beats get "no evidence" lines. |
 | All 5★, hater, one author, no repeat authors, ties | Each has its own branch (`lines.ts`). |

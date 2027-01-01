@@ -39,8 +39,6 @@ export interface Reader {
   allTime: number;
   audiobooks: number;
   backfill: WrappedStats['backfill'];
-  /** This year's books whose dates were guessed from the day they were added */
-  estimatedDates: number;
   /** Read books with no date at all, so in no year */
   undated: number;
 
@@ -198,7 +196,6 @@ export function readerOf(stats: WrappedStats): Reader {
     allTime: shelf.allTime,
     audiobooks: stats.audiobooks,
     backfill: stats.backfill,
-    estimatedDates: shelf.estimatedDates,
     undated: shelf.undated,
     ...fav,
     favouritesAuthor,
