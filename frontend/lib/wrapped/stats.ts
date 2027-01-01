@@ -23,19 +23,18 @@ const isFavorite = (book: LibraryBook) => book.shelves.some((s) => /fav/i.test(s
 export const BULK_DAY = 10;
 
 /**
- * Fills in a finish date Goodreads doesn't have: a book on the read shelf with no
- * date read is taken as finished the day it was added, unless it came in with a
- * bulk import (BULK_DAY or more books added that day), which is old reading.
+ * Finish dates for a reader who never sets them: with no date read anywhere in the
+ * library, each read book is taken as finished the day it was added, unless it came
+ * in with a bulk import (BULK_DAY or more books that day), which is old reading.
+ * One date read is enough to go by those alone, as Goodreads' Year in Books does.
  */
 export function withReadDates(library: LibraryBook[]): LibraryBook[] {
-  const undatedByDay = new Map<string, number>();
-  for (const b of library) {
-    if (b.shelf === 'read' && !b.dateRead && b.dateAdded) undatedByDay.set(b.dateAdded, (undatedByDay.get(b.dateAdded) ?? 0) + 1);
-  }
+  const read = library.filter((b) => b.shelf === 'read');
+  if (read.some((b) => b.dateRead)) return library;
+  const addedOn = new Map<string, number>();
+  for (const { dateAdded } of read) if (dateAdded) addedOn.set(dateAdded, (addedOn.get(dateAdded) ?? 0) + 1);
   return library.map((b) =>
-    b.shelf === 'read' && !b.dateRead && b.dateAdded && (undatedByDay.get(b.dateAdded) ?? 0) < BULK_DAY
-      ? { ...b, dateRead: b.dateAdded, dateEstimated: true }
-      : b
+    b.shelf === 'read' && b.dateAdded && addedOn.get(b.dateAdded)! < BULK_DAY ? { ...b, dateRead: b.dateAdded } : b
   );
 }
 
@@ -115,7 +114,6 @@ function shelfFactsOf(library: LibraryBook[], year: number, known: Partial<Shelf
     dnfThisYear: dnfDated,
     currentlyReading: library.filter((b) => b.shelf === 'currently-reading').map((b) => b.shortTitle),
     undated: read.filter((b) => !b.dateRead).length,
-    estimatedDates: read.filter((b) => b.dateEstimated && b.dateRead?.startsWith(prefix)).length,
     toReadCapped: false,
     ...known,
   };

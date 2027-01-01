@@ -34,7 +34,7 @@ export async function withAuthorMedia(stats: WrappedStats, { lookup = lookupAuth
   return { ...stats, topAuthor: { ...top, media } };
 }
 
-/** The year's finished books, with finish dates filled in where Goodreads left them out. */
+/** The year's finished books, by date read, or by date added for a reader who never sets one. */
 export const booksOfYear = (library: LibraryBook[], year: number) =>
   withReadDates(library).filter((b) => b.shelf === 'read' && b.dateRead?.startsWith(String(year)));
 
