@@ -19,8 +19,24 @@ const maxBy = <T>(items: T[], score: (item: T) => number): T | null =>
 /** A favourites shelf ("favorites", "2026-faves"), but not one for favourite covers or narrators. */
 const isFavorite = (book: LibraryBook) => book.shelves.some((s) => /fav/i.test(s) && !/cover|narrat|audio/i.test(s));
 
-/** Days with this many books finished at once are an import, not reading. */
+/** Days with this many books added (or finished) at once are an import, not reading. */
 export const BULK_DAY = 10;
+
+/**
+ * Finish dates for a reader who never sets them: with no date read anywhere in the
+ * library, each read book is taken as finished the day it was added, unless it came
+ * in with a bulk import (BULK_DAY or more books that day), which is old reading.
+ * One date read is enough to go by those alone, as Goodreads' Year in Books does.
+ */
+export function withReadDates(library: LibraryBook[]): LibraryBook[] {
+  const read = library.filter((b) => b.shelf === 'read');
+  if (read.some((b) => b.dateRead)) return library;
+  const addedOn = new Map<string, number>();
+  for (const { dateAdded } of read) if (dateAdded) addedOn.set(dateAdded, (addedOn.get(dateAdded) ?? 0) + 1);
+  return library.map((b) =>
+    b.shelf === 'read' && b.dateAdded && addedOn.get(b.dateAdded)! < BULK_DAY ? { ...b, dateRead: b.dateAdded } : b
+  );
+}
 
 /** Exclusive shelves that mean "gave up on it", whatever the reader named theirs. */
 export const isDnfShelf = (shelf: string) => /did.?not.?finish|(^|[^a-z])dnf|abandon|unfinished|gave.?up/i.test(shelf);
@@ -112,12 +128,13 @@ function backfillOf(books: WrappedBook[]): WrappedStats['backfill'] {
 }
 
 export function computeStats(
-  library: LibraryBook[],
+  rawLibrary: LibraryBook[],
   details: Map<string, BookDetails>,
   year: number,
   /** Shelf facts known apart from the library (a profile's other shelves, fetched separately) */
   known: Partial<ShelfFacts> = {}
 ): WrappedStats {
+  const library = withReadDates(rawLibrary);
   const prefix = String(year);
   const books: WrappedBook[] = library
     .filter((b) => b.shelf === 'read' && b.dateRead?.startsWith(prefix))

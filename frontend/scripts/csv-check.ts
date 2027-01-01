@@ -33,7 +33,11 @@ export function checkCsv(): number {
   expect('custom shelf, no date', shelf('2026', ''), '2026');
 
   const backfilled = parse({ read: '2026/12/27', added: '2026/12/27' }, { read: '2023/01/01', added: '2026/12/18' }, { added: '2026/12/18' });
-  expect('only the date read puts a book in a year', booksOfYear(backfilled, 2026).map((b) => b.title), ['Book 0']);
+  expect('with any read dates, undated books are in no year', booksOfYear(backfilled, 2026).map((b) => b.title), ['Book 0']);
+  const undated = parse({ added: '2026/03/01' }, { added: '2025/03/01' }, { added: '2026/04/01', shelf: 'to-read' });
+  expect('with no read dates at all, the date added stands in', booksOfYear(undated, 2026).map((b) => b.title), ['Book 0']);
+  const imported = parse(...Array.from({ length: 10 }, () => ({ added: '2026/03/01' })));
+  expect('an undated import is in no year', booksOfYear(imported, 2026).length, 0);
 
   return failed;
 }
